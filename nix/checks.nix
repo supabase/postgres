@@ -573,6 +573,7 @@
         )
         // pkgs.lib.optionalAttrs (pkgs.stdenv.isLinux) {
           site = import ./tests/site.nix { inherit self pkgs; };
+          inherit (self'.packages) ansible-test docker-image-ubuntu run-testinfra;
           inherit (self'.packages)
             postgresql_15_debug
             postgresql_15_src
