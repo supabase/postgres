@@ -79,7 +79,9 @@
     {
       packages = (
         {
-          ansible-test = pkgs.callPackage ./ansible-test.nix { };
+          ansible-test = pkgs.callPackage ./ansible-test.nix {
+            inherit (self'.packages) docker-image-ubuntu;
+          };
           cleanup-ami = pkgs.callPackage ./cleanup-ami.nix { };
           getkey-script = pkgs.callPackage ./getkey-script { };
           dbmate-tool = pkgs.callPackage ./dbmate-tool { };
@@ -91,7 +93,6 @@
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
           };
-          ansible-test = pkgs.callPackage ./ansible-test.nix { };
           docker-image-ubuntu = pkgs.callPackage ./docker-ubuntu.nix { };
           docs = pkgs.callPackage ./docs.nix { };
           pgbouncer = pkgs.callPackage ../pgbouncer.nix { };
