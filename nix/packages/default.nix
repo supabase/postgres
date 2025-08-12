@@ -79,7 +79,9 @@
     {
       packages = (
         {
-          ansible-test = pkgs.callPackage ./ansible-test.nix { };
+          ansible-test = pkgs.callPackage ./ansible-test.nix {
+            inherit (self'.packages) docker-image-ubuntu;
+          };
           cleanup-ami = pkgs.callPackage ./cleanup-ami.nix { };
           getkey-script = pkgs.callPackage ./getkey-script { };
           dbmate-tool = pkgs.callPackage ./dbmate-tool { };
