@@ -63,6 +63,7 @@
         nix/nixpkgs.nix
         nix/packages
         nix/systemModules
+        nix/systemConfigs.nix
         nix/tools
       ];
     });
