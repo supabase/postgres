@@ -62,6 +62,7 @@
         nix/hosts.nix
         nix/nixpkgs.nix
         nix/packages
+        nix/systemConfigs.nix
         nix/systemModules
         nix/tools
       ];
