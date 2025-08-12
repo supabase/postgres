@@ -636,6 +636,7 @@
               postgresql_orioledb-17
             ];
           };
+          inherit (self'.packages) ansible-test docker-image-ubuntu;
         };
     };
 }
