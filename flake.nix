@@ -38,7 +38,7 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
     system-manager.inputs.nixpkgs.follows = "nixpkgs";
-    system-manager.url = "github:numtide/system-manager";
+    system-manager.url = "github:numtide/system-manager/users";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
   };
