@@ -117,6 +117,7 @@
           pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
           pg_regress = makePgRegress activeVersion;
           pg_isolation_regress = makePgIsolationRegress activeVersion;
+          pgsodium_getkey_readonly = pkgs.callPackage ./pgsodium_getkey_readonly.nix { };
           run-testinfra = pkgs.callPackage ./run-testinfra.nix { };
           schema-check-15 = makeSchemaCheck "15";
           schema-check-17 = makeSchemaCheck "17";
