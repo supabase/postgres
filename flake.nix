@@ -11,6 +11,10 @@
     flake-utils.url = "github:numtide/flake-utils";
     git-hooks.inputs.nixpkgs.follows = "nixpkgs";
     git-hooks.url = "github:cachix/git-hooks.nix";
+    # FIXME: remove custom fork when this PR is merged:
+    # https://github.com/supabase/auth/pull/2166
+    gotrue.inputs.nixpkgs.follows = "nixpkgs";
+    gotrue.url = "github:yvan-sraka/auth";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
     nix-darwin.url = "github:nix-darwin/nix-darwin";
     nix-editor.inputs.nixpkgs.follows = "nixpkgs";
@@ -38,6 +42,8 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
     system-manager.inputs.nixpkgs.follows = "nixpkgs";
+    # FIXME: remove custom branch when this PR is merged:
+    # https://github.com/numtide/system-manager/pull/266
     system-manager.url = "github:numtide/system-manager/users";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
