@@ -35,12 +35,6 @@
       when: stage2 and is_psql_oriole
       import_tasks: tasks/setup-coredump-processing.yml
 
-    - name: Install PgBouncer
-      import_tasks: tasks/setup-pgbouncer.yml
-      tags:
-        - install-pgbouncer
-        - install-supabase-internal
-
     - name: Install WAL-G
       import_tasks: tasks/setup-wal-g.yml
 
