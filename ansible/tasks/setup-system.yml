@@ -39,6 +39,36 @@
         shell: /bin/bash
         state: present
 
+- name: Create fstab
+  when: not stage2 and not qemu
+  vars:
+    fstab_mounts: "{{ ansible_facts['mounts'] | selectattr('mount', 'in', ['/', '/boot/efi', '/data']) | list }}"
+  block:
+    - name: Check the root and data filesystems were found
+      ansible.builtin.assert:
+        that:
+          - fstab_mounts | map(attribute='mount') | intersect(['/', '/data']) | length == 2
+        fail_msg: "Expected / and /data in ansible_facts['mounts'], found {{ fstab_mounts | map(attribute='mount') | list }}"
+
+    # debootstrap leaves an "UNCONFIGURED FSTAB" comment, so put the column header the surrogate script wrote in its place.
+    - name: Add the fstab header
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: "^# (UNCONFIGURED FSTAB FOR BASE SYSTEM|DEVICE UUID)"
+        line: "# DEVICE UUID MOUNTPOINT TYPE OPTIONS DUMP FSCK"
+        insertbefore: BOF
+
+    - name: Add filesystems to fstab
+      ansible.posix.mount:
+        src: "UUID={{ item.uuid }}"
+        path: "{{ item.mount }}"
+        fstype: "{{ item.fstype }}"
+        opts: "{{ 'umask=0077' if item.fstype == 'vfat' else 'defaults,discard' }}"
+        dump: "0"
+        passno: "{{ '2' if item.mount == '/data' else '1' }}"
+        state: present
+      loop: "{{ fstab_mounts }}"
+
 - name: Execute stage1 tasks
   when: not stage2
   block:
