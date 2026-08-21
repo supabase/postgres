@@ -273,23 +273,6 @@
         "type": "github"
       }
     },
-    "nixpkgs-oldstable": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1712666087,
-        "narHash": "sha256-WwjUkWsjlU8iUImbivlYxNyMB1L5YVqE8QotQdL9jWc=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "a76c4553d7e741e17f289224eda135423de0491d",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "a76c4553d7e741e17f289224eda135423de0491d",
-        "type": "github"
-      }
-    },
     "nixpkgs_2": {
       "locked": {
         "lastModified": 1767379071,
@@ -316,7 +299,6 @@
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-2211": "nixpkgs-2211",
         "nixpkgs-glibc-reference": "nixpkgs-glibc-reference",
-        "nixpkgs-oldstable": "nixpkgs-oldstable",
         "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"
       }
