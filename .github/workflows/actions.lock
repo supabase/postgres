@@ -65,6 +65,8 @@ workflows:
         - 'aws-actions/configure-aws-credentials@v6.3.1'
         - 'peter-evans/create-or-update-comment@v5.0.0'
         - 'peter-evans/find-comment@v4.0.0'
+    '.github/workflows/pg-minor-release-coming.yml':
+        - 'slackapi/slack-github-action@v4.1.0'
     '.github/workflows/public-integration-doorbell.yml': []
     '.github/workflows/publish-migrations-prod.yml':
         - 'actions/checkout@v7.0.1'

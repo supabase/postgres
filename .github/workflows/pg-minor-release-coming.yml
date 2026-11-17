@@ -1,0 +1,57 @@
+name: PG Release Reminder
+
+on:
+  schedule:
+    # PG minor releases ship on the second Thursday of the month, which falls on day 8 to 14.
+    # So the week before a release, plus release day, always falls on day 1 to 14 of the same month.
+    - cron: "0 14 1-14 MAY,AUG *" # daily, 10:00 AM EDT
+    - cron: "0 15 1-14 FEB,NOV *" # daily, 10:00 AM EST
+
+permissions: {}
+
+jobs:
+  notify:
+    permissions:
+      contents: read
+    name: PG Release Reminder
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Check if a release is today or within 7 days
+        id: check
+        shell: python
+        run: |
+          import calendar
+          import datetime
+          import os
+
+          today = datetime.date.today()
+          weeks = calendar.monthcalendar(today.year, today.month) # monthcalendar() lists the month's weeks, with 0 for days that belong to other months
+          thursdays = [week[calendar.THURSDAY] for week in weeks if week[calendar.THURSDAY]]
+          release = datetime.date(today.year, today.month, thursdays[1])
+          days = (release - today).days
+
+          send = today.month in (calendar.FEBRUARY, calendar.MAY, calendar.AUGUST, calendar.NOVEMBER) and 0 <= days <= 7
+          party = ":party-postgres:"
+          if days == 0:
+              message = f"{party * 4} It's Release Day!!!! {party * 4}"
+          else:
+              when = "tomorrow" if days == 1 else f"in {days} days"
+              message = f"{party}Next PG revision is coming!{party}\n{party}Next PG revision is coming!{party}\nIt ships {when}, on Thursday {release.isoformat()}."
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"send={str(send).lower()}\n")
+              # An output with more than one line needs the name<<DELIMITER form.
+              f.write(f"message<<EOF\n{message}\nEOF\n")
+
+      - name: Post to Slack
+        if: steps.check.outputs.send == 'true'
+        uses: slackapi/slack-github-action@v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_NOTIFICATIONS_WEBHOOK }}
+          webhook-type: incoming-webhook
+          payload: |
+            username: PG Revere
+            icon_emoji: ':horsey:'
+            channel: C0C16MJ8WHX
+            # toJSON() quotes the message and escapes its line breaks, so it stays valid YAML.
+            text: ${{ toJSON(steps.check.outputs.message) }}
