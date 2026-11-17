@@ -92,6 +92,11 @@ let
               url = "https://github.com/orioledb/postgres/archive/refs/tags/patches${version}.tar.gz";
               inherit hash;
             }
+        else if revision != null then
+          fetchurl {
+            url = "https://github.com/postgres/postgres/archive/${revision}.tar.gz";
+            inherit hash;
+          }
         else
           fetchurl {
             url = "mirror://postgresql/source/v${version}/${pname}-${version}.tar.bz2";
