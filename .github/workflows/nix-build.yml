@@ -13,7 +13,7 @@ permissions:
   # required by testinfra-ami-build dependent workflows
   contents: write
   packages: write
-  # version-diff downloads the base commit's drvPaths from its merge queue run
+  # the dependency analysis downloads the base commit's drvPaths from its merge queue run
   actions: read
 
 concurrency:
@@ -66,8 +66,8 @@ jobs:
           jq -rn --argjson needs '${{ toJSON(needs) }}' '$needs|to_entries[]|select(.value.result!="success")|"::error::"+.key+": "+.value.result'
           exit 1
 
-  version-diff-comment:
-    name: 📦Post version diff comment
+  dependency-analysis-comment:
+    name: 📦Post dependency analysis comment
     if: always() && github.event_name == 'pull_request'
     needs:
       - x86_64-linux
@@ -79,25 +79,44 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
 
-      - name: Download diff artifacts
+      - name: Download analysis artifacts
         uses: actions/download-artifact@v8.0.2
         with:
-          pattern: diff-*
-          path: diffs
+          pattern: analysis-*
+          path: analysis
           merge-multiple: false
 
-      - name: Assemble collapsed comment body
-        run: ./ci/version-diff/comment.sh
+      # Every analysis job uploads an artifact, even when it fails.
+      # No artifacts means the analysis jobs never ran, because the builds they wait for did not finish.
+      # Replace an older comment then, so it does not show stale results.
+      - name: Check for analysis results
+        id: found
+        run: |
+          if compgen -G 'analysis/analysis-*' >/dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            printf '<!-- dependency-analysis -->\nNo dependency analysis ran for this commit, because its builds did not finish.\n' >/tmp/comment.md
+          fi
 
-      - name: Find existing version diff comment
+      - name: Install nix
+        if: steps.found.outputs.found == 'true'
+        uses: $/.github/actions/install-nix
+
+      - name: Assemble comment
+        if: steps.found.outputs.found == 'true'
+        run: nix run --inputs-from . nixpkgs#nushell -- ci/dependency-analysis/analyze.nu comment
+
+      - name: Find existing dependency analysis comment
         uses: peter-evans/find-comment@v4.0.0
         id: fc
         with:
           issue-number: ${{ github.event.pull_request.number }}
           comment-author: "github-actions[bot]"
-          body-includes: "<!-- version-diff -->"
+          body-includes: "<!-- dependency-analysis -->"
 
-      - name: Comment on PR
+      # Without results, only update a comment that already exists.
+      - name: Create or update dependency analysis comment
+        if: steps.found.outputs.found == 'true' || steps.fc.outputs.comment-id != ''
         uses: peter-evans/create-or-update-comment@v5.0.0
         with:
           comment-id: ${{ steps.fc.outputs.comment-id }}
