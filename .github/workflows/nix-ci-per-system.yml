@@ -78,7 +78,7 @@ jobs:
           jq -S . eval.json
           nix run .#github-matrix -- --system "$SYSTEM" --eval-input checks legacyPackages <eval.json
 
-      - name: Extract drvPaths for version-diff
+      - name: Extract drvPaths for the dependency analysis
         if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.system != 'aarch64-darwin'
         env:
           SYSTEM: ${{ inputs.system }}
@@ -206,15 +206,19 @@ jobs:
       DEV_AWS_ROLE: ${{ secrets.DEV_AWS_ROLE }}
       NIX_SIGN_SECRET_KEY: ${{ secrets.NIX_SIGN_SECRET_KEY }}
 
-  version-diff:
-    name: 📦Version diff
+  dependency-analysis:
+    name: 🔍Dependency analysis
     if: github.event_name == 'pull_request' && inputs.system != 'aarch64-darwin'
+    # The packages must already be built and cached, this job never builds them.
     needs:
       - eval
       - builds
-    # The diff is a PR comment, not a gate, so a failure here must not fail the system's CI.
+    # The analysis is a PR comment, not a gate, so a failure here must not fail the system's CI.
     continue-on-error: true
-    runs-on: ${{ inputs.system == 'aarch64-linux' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-32vcpu-ubuntu-2404' }}
+    runs-on: ${{ inputs.system == 'aarch64-linux' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-4vcpu-ubuntu-2404' }}
+    permissions:
+      contents: read
+      actions: read # download the base commit's drvPaths from its merge queue run
     steps:
       - name: Checkout PR head
         uses: actions/checkout@v7.0.1
@@ -236,12 +240,15 @@ jobs:
           name: drvpaths-${{ inputs.system }}
           path: /tmp/head-drvpaths
 
-      - name: Diff versions with nvd
+      - name: Run dependency analysis
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           SYSTEM: ${{ inputs.system }}
         run: |
+          mkdir -p /tmp/analysis
+          # The artifact must never be empty, so the comment can say this system's analysis failed.
+          echo "$SYSTEM" >/tmp/analysis/system.txt
           # BASE side comes from the merge queue run that evaluated the base commit
           run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nix-build.yml --event merge_group --commit "$BASE_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           # Runs from before the per-system split upload one "drvpaths" artifact for both Linux systems.
@@ -256,14 +263,15 @@ jobs:
             done
           fi
           if [[ $found == true ]]; then
-            ./head/ci/version-diff/diff.sh "$SYSTEM"
+            nix run --inputs-from ./head nixpkgs#nushell -- ./head/ci/dependency-analysis/analyze.nu analyze "$SYSTEM"
           else
-            echo "Baseline unavailable for \`${BASE_SHA:0:9}\`, version diff skipped (no successful merge queue run, or it expired)." >/tmp/diff.txt
+            echo "Baseline unavailable for \`${BASE_SHA:0:9}\`, analysis skipped (no successful merge queue run, or it expired)." >/tmp/analysis/unavailable.txt
           fi
 
-      - name: Upload diff artifact
+      - name: Upload analysis artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: diff-${{ inputs.system }}
-          path: /tmp/diff.txt
+          name: analysis-${{ inputs.system }}
+          path: /tmp/analysis
           retention-days: 7
