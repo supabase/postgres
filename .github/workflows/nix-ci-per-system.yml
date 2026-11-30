@@ -117,7 +117,7 @@ jobs:
         uses: useblacksmith/stickydisk@v1.8.0
         with:
           key: nix-store-${{ runner.arch }}
-          path: /mnt/nix-store-disk
+          path: /nix
           commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
@@ -131,6 +131,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   builds:
     name: ❄️🔨${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
@@ -154,7 +157,7 @@ jobs:
         uses: useblacksmith/stickydisk@v1.8.0
         with:
           key: nix-store-${{ runner.arch }}
-          path: /mnt/nix-store-disk
+          path: /nix
           commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
@@ -168,6 +171,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   checks:
     name: ❄️🧪${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
@@ -189,7 +195,7 @@ jobs:
         uses: useblacksmith/stickydisk@v1.8.0
         with:
           key: nix-store-${{ runner.arch }}
-          path: /mnt/nix-store-disk
+          path: /nix
           commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
@@ -203,6 +209,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   amis:
     needs: builds

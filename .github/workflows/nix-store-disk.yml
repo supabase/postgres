@@ -23,32 +23,33 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
 
-      - name: Install nix
-        uses: $/.github/actions/install-nix
-
       - name: Mount nix store disk
         uses: useblacksmith/stickydisk@v1.8.0
         with:
           key: nix-store-${{ runner.arch }}
-          path: /mnt/nix-store-disk
+          path: /nix
+
+      - name: Install nix
+        uses: $/.github/actions/install-nix
 
       - name: Substitute build inputs onto the disk
         run: |
           set -euo pipefail
-          disk=/mnt/nix-store-disk
-          store="local?root=$disk"
-          roots=$disk/nix/var/nix/gcroots/ci
+          roots=/nix/var/nix/gcroots/ci
           paths=$RUNNER_TEMP/paths
-          sudo chown "$(id -u)" "$disk"
 
           nix eval --json ".#ciBuildInputs.$(nix config show system)" | jq --raw-output '.[]' >"$paths"
 
           xargs --arg-file="$paths" --no-run-if-empty \
-            nix build --store "$store" --max-jobs 0 --keep-going --no-link \
+            nix build --max-jobs 0 --keep-going --no-link \
             || echo "::warning::some build inputs could not be substituted"
 
-          rm -rf "$roots"
-          mkdir -p "$roots"
-          xargs --arg-file="$paths" ln --symbolic --target-directory="$roots"
-          nix store gc --store "$store"
-          df --human-readable "$disk"
+          sudo rm -rf "$roots"
+          sudo mkdir -p "$roots"
+          sudo xargs --arg-file="$paths" ln --symbolic --target-directory="$roots"
+          nix store gc
+          df --human-readable /nix
+
+      # The disk only commits after a clean unmount, and a running daemon keeps /nix busy.
+      - name: Stop nix daemon
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
