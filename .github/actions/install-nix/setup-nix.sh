@@ -63,8 +63,7 @@ if [[ $(uname -s) == Linux && $("$path/nix" --version 2>/dev/null) == "nix (Nix)
 	# Do what the installer does outside /nix, with its user and group IDs.
 	sudo groupadd --system --gid 30000 nixbld
 	for i in {1..32}; do
-		sudo useradd --system --no-user-group --gid nixbld --groups nixbld --uid $((30000 + i)) \
-			--home-dir /var/empty --shell /sbin/nologin "nixbld$i"
+		sudo useradd --system --no-user-group --gid nixbld --groups nixbld --uid $((30000 + i)) "nixbld$i"
 	done
 	{
 		cat "$tmpdir/nix.conf"

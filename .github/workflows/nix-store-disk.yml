@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - develop
-      - ci/nix-store-sticky-disk
   workflow_dispatch:
 
 permissions:
@@ -41,15 +40,13 @@ jobs:
 
           nix eval --json ".#ciBuildInputs.$(nix config show system)" | jq --raw-output '.[]' >"$paths"
 
-          xargs --arg-file="$paths" --no-run-if-empty \
-            nix build --max-jobs 0 --keep-going --no-link \
+          xargs --arg-file="$paths" nix build --max-jobs 0 --keep-going --no-link \
             || echo "::warning::some build inputs could not be substituted"
 
           sudo rm -rf "$roots"
           sudo mkdir -p "$roots"
           sudo xargs --arg-file="$paths" ln --symbolic --target-directory="$roots"
           nix store gc
-          df --human-readable /nix
 
       # The disk only commits after a clean unmount, and a running daemon keeps /nix busy.
       - name: Stop nix daemon
