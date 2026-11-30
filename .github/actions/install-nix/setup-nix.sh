@@ -35,6 +35,11 @@ cat >"$tmpdir/nix.conf" <<-EOF
 	max-jobs = 5
 EOF
 
+if [[ $(uname -s) == Linux ]] && mountpoint --quiet /nix; then
+	# /nix is a sticky disk, which is network storage. Build on local disk.
+	echo 'build-dir = /var/lib/nix-builds' >>"$tmpdir/nix.conf"
+fi
+
 if [[ -e /dev/kvm ]]; then
 	sudo chown runner /dev/kvm
 	sudo chmod 666 /dev/kvm
