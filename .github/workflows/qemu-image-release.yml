@@ -71,7 +71,7 @@ jobs:
 
       - name: Login to Amazon ECR Staging
         id: login-ecr-private-dev
-        uses: aws-actions/amazon-ecr-login@v2.1.7
+        uses: aws-actions/amazon-ecr-login@v2.2.0
 
       - name: Push docker image to Amazon ECR
         env:
@@ -92,7 +92,7 @@ jobs:
       - name: Login to Amazon ECR Prod
         if: env.TARGET_ARCH == 'arm64'
         id: login-ecr-private-prod
-        uses: aws-actions/amazon-ecr-login@v2.1.7
+        uses: aws-actions/amazon-ecr-login@v2.2.0
 
       - name: Push docker image to Amazon ECR Prod
         if: env.TARGET_ARCH == 'arm64'
@@ -109,7 +109,7 @@ jobs:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Slack Notification on Failure
-        uses: slackapi/slack-github-action@v4.0.0
+        uses: slackapi/slack-github-action@v4.1.0
         with:
           webhook: ${{ secrets.SLACK_NOTIFICATIONS_WEBHOOK }}
           webhook-type: incoming-webhook
