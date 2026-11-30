@@ -151,7 +151,7 @@
             psql_15 = self'.packages."psql_15/bin";
             psql_17 = self'.packages."psql_17/bin";
             psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
-            inherit (self'.packages) pg_regress;
+            inherit (self'.packages) pg_regress supascan;
           };
           cli-smoke-test = pkgs.callPackage ./cli-smoke-test.nix {
             inherit (self'.packages) supabase-cli;

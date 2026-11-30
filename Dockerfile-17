@@ -79,10 +79,10 @@ RUN apk add --no-cache \
     && rm -rf /var/cache/apk/*
 
 # Create postgres user/group
-RUN addgroup -S postgres && \
-    adduser -S -G postgres -h /var/lib/postgresql -s /bin/bash postgres && \
-    addgroup -S wal-g && \
-    adduser -S -G wal-g -s /bin/bash wal-g && \
+RUN addgroup -S -g 101 postgres && \
+    adduser -S -u 100 -G postgres -h /var/lib/postgresql -s /bin/bash postgres && \
+    addgroup -S -g 102 wal-g && \
+    adduser -S -u 101 -G wal-g -s /bin/bash wal-g && \
     adduser postgres wal-g
 
 # Copy Nix store and profiles from builder (profile already created by nix profile install)
