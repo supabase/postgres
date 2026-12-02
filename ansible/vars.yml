@@ -29,14 +29,14 @@ adminapi_artifacts:
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-api/v{{ adminapi_release }}/supabase-admin-api_{{ adminapi_release }}_linux_arm64.tar.gz"
     checksum: sha256:9d679c0dee6d656da6a28acaefec2a0ab3d2ebeca7f7da8b34dfcc591c98a9ae
-adminmgr_release: 0.50.2
+adminmgr_release: 0.50.3
 adminmgr_artifacts:
   amd64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_amd64.tar.gz"
-    checksum: sha256:3e4e71fc54d10e661597bd6bbbf64068e2ad30090f187f5c6e05d25b07c17388
+    checksum: sha256:91ac28c74808a5db4cdfaafb5d1027b2e5d0b4edb467bab73e3e4e9273ec2367
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_arm64.tar.gz"
-    checksum: sha256:03c7ac20600e1040b484f289dd892a4f72cba8e949a96afa5030b4b9fb3f4273
+    checksum: sha256:906c3a4367bdf47fb53856215db64842f211aa541a0699ec630d16ccc118cc25
 supa_tripwire_release: 0.3.0
 supa_tripwire_sha256:
   amd64: 34ae45b30fb9643de35053e16b5afab2cec4e120e8ebdb7a45e0dcb7e2e43333
