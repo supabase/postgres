@@ -20,6 +20,11 @@ resources:
             budget_percent:
               value: 100
             min_retry_concurrency: 100
+    transport_socket:
+      name: envoy.transport_sockets.tls
+      typed_config:
+        "@type": >-
+          type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
   - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
     name: gotrue
     load_assignment:
