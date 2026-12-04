@@ -56,7 +56,7 @@ nix build .#psql_15.bin      # or psql_17, psql_orioledb-17
 
 # Full flake check (nix eval + pg_regress + migration tests)
 nix flake check -L
-nix build .#checks.aarch64-darwin.psql_17 -L   # one target/platform only
+nix build .#checks.aarch64-darwin.psql_17-regress -L   # one suite/version/platform only
 
 # Docker images
 docker build -f Dockerfile-15 -t supabase-postgres:15 .

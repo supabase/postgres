@@ -4,9 +4,13 @@ There are basically two types of tests you can add:
 - pg_regress tests
 - Migration tests.
 
-In all cases, a number of extensions may be installed into the database for
-use; you can see those in both `/nix/tests/postgresql.conf.in`
-and `/nix/tests/prime.sql` (extensions may be enabled in either place.)
+Each suite runs as its own check, on its own server.
+The server is set up like a new hosted project: same configuration files and migrations.
+The pg_regress and smoke checks then load `/nix/tests/prime.sql` and `/nix/tests/prime-superuser.sql`, which install most extensions.
+
+The checks are named `psql_<version>-<suite>`, for example `psql_17-regress`.
+The suites are `regress`, `isolation`, `migrations`, `smoke` and `prime`.
+The `prime` check fails if any extension in the prime files does not install.
 
 ## pg_regress tests
 
@@ -18,9 +22,9 @@ Next, for each current major version of postgres, we run a "flake check" build o
 Examples:
 
 ```
-nix build .#checks.aarch64-darwin.psql_15 -L
-nix build .#checks.aarch64-darwin.psql_17 -L
-nix build .#checks.aarch64-darwin.psql_orioledb-17 -L
+nix build .#checks.aarch64-darwin.psql_15-regress -L
+nix build .#checks.aarch64-darwin.psql_17-regress -L
+nix build .#checks.aarch64-darwin.psql_orioledb-17-regress -L
 ```
 
 (Note that the evaluation and nix build of the postgres packages "bundle" of each major version must succeed here, even though we run one version at a time. If you made changes to postgres or extensions, or wrappers those may rebuild here when you run this. Otherwise they will usually download the prebuilt version from the supabase nix binary cache)
@@ -33,13 +37,13 @@ postgres> CREATE EXTENSION
 postgres> (using postmaster on localhost, port 5432)
 postgres> ============== running regression test queries        ==============
 postgres> test new_test                     ... diff: /nix/store/5gk419ddz7mzzwhc9j6yj5i8lkw67pdl-tests/expected/new_test.out: No such file or directory
-postgres> diff command failed with status 512: diff  "/nix/store/5gk419ddz7mzzwhc9j6yj5i8lkw67pdl-tests/expected/new_test.out" "/nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-postgres-15.6-check-harness/regression_output/results/new_test.out" > "/nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-postgres-15.6-check-harness/regression_output/results/new_test.out.diff
+postgres> diff command failed with status 512: diff  "/nix/store/5gk419ddz7mzzwhc9j6yj5i8lkw67pdl-tests/expected/new_test.out" "/nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-check-psql_15-regress/regression_output/results/new_test.out" > "/nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-check-psql_15-regress/regression_output/results/new_test.out.diff
 ```
 
 and copy the `regression_output` directory to where you can review
 
 ```
-cp -r /nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-postgres-15.6-check-harness/regression_output .
+cp -r /nix/store/2fbrvnnr7iz6yigyf0rb0vxnyqvrgxzp-check-psql_15-regress/regression_output .
 ```
 
 Then you can review the contents of `regression_output/results/new_test.out` to see if it matches what you expected.
@@ -70,14 +74,14 @@ you expect; you can read
 <!-- If you want to force rerun without modifying a file, you can do:
 
 ```
-nix build .#checks.x86_64-linux.psql_15 --rebuild
-nix build .#checks.x86_64-linux.psql_17 --rebuild
+nix build .#checks.x86_64-linux.psql_15-regress --rebuild
+nix build .#checks.x86_64-linux.psql_17-regress --rebuild
 ```
 -->
 
 Limitation: currently there's no way to rerun all the tests, so you have to specify the check attribute.
 
-To get the correct attribute (`#checks.x86_64-linux.psql_15` above), you can do `nix flake show`. This will show a tree with all the output attributes.
+To get the correct attribute (`#checks.x86_64-linux.psql_15-regress` above), you can do `nix flake show`. This will show a tree with all the output attributes.
 
 ## Migration tests
 
