@@ -2,17 +2,21 @@
   writeShellApplication,
   coreutils,
   gnused,
+  gnutar,
   python3,
   psql_15,
   psql_17,
   psql_orioledb-17,
   pg_regress,
+  supascan,
+  closureInfo,
 }:
 writeShellApplication {
   name = "docker-image-test";
   runtimeInputs = [
     coreutils
     gnused
+    gnutar
     python3
   ];
   text = ''
@@ -298,6 +302,35 @@ writeShellApplication {
 
         log_error "PostgreSQL failed to start after ''${max_attempts}s"
         return 1
+    }
+
+    # Verify the pinned uid/gid of the postgres and wal-g users with supascan.
+    # The baseline lives in audit-specs/baselines/docker.
+    # supascan is the normal Nix build, so it needs its Nix closure (glibc, goss, ...).
+    # Copy the store paths the image does not already have, in one tar stream.
+    # Run the baseline as root in the container.
+    # Remove what was copied only if the check passed, so a failure can be inspected.
+    verify_user_ids() {
+        local container="$1"
+        local missing=()
+        local dir=/tmp/supascan-baseline
+
+        docker exec -u root "$container" mkdir -p /nix/store "$dir"
+        readarray -t missing < <(comm -23 \
+            <(sort "${closureInfo { rootPaths = [ supascan ]; }}/store-paths") \
+            <(docker exec "$container" find /nix/store -mindepth 1 -maxdepth 1 | sort))
+        if (( ''${#missing[@]} > 0 )); then
+            printf '%s\n' "''${missing[@]#/}" | tar -C / -cf - -T - | docker cp - "$container:/"
+        fi
+        docker cp "$REPO_ROOT/audit-specs/baselines/docker/." "$container:$dir/"
+
+        if ! docker exec -u root "$container" "${supascan}/bin/supascan" validate --verbose "$dir"; then
+            log_error "postgres or wal-g uid/gid does not match the docker baseline"
+            exit 1
+        fi
+
+        docker exec -u root "$container" rm -rf "$dir" "''${missing[@]}"
+        log_info "  ✓ docker baseline passed"
     }
 
     # Verify pgctld integration for multigres images.
@@ -650,6 +683,8 @@ writeShellApplication {
             -e POSTGRES_PASSWORD="$POSTGRES_PASSWORD" \
             -p "$PORT:5432" \
             "$IMAGE_TAG"
+
+        verify_user_ids "$CONTAINER_NAME"
 
         # Multigres images use "tail -f /dev/null" as their entrypoint — postgres must be
         # started manually before we can run tests against them.
