@@ -1,3 +1,7 @@
+set role postgres;
+create schema partman;
+create extension pg_partman with schema partman;
+reset role;
 CREATE SCHEMA IF NOT EXISTS partman_test;
 CREATE TABLE partman_test.time_taptest_table
     (col1 int,
@@ -22,3 +26,5 @@ DROP SCHEMA partman_test CASCADE;
 NOTICE:  drop cascades to 2 other objects
 DETAIL:  drop cascades to table partman_test.time_taptest_table
 drop cascades to table partman_test.time_taptest_table_template
+drop extension pg_partman;
+drop schema partman;

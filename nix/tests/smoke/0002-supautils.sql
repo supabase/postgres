@@ -1,4 +1,8 @@
 BEGIN;
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
+
 SELECT plan(6);
 
 -- supautils is loaded at session start via session_preload_libraries

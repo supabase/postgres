@@ -19,6 +19,9 @@
 -- This test plants such a trigger as `postgres` and has it record which role
 -- and privilege level it actually ran with, confirming the worker's DML now runs
 -- as the unprivileged `postgres` role instead of the superuser `supabase_admin`.
+set role postgres;
+create extension pg_net;
+reset role;
 create table public.pg_net_privesc_log (
   recorded_role name,
   recorded_is_superuser bool
@@ -73,3 +76,4 @@ select recorded_role, recorded_is_superuser from public.pg_net_privesc_log;
 drop trigger if exists pg_net_privesc on net._http_response;
 drop function if exists public.pg_net_privesc_trigger();
 drop table public.pg_net_privesc_log;
+drop extension pg_net;

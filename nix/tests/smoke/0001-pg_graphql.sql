@@ -1,8 +1,11 @@
 -- Start transaction and plan the tests.
 begin;
-    select plan(1);
+    set local role postgres;
+    create extension pgtap with schema extensions;
+    create extension pg_graphql;
+    reset role;
 
-    create extension if not exists pg_graphql;
+    select plan(1);
 
     create table account(
         id int primary key,

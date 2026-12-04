@@ -1,3 +1,7 @@
+set role postgres;
+create extension hypopg with schema extensions;
+create extension index_advisor with schema extensions;
+reset role;
 create schema v;
 create table v.book(
   id int primary key,
@@ -14,3 +18,5 @@ from
 
 drop schema v cascade;
 NOTICE:  drop cascades to table v.book
+drop extension index_advisor;
+drop extension hypopg;

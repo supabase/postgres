@@ -5,8 +5,6 @@
 -- connect as any role without a password.
 set client_min_messages = warning;
 
-drop extension if exists dblink cascade;
-
 set role postgres;
 
 create temp table pg_proc (oid oid, proname text, proacl aclitem[]);
@@ -30,5 +28,3 @@ select
 show search_path;
 
 drop extension dblink;
-
-create extension dblink;

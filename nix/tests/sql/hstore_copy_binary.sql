@@ -14,6 +14,10 @@
 -- pg_regress runs as the superuser supabase_admin, so lo_export / server-side
 -- COPY FROM a file are permitted. Refs: PSQL-1110, PSQL-1234.
 
+set role postgres;
+create extension hstore with schema extensions;
+reset role;
+
 BEGIN;
 
 CREATE TABLE hstore_dst (h hstore);
@@ -36,3 +40,4 @@ COPY hstore_dst FROM 'pg_regress_hstore_dup.bin' WITH (FORMAT binary);
 SELECT h AS received, akeys(h) AS keys FROM hstore_dst;
 
 ROLLBACK;
+drop extension hstore;

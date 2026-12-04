@@ -719,46 +719,6 @@ writeShellApplication {
         fi
         log_info "Container will access mock server at $HTTP_MOCK_HOST:$HTTP_MOCK_PORT"
 
-        # Select the appropriate prime.sql for this image variant.
-        # The multigres variant bundles its own complete prime file
-        # (prime-multigres.sql); the standard variant needs prime.sql plus
-        # prime-superuser.sql for the extensions excluded from supautils'
-        # privileged_extensions list.
-        local prime_sql="$TESTS_DIR/prime.sql"
-        local prime_superuser_sql="$TESTS_DIR/prime-superuser.sql"
-        if [[ "$VERSION" == multigres-* ]]; then
-            prime_sql="$TESTS_DIR/prime-multigres.sql"
-            prime_superuser_sql=""
-        fi
-
-        log_info "Running prime.sql to enable extensions..."
-        if ! PGPASSWORD="$POSTGRES_PASSWORD" "$PSQL_PATH" \
-            -h localhost \
-            -p "$PORT" \
-            -U "$POSTGRES_USER" \
-            -d "$POSTGRES_DB" \
-            -v ON_ERROR_STOP=1 \
-            -X \
-            -f "$prime_sql" 2>&1; then
-            log_error "Failed to run prime.sql"
-            exit 1
-        fi
-
-        if [[ -n "$prime_superuser_sql" ]]; then
-            log_info "Running prime-superuser.sql for supautils-gated extensions..."
-            if ! PGPASSWORD="$POSTGRES_PASSWORD" "$PSQL_PATH" \
-                -h localhost \
-                -p "$PORT" \
-                -U "$POSTGRES_USER" \
-                -d "$POSTGRES_DB" \
-                -v ON_ERROR_STOP=1 \
-                -X \
-                -f "$prime_superuser_sql" 2>&1; then
-                log_error "Failed to run prime-superuser.sql"
-                exit 1
-            fi
-        fi
-
         log_info "Creating test_config table..."
         PGPASSWORD="$POSTGRES_PASSWORD" "$PSQL_PATH" \
             -h localhost \
@@ -776,9 +736,18 @@ writeShellApplication {
         while IFS= read -r line; do
             TEST_LIST+=("$line")
         done < <(get_test_list "$VERSION")
-        log_info "Running ''${#TEST_LIST[@]} tests"
-
-        mkdir -p "$OUTPUT_DIR/regression_output"
+        # Tests that list what every extension exposes need every extension installed, so they run after the prime files load.
+        # The other tests start from a new project's state and create what they use.
+        REGRESS_TESTS=()
+        PRIME_TESTS=()
+        for t in "''${TEST_LIST[@]}"; do
+            if [[ "$t" == *_ext_interface || "$t" == security || "$t" == z_*_security ]]; then
+                PRIME_TESTS+=("$t")
+            else
+                REGRESS_TESTS+=("$t")
+            fi
+        done
+        log_info "Running ''${#REGRESS_TESTS[@]} tests, then ''${#PRIME_TESTS[@]} after the prime files load"
 
         log_info "Preparing test files..."
         PATCHED_TESTS_DIR="$OUTPUT_DIR/tests"
@@ -818,32 +787,77 @@ writeShellApplication {
             rm -f "$PATCHED_TESTS_DIR/expected/http.out.bak"
         fi
 
-        log_info "Running pg_regress..."
-        local regress_exit=0
+        # Run pg_regress on the given tests, writing output under the given directory.
+        run_pg_regress() {
+            local outdir="$1"
+            shift
+            mkdir -p "$outdir"
+            if ! PGPASSWORD="$POSTGRES_PASSWORD" "$PG_REGRESS_PATH" \
+                --use-existing \
+                --dbname="$POSTGRES_DB" \
+                --inputdir="$PATCHED_TESTS_DIR" \
+                --outputdir="$outdir" \
+                --host=localhost \
+                --port="$PORT" \
+                --user="$POSTGRES_USER" \
+                "$@" 2>&1; then
+                log_error "FAIL: some tests failed"
+                if [[ -f "$outdir/regression.diffs" ]]; then
+                    echo ""
+                    echo "=== regression.diffs ==="
+                    cat "$outdir/regression.diffs"
+                    echo "========================"
+                fi
+                exit 1
+            fi
+            log_info "''${GREEN}PASS: all $# tests passed''${NC}"
+        }
 
-        if ! PGPASSWORD="$POSTGRES_PASSWORD" "$PG_REGRESS_PATH" \
-            --use-existing \
-            --dbname="$POSTGRES_DB" \
-            --inputdir="$PATCHED_TESTS_DIR" \
-            --outputdir="$OUTPUT_DIR/regression_output" \
-            --host=localhost \
-            --port="$PORT" \
-            --user="$POSTGRES_USER" \
-            "''${TEST_LIST[@]}" 2>&1; then
-            regress_exit=1
+        log_info "Running pg_regress..."
+        run_pg_regress "$OUTPUT_DIR/regression_output" "''${REGRESS_TESTS[@]}"
+
+        # The multigres variant bundles its own complete prime file (prime-multigres.sql), loaded as supabase_admin.
+        # The standard variant loads prime.sql as postgres, and prime-superuser.sql as supabase_admin for the extensions excluded from supautils' privileged_extensions list.
+        local prime_sql="$TESTS_DIR/prime.sql"
+        local prime_role="postgres"
+        local prime_superuser_sql="$TESTS_DIR/prime-superuser.sql"
+        if [[ "$VERSION" == multigres-* ]]; then
+            prime_sql="$TESTS_DIR/prime-multigres.sql"
+            prime_role="$POSTGRES_USER"
+            prime_superuser_sql=""
         fi
 
-        if [[ $regress_exit -eq 0 ]]; then
-            log_info "''${GREEN}PASS: all ''${#TEST_LIST[@]} tests passed''${NC}"
-        else
-            log_error "FAIL: some tests failed"
-            if [[ -f "$OUTPUT_DIR/regression_output/regression.diffs" ]]; then
-                echo ""
-                echo "=== regression.diffs ==="
-                cat "$OUTPUT_DIR/regression_output/regression.diffs"
-                echo "========================"
-            fi
+        log_info "Running $(basename "$prime_sql") as $prime_role to enable extensions..."
+        if ! PGPASSWORD="$POSTGRES_PASSWORD" PGOPTIONS="-c role=$prime_role" "$PSQL_PATH" \
+            -h localhost \
+            -p "$PORT" \
+            -U "$POSTGRES_USER" \
+            -d "$POSTGRES_DB" \
+            -v ON_ERROR_STOP=1 \
+            -X \
+            -f "$prime_sql" 2>&1; then
+            log_error "Failed to run $(basename "$prime_sql")"
             exit 1
+        fi
+
+        if [[ -n "$prime_superuser_sql" ]]; then
+            log_info "Running prime-superuser.sql for supautils-gated extensions..."
+            if ! PGPASSWORD="$POSTGRES_PASSWORD" "$PSQL_PATH" \
+                -h localhost \
+                -p "$PORT" \
+                -U "$POSTGRES_USER" \
+                -d "$POSTGRES_DB" \
+                -v ON_ERROR_STOP=1 \
+                -X \
+                -f "$prime_superuser_sql" 2>&1; then
+                log_error "Failed to run prime-superuser.sql"
+                exit 1
+            fi
+        fi
+
+        if (( ''${#PRIME_TESTS[@]} > 0 )); then
+            log_info "Running tests that need every extension..."
+            run_pg_regress "$OUTPUT_DIR/prime_output" "''${PRIME_TESTS[@]}"
         fi
 
         if [[ "$KEEP_CONTAINER" == "true" ]]; then

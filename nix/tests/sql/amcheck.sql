@@ -23,9 +23,6 @@ show supautils.extensions_parameter_overrides;
 -- precondition: postgres must not be a superuser, or nothing below is meaningful
 select rolsuper from pg_roles where rolname = 'postgres';
 
--- prime.sql already created amcheck; drop it so the creates below are observable
-drop extension if exists amcheck;
-
 -- a non-superuser can install it, and it lands in pg_catalog rather than public
 set role postgres;
 create extension amcheck;
@@ -95,9 +92,10 @@ set role anon;
 select pg_catalog.bt_index_check('auth.users_pkey'::regclass);
 reset role;
 
--- restore the state prime.sql created (amcheck present, in pg_catalog)
+-- clean up
 set role postgres;
 drop table amcheck_test.mine;
 reset role;
 drop table amcheck_test.notmine;
 drop schema amcheck_test;
+drop extension amcheck;

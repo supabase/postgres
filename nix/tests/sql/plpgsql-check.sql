@@ -1,3 +1,7 @@
+set role postgres;
+create extension plpgsql_check with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.t1(
@@ -24,3 +28,4 @@ select * from v.f1();
 select * from plpgsql_check_function('v.f1()');
 
 drop schema v cascade;
+drop extension plpgsql_check;

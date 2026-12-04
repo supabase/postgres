@@ -1,3 +1,7 @@
+set role postgres;
+create extension pg_jsonschema with schema extensions;
+reset role;
+
 begin;
 
 -- Test json_matches_schema
@@ -66,3 +70,4 @@ insert into customer(metadata)
 values ('{"tags": [1, 3]}');
 
 rollback;
+drop extension pg_jsonschema;

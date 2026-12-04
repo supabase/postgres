@@ -1,6 +1,11 @@
 /*
 This test excludes indexes shipped with pgvector because orioledb doesn't support them yet
 */
+
+set role postgres;
+create extension vector with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.items(
@@ -50,3 +55,4 @@ from
 
 -- Cleanup
 drop schema v cascade;
+drop extension vector;

@@ -9,6 +9,9 @@ This verifies the fix that eliminated the need for:
 https://github.com/supabase/postgres/blob/a638c6fce0baf90b654e762eddcdac1bc8df01ee/ansible/files/postgresql_extension_custom_scripts/postgres_fdw/after-create.sql (removed)
 
 */
+set role postgres;
+create extension postgres_fdw with schema extensions;
+reset role;
 begin;
 -- Switch to the postgres role (non-superuser) to test supautils behavior
 set role postgres;
@@ -28,3 +31,4 @@ create server s
     dbname 'postgres'
   );
 rollback;
+drop extension postgres_fdw;

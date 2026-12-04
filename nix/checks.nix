@@ -83,55 +83,31 @@
                 "upsert_view_visibility"
               ];
 
-              # Helper function to filter SQL files based on version
-              filterTestFiles =
-                version: dir:
+              # The tests to run on this version, sorted.
+              # A z_<version>_<name> file runs only on its version.
+              # On OrioleDB, z_orioledb-17_<name> replaces the common <name> test.
+              testList =
                 let
-                  files = builtins.readDir dir;
-                  # Get list of OrioleDB-specific test basenames, then strip the orioledb prefix from them
-                  orioleDBVariants = pkgs.lib.pipe files [
-                    builtins.attrNames
-                    (builtins.filter (n: builtins.match "z_orioledb-17_.*\\.sql" n != null))
-                    (map (n: builtins.substring 14 (pkgs.lib.stringLength n - 18) n)) # Remove "z_orioledb-17_" prefix (14 chars) and ".sql" suffix (4 chars)
-                  ];
-                  hasOrioleDBVariant = basename: builtins.elem basename orioleDBVariants;
-                  isValidFile =
+                  prefix = "z_${pgpkg.version}_";
+                  names = map (lib.removeSuffix ".sql") (
+                    lib.filter (lib.hasSuffix ".sql") (builtins.attrNames (builtins.readDir ./tests/sql))
+                  );
+                  orioleDBReplaced = map (lib.removePrefix prefix) (lib.filter (lib.hasPrefix prefix) names);
+                  runs =
                     name:
-                    let
-                      isVersionSpecific = builtins.match "z_.*" name != null;
-                      basename = builtins.substring 0 (pkgs.lib.stringLength name - 4) name; # Remove .sql
-                      # Skip tests that don't work with OrioleDB
-                      isSkippedForOrioleDB = isOrioleDB && builtins.elem basename orioleDBSkipTests;
-                      matchesVersion =
-                        if isSkippedForOrioleDB then
-                          false
-                        else if isVersionSpecific then
-                          if isOrioleDB then
-                            builtins.match "z_orioledb-17_.*" name != null
-                          else if version == "17" then
-                            builtins.match "z_17_.*" name != null
-                          else
-                            builtins.match "z_15_.*" name != null
-                        else
-                        # For common tests: exclude if OrioleDB variant exists and we're running OrioleDB
-                        if isOrioleDB && hasOrioleDBVariant basename then
-                          false
-                        else
-                          true;
-                    in
-                    pkgs.lib.hasSuffix ".sql" name && matchesVersion;
+                    if lib.hasPrefix "z_" name then
+                      lib.hasPrefix prefix name
+                    else
+                      !(isOrioleDB && (lib.elem name orioleDBSkipTests || lib.elem name orioleDBReplaced));
                 in
-                pkgs.lib.filterAttrs (name: _: isValidFile name) files;
+                lib.filter runs names;
 
-              # Filter SQL test files
-              filteredSqlTests = filterTestFiles pgpkg.version ./tests/sql;
-
-              # Convert filtered tests to a sorted list of basenames (without extension)
-              testList = pkgs.lib.mapAttrsToList (
-                name: _: builtins.substring 0 (pkgs.lib.stringLength name - 4) name
-              ) filteredSqlTests;
-
-              sortedTestList = builtins.sort (a: b: a < b) testList;
+              # Some tests list what every extension exposes: its SQL interface, or its security definer functions.
+              # They need every extension installed, so they run in the prime check, after the prime files load, instead of in regress.
+              isPrimeTest = t: lib.hasSuffix "_ext_interface" t || t == "security";
+              testsBySuite = lib.partition isPrimeTest testList;
+              primeTests = testsBySuite.right;
+              sortedTestList = testsBySuite.wrong;
 
               # Only the files pg_regress reads, so a change to another suite does not rerun this one.
               regressInputs = lib.fileset.toSource {
@@ -142,6 +118,33 @@
                 ];
               };
 
+              # The roles, grants and event triggers an extension adds show up in roles and evtrigs.
+              # The regress check runs them on a new project, which has no extensions yet.
+              # The prime check runs them again with every extension installed.
+              # Their prime output is in tests/expected-prime/<version>/, because the extensions differ per version.
+              primeListingTests = lib.filter (
+                t:
+                lib.elem (lib.removePrefix "z_${pgpkg.version}_" t) [
+                  "roles"
+                  "evtrigs"
+                ]
+              ) sortedTestList;
+              primeRunList = primeTests ++ primeListingTests;
+
+              # pg_regress wants sql/<name>.sql and expected/<name>.out in one directory.
+              # The listing tests reuse the regress SQL but have their own expected output.
+              primeTestInputs = pkgs.runCommand "prime-test-inputs" { } ''
+                mkdir -p $out/sql $out/expected
+                ${lib.concatMapStrings (t: ''
+                  cp ${./tests/sql + "/${t}.sql"} $out/sql/${t}.sql
+                  cp ${./tests/expected + "/${t}.out"} $out/expected/${t}.out
+                '') primeTests}
+                ${lib.concatMapStrings (t: ''
+                  cp ${./tests/sql + "/${t}.sql"} $out/sql/${t}.sql
+                  cp ${./tests/expected-prime + "/${pgpkg.version}/${t}.out"} $out/expected/${t}.out
+                '') primeListingTests}
+              '';
+
               # Concurrency/isolation specs run via pg_isolation_regress (the stock
               # PostgreSQL isolation tester). Specs live in tests/isolation/specs/,
               # expected output in tests/isolation/expected/. Add new spec names here.
@@ -150,20 +153,6 @@
               ];
 
               psqlAdmin = "psql -p \"$PGPORT\" -h localhost --no-password --username=supabase_admin -d postgres";
-
-              # Shell steps that more than one suite uses.
-              loadPrime = ''
-                log info "Loading prime SQL file (full extension set)"
-                if ! log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql}; then
-                  log error "Error executing prime SQL file"
-                  exit 1
-                fi
-                log info "Loading prime-superuser SQL file (extensions excluded from supautils privileged list)"
-                if ! log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql}; then
-                  log error "Error executing prime-superuser SQL file"
-                  exit 1
-                fi
-              '';
 
               # Start the HTTP mock server for the http and pg_net tests, and save its address in the test_config table.
               startHttpMock = ''
@@ -226,10 +215,7 @@
                   log info "pg_isolation_regress tests completed successfully"
                 '';
 
-                # 01-postgis.sql uses address_standardizer and address_standardizer_data_us, which only the prime files install.
                 migrations = ''
-                  ${loadPrime}
-
                   log info "Running migrations tests"
                   if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${../migrations/tests}/test.sql; then
                     log error "Migrations tests failed"
@@ -239,10 +225,40 @@
                 '';
 
                 # Fails if any extension in the prime files does not install.
-                prime = loadPrime;
+                # prime.sql runs as postgres, so privileged extensions go through supautils.
+                prime = ''
+                  log info "Loading prime SQL file as postgres"
+                  if ! log_cmd psql -p "$PGPORT" -h localhost --no-password --username=postgres -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql}; then
+                    log error "Error executing prime SQL file"
+                    exit 1
+                  fi
+                  log info "Loading prime-superuser SQL file as supabase_admin"
+                  if ! log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql}; then
+                    log error "Error executing prime-superuser SQL file"
+                    exit 1
+                  fi
 
+                  mkdir -p "$out/regression_output"
+                  log info "Running tests that need every extension (${builtins.toString (builtins.length primeRunList)} tests)"
+                  if ! log_cmd pg_regress \
+                    --use-existing \
+                    --dbname=postgres \
+                    --inputdir=${primeTestInputs} \
+                    --outputdir="$out/regression_output" \
+                    --host=localhost \
+                    --port="$PGPORT" \
+                    --user=supabase_admin \
+                    ${builtins.concatStringsSep " " primeRunList} 2>&1; then
+                    log error "Tests that need every extension failed"
+                    cat "$out/regression_output/regression.diffs"
+                    exit 1
+                  fi
+                  log info "Tests that need every extension completed successfully"
+                '';
+
+                # regress and smoke start from the state a new hosted project has.
+                # Each test creates the extensions it uses and drops them at the end.
                 regress = ''
-                  ${loadPrime}
                   ${startHttpMock}
 
                   mkdir -p "$out/regression_output"
@@ -264,7 +280,6 @@
                 '';
 
                 smoke = ''
-                  ${loadPrime}
                   ${startHttpMock}
 
                   log info "Running smoke tests"

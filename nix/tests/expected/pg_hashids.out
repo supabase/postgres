@@ -1,3 +1,6 @@
+set role postgres;
+create extension pg_hashids with schema extensions;
+reset role;
 select id_encode(1001); -- Result: jNl
  id_encode 
 -----------
@@ -34,3 +37,4 @@ select id_decode('3GJ956J9B9', 'This is my salt', 10, 'abcdefghijABCDxFGHIJ12345
  {1234567}
 (1 row)
 
+drop extension pg_hashids;

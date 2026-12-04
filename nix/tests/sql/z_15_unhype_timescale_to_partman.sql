@@ -5,6 +5,12 @@ managed by pg_partman
 
 */
 
+set role postgres;
+create extension timescaledb with schema extensions;
+create schema partman;
+create extension pg_partman with schema partman;
+reset role;
+
 CREATE SCHEMA ts;
 
 -- Create a table for time-series data
@@ -56,3 +62,9 @@ SELECT partman.create_parent(
 INSERT INTO ts.readings SELECT * FROM ts.ht_readings;
 
 DROP SCHEMA ts CASCADE;
+
+-- create_parent made a template table in the partman schema; it is not part of ts.
+drop table partman.template_ts_readings;
+drop extension pg_partman;
+drop schema partman;
+drop extension timescaledb;

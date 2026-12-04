@@ -4,11 +4,15 @@
 
 begin;
 
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
+
 select plan(13);
 
 set session authorization postgres;
 
-create extension if not exists postgis;
+create extension postgis;
 
 create table cities (
   id int primary key,
