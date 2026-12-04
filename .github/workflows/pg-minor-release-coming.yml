@@ -1,0 +1,39 @@
+name: Postgres Minor Release Coming
+
+on:
+  schedule:
+    - cron: "0 14 * MAY,AUG WED" # every Wednesday quarterly, 10:00 AM EDT
+    - cron: "0 15 * FEB,NOV WED" # every Wednesday quarterly, 10:00 AM EST
+
+permissions: {}
+
+jobs:
+  notify:
+    permissions:
+      contents: read
+    name: Send Slack message
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Check if it is the first Wednesday
+        id: check
+        run: |
+          # The cron fires every Wednesday. Only send in the first 7 days of the month.
+          # "%-d" prints the day without a leading zero (3, not 03).
+          if (( $(date -u +%-d) <= 7 )); then
+            echo "send=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "send=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post to Slack
+        if: steps.check.outputs.send == 'true'
+        uses: slackapi/slack-github-action@v4.1.0
+        with:
+          webhook: ${{ secrets.SLACK_NOTIFICATIONS_WEBHOOK }}
+          webhook-type: incoming-webhook
+          payload: |
+            username: PG Revere
+            icon_emoji: ':horsey:'
+            channel: C0C16MJ8WHX
+            text: |
+              Next PG revision is coming! Next PG revision is coming!
