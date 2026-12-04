@@ -111,6 +111,14 @@ jobs:
       - name: Checkout Repo
         if: ${{ matrix.attr != '' }}
         uses: actions/checkout@v7.0.1
+      - name: Mount nix store disk
+        if: ${{ matrix.attr != '' && runner.os == 'Linux' }}
+        continue-on-error: true
+        uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: nix-store-${{ runner.arch }}
+          path: /nix
+          commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
         uses: $/.github/actions/install-nix
@@ -123,6 +131,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   builds:
     name: ❄️🔨${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
@@ -140,6 +151,14 @@ jobs:
       - name: Checkout Repo
         if: ${{ matrix.attr != '' }}
         uses: actions/checkout@v7.0.1
+      - name: Mount nix store disk
+        if: ${{ matrix.attr != '' && runner.os == 'Linux' }}
+        continue-on-error: true
+        uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: nix-store-${{ runner.arch }}
+          path: /nix
+          commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
         uses: $/.github/actions/install-nix
@@ -152,6 +171,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   checks:
     name: ❄️🧪${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
@@ -167,6 +189,14 @@ jobs:
       - name: Checkout Repo
         if: ${{ matrix.attr != '' }}
         uses: actions/checkout@v7.0.1
+      - name: Mount nix store disk
+        if: ${{ matrix.attr != '' && runner.os == 'Linux' }}
+        continue-on-error: true
+        uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: nix-store-${{ runner.arch }}
+          path: /nix
+          commit: false
       - name: Install nix
         if: ${{ matrix.attr != '' }}
         uses: $/.github/actions/install-nix
@@ -179,6 +209,9 @@ jobs:
         uses: $/.github/actions/nix-build-retry
         with:
           attr: .#${{ matrix.attr }}
+      - name: Stop nix daemon so the disk unmounts
+        if: ${{ always() && matrix.attr != '' && runner.os == 'Linux' }}
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
 
   amis:
     needs: builds

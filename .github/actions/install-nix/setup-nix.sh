@@ -35,6 +35,11 @@ cat >"$tmpdir/nix.conf" <<-EOF
 	max-jobs = 5
 EOF
 
+if [[ $(uname -s) == Linux ]] && mountpoint --quiet /nix; then
+	# /nix is a sticky disk, which is network storage. Build on local disk.
+	echo 'build-dir = /var/lib/nix-builds' >>"$tmpdir/nix.conf"
+fi
+
 if [[ -e /dev/kvm ]]; then
 	sudo chown runner /dev/kvm
 	sudo chmod 666 /dev/kvm
@@ -53,7 +58,23 @@ fi
 
 maybesudo NIXCONFDIR="$nixconfdir" ./setup-github-access.sh >>"$tmpdir/nix.conf"
 
-curl -L https://releases.nixos.org/nix/nix-$version/install | sh -s -- $daemon --yes --nix-extra-conf-file "$tmpdir/nix.conf"
+if [[ $(uname -s) == Linux && $("$path/nix" --version 2>/dev/null) == "nix (Nix) $version" ]]; then
+	# A sticky disk mounted at /nix already holds this Nix version.
+	# Do what the installer does outside /nix, with its user and group IDs.
+	sudo groupadd --system --gid 30000 nixbld
+	for i in {1..32}; do
+		sudo useradd --system --no-user-group --gid nixbld --groups nixbld --uid $((30000 + i)) "nixbld$i"
+	done
+	{
+		cat "$tmpdir/nix.conf"
+		echo 'build-users-group = nixbld'
+	} | sudo tee "$nixconfdir/nix.conf" >/dev/null
+	sudo systemctl link /nix/var/nix/profiles/default/lib/systemd/system/nix-daemon.service
+	sudo systemctl enable /nix/var/nix/profiles/default/lib/systemd/system/nix-daemon.socket
+	sudo systemctl start nix-daemon.socket
+else
+	curl -L https://releases.nixos.org/nix/nix-$version/install | sh -s -- $daemon --yes --nix-extra-conf-file "$tmpdir/nix.conf"
+fi
 cat "$nixconfdir/nix.conf"
 
 # Add nix to PATH for subsequent steps

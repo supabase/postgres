@@ -1,0 +1,53 @@
+name: Nix store disk
+
+# The only workflow that commits the disk. CI jobs mount it with commit: false.
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [blacksmith-8vcpu-ubuntu-2404, blacksmith-8vcpu-ubuntu-2404-arm]
+    runs-on: ${{ matrix.runner }}
+    concurrency: nix-store-disk-${{ matrix.runner }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7.0.1
+
+      - name: Mount nix store disk
+        uses: useblacksmith/stickydisk@v1.8.0
+        with:
+          key: nix-store-${{ runner.arch }}
+          path: /nix
+
+      - name: Install nix
+        uses: $/.github/actions/install-nix
+
+      - name: Substitute build inputs onto the disk
+        run: |
+          set -euo pipefail
+          roots=/nix/var/nix/gcroots/ci
+          paths=$RUNNER_TEMP/paths
+
+          nix eval --json ".#ciBuildInputs.$(nix config show system)" | jq --raw-output '.[]' >"$paths"
+
+          xargs --arg-file="$paths" nix build --max-jobs 0 --keep-going --no-link \
+            || echo "::warning::some build inputs could not be substituted"
+
+          sudo rm -rf "$roots"
+          sudo mkdir -p "$roots"
+          sudo xargs --arg-file="$paths" ln --symbolic --target-directory="$roots"
+          nix store gc
+
+      # The disk only commits after a clean unmount, and a running daemon keeps /nix busy.
+      - name: Stop nix daemon
+        run: sudo systemctl stop nix-daemon.socket nix-daemon.service
