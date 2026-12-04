@@ -2,7 +2,9 @@
 This test is excluded from the Postgres 17 suite because it does not ship
 with the Supabase PG17 image
 */
-create extension if not exists plv8;
+set role postgres;
+create extension plv8;
+reset role;
 
 create schema v;
 
@@ -18,3 +20,4 @@ select
   v.multiply_numbers(3, 4);
 
 drop schema v cascade;
+drop extension plv8;

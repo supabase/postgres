@@ -1,5 +1,8 @@
 -- Test for http extension
 -- Basic HTTP functionality tests
+set role postgres;
+create extension http with schema extensions;
+reset role;
 -- Test basic HTTP GET request
 SELECT status FROM http_get('http://localhost:' || (SELECT value FROM test_config WHERE key = 'http_mock_port') || '/get');
  status 
@@ -103,3 +106,4 @@ SELECT status FROM http_get('http://localhost:' || (SELECT value FROM test_confi
     200
 (1 row)
 
+drop extension http;

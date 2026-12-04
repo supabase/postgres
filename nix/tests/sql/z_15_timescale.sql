@@ -2,7 +2,9 @@
 This test is excluded from the Postgres 17 suite because it does not ship
 with the Supabase PG17 image
 */
-create extension if not exists timescaledb;
+set role postgres;
+create extension timescaledb with schema extensions;
+reset role;
 
 -- Confirm we're running the apache version
 show timescaledb.license;
@@ -37,3 +39,4 @@ from
 -- Drop schema v and all its entities
 drop schema v cascade;
 
+drop extension timescaledb;

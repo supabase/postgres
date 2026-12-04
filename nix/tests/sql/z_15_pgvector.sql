@@ -1,3 +1,7 @@
+set role postgres;
+create extension vector with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.items(
@@ -70,3 +74,4 @@ from
 
 -- Cleanup
 drop schema v cascade;
+drop extension vector;

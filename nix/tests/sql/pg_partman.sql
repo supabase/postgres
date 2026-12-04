@@ -1,3 +1,8 @@
+set role postgres;
+create schema partman;
+create extension pg_partman with schema partman;
+reset role;
+
 CREATE SCHEMA IF NOT EXISTS partman_test;
 
 CREATE TABLE partman_test.time_taptest_table
@@ -20,3 +25,5 @@ SELECT partman.create_parent(
 );
 
 DROP SCHEMA partman_test CASCADE;
+drop extension pg_partman;
+drop schema partman;

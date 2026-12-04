@@ -10,6 +10,10 @@ https://github.com/supabase/postgres/blob/a638c6fce0baf90b654e762eddcdac1bc8df01
 
 */
 
+set role postgres;
+create extension postgres_fdw with schema extensions;
+reset role;
+
 begin;
 
 -- Switch to the postgres role (non-superuser) to test supautils behavior
@@ -28,3 +32,4 @@ create server s
   );
 
 rollback;
+drop extension postgres_fdw;

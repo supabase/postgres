@@ -1,3 +1,7 @@
+set role postgres;
+create extension pg_graphql;
+reset role;
+
 begin;
     comment on schema public is '@graphql({"inflect_names": true})';
 
@@ -217,3 +221,4 @@ begin;
     $$);
 
 rollback;
+drop extension pg_graphql;

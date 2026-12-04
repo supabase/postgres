@@ -1,3 +1,6 @@
+set role postgres;
+create extension pgroonga with schema extensions;
+reset role;
 create schema v;
 create table v.roon(
   id serial primary key,
@@ -76,3 +79,4 @@ select * from v.roon where content &@~ 'supports';
 
 drop schema v cascade;
 NOTICE:  drop cascades to table v.roon
+drop extension pgroonga;

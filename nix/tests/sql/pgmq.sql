@@ -1,3 +1,13 @@
+-- pgmq's after-create script checks pg_tle's objects, so pg_tle is installed too.
+-- Both after-create scripts grant pgtle_admin to postgres.
+-- The second grant prints a notice whose wording differs between PG 15 and 17, so hide it.
+set client_min_messages = warning;
+set role postgres;
+create extension pg_tle;
+create extension pgmq;
+reset role;
+reset client_min_messages;
+
 -- Test the standard flow
 select
   pgmq.create('Foo');
@@ -131,12 +141,14 @@ select count(*) as pgmq_functions_not_owned_by_postgres
 from pg_proc p
 where p.pronamespace = 'pgmq'::regnamespace and p.proowner != 'postgres'::regrole;
 
--- restore the 'Foo' queue dropped by the cascade above
-select pgmq.create('Foo');
-
 -- drop_queue and its compat shim are created by pgmq/after-create.sql and must
 -- pin search_path, otherwise they resolve names through the caller's
 select p.oid::regprocedure::text as func, p.proconfig
 from pg_proc p
 where p.oid in ('pgmq.drop_queue(text)'::regprocedure, 'pgmq.drop_queue(text,boolean)'::regprocedure)
 order by p.pronargs;
+drop extension pgmq;
+drop extension pg_tle;
+-- Dropping these extensions leaves their schemas behind, so drop those too.
+drop schema pgmq;
+drop schema pgtle;

@@ -2,6 +2,8 @@ begin;
 do $_$
 begin
   -- create postgis tiger as supabase_admin
+  -- pagc_normalize_address below needs address_standardizer.
+  create extension address_standardizer with schema extensions;
   create extension if not exists postgis_tiger_geocoder cascade;
 
   -- \ir ansible/files/postgresql_extension_custom_scripts/postgis_tiger_geocoder/after-create.sql
@@ -28,6 +30,7 @@ begin
   reset role;
 
   -- postgres role should have access to address_standardizer_data_us
+  create extension address_standardizer_data_us with schema extensions;
   set local role postgres;
   perform 1 from us_lex;
   reset role;

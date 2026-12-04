@@ -11,8 +11,8 @@ set client_min_messages = warning;
 --   - the "may be unsafe" list from supautils.conf.j2
 --     (file_fdw, lo, pageinspect, pg_freespacemap, pg_surgery, pg_visibility)
 --   - the "deprecated" list from supautils.conf.j2 (intagg, xml2)
--- Superuser-context harnesses (nix/checks.nix, docker-image-test,
--- migrate-tool) source prime-superuser.sql in addition to this file.
+-- Superuser-context harnesses (docker-image-test, migrate-tool) source prime-superuser.sql in addition to this file.
+-- The prime check in nix/checks.nix runs this file as postgres and prime-superuser.sql as supabase_admin.
 create extension if not exists address_standardizer;
 create extension if not exists address_standardizer_data_us;
 create extension if not exists amcheck;

@@ -6,11 +6,34 @@ There are basically two types of tests you can add:
 
 Each suite runs as its own check, on its own server.
 The server is set up like a new hosted project: same configuration files and migrations.
-The pg_regress and smoke checks then load `/nix/tests/prime.sql` and `/nix/tests/prime-superuser.sql`, which install most extensions.
+So the pg_regress, migrations and smoke tests start with only the extensions a new project has.
 
 The checks are named `psql_<version>-<suite>`, for example `psql_17-regress`.
 The suites are `regress`, `isolation`, `migrations`, `smoke` and `prime`.
-The `prime` check fails if any extension in the prime files does not install.
+
+The `prime` check loads `/nix/tests/prime.sql` as `postgres`, the way a customer creates extensions, and `/nix/tests/prime-superuser.sql` as `supabase_admin`.
+It fails if any extension does not install.
+It then runs the tests that need every extension installed: the `z_*_ext_interface` tests and `security`.
+It also runs `roles`, `evtrigs` and the `z_<version>_roles` tests again, because the grants and event triggers an extension adds only show up once it is installed.
+Their SQL is the same as in `regress`, but their expected output is in `nix/tests/expected-prime/<version>/`.
+When one of these changes, update the expected file in both places.
+
+## Rules for pg_regress and smoke tests
+
+Each test sets up what it uses and cleans up after itself.
+Tests run one after another in the same database, so a leftover can hide a bug in a later test.
+
+1. Create the extensions the test uses, the way production does:
+   - Extensions in `supautils.privileged_extensions` are created as `postgres` (`set role postgres;` ... `reset role;`), with `with schema extensions` unless the extension has a fixed schema.
+   - Superuser-only extensions (the ones in `prime-superuser.sql`) are created as `supabase_admin`.
+2. Use plain `create extension`, not `if not exists`, so a leftover from another test fails loudly.
+3. At the end, drop what you created, in reverse order of dependency.
+   Some extensions (`pgmq`, `pgsodium`, `pg_tle`) leave their schema behind when dropped; drop it too.
+4. A test that runs in one transaction and rolls it back needs no cleanup.
+5. pg_cron and pg_net only work in the `postgres` database, and their workers only see committed rows.
+   Commit, then clean up explicitly.
+
+The last pg_regress test, `zz_no_leftover_extensions`, and the last smoke test, `9999-no-leftover-extensions.sql`, fail if any test left an extension behind.
 
 ## pg_regress tests
 
