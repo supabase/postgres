@@ -11,7 +11,7 @@
     flake-utils.url = "github:numtide/flake-utils";
     git-hooks.inputs.nixpkgs.follows = "nixpkgs";
     git-hooks.url = "github:cachix/git-hooks.nix";
-    multigres.url = "github:multigres/multigres/5bfe36cf3884f4991f6f342aac2b9387b7ecc558"; # commit is updated by renovate
+    multigres.url = "github:multigres/multigres/e7bc3dc50abfb92d5f2ecb34d9c06b4ec7e9ac23"; # commit is updated by renovate
     multigres.flake = false;
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
     nix-darwin.url = "github:nix-darwin/nix-darwin";
