@@ -145,9 +145,9 @@ To test them locally, run the following for each major Postgres version, one at 
 Examples:
 
 ```shell
-nix build .#checks.aarch64-darwin.psql_15 -L
-nix build .#checks.aarch64-darwin.psql_17 -L
-nix build .#checks.aarch64-darwin.psql_orioledb-17 -L
+nix build .#checks.aarch64-darwin.psql_15-migrations -L
+nix build .#checks.aarch64-darwin.psql_17-migrations -L
+nix build .#checks.aarch64-darwin.psql_orioledb-17-migrations -L
 ```
 
 (Note that the postgres "bundle" for each major version must evaluate and build here, even though you run one version at a time.

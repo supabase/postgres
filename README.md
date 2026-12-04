@@ -143,8 +143,9 @@ nix build .#psql_17.exts.pg_graphql
 # Run all tests
 nix flake check -L
 
-# Run specific test suite (for macos apple silicon for example)
-nix build .#checks.aarch64-darwin.psql_17 -L
+# Run one test suite for one version (for macos apple silicon for example)
+# Suites: regress, isolation, migrations, smoke, prime
+nix build .#checks.aarch64-darwin.psql_17-regress -L
 ```
 
 ### Creating Docker Images

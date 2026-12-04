@@ -34,11 +34,11 @@
     {
       checks =
         let
-          # Create a testing harness for a PostgreSQL package. This is used for
-          # 'nix flake check', and works with any PostgreSQL package you hand it.
-          # deadnix: skip
+          # Build one check script for one PostgreSQL package and one test suite.
+          # Each check starts its own server, so suites don't share state and Nix can cache each one on its own.
+          # The suites are: regress, isolation, migrations, smoke and prime.
           makeCheckHarness =
-            pgpkg:
+            pgpkg: suite:
             let
               isOrioleDB = lib.strings.hasPrefix "orioledb-" pgpkg.version;
               pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
@@ -55,7 +55,7 @@
                 else
                   "PSQL15_BINDIR";
 
-              # Use the shared setup but with a test-specific name
+              # This setup closely matches our AMI: same configuration files and migrations.
               start-postgres-server-bin = pkgs-lib.makePostgresDevSetup {
                 inherit pkgs pgroonga;
                 name = "start-postgres-server-test";
@@ -133,94 +133,40 @@
 
               sortedTestList = builtins.sort (a: b: a < b) testList;
 
+              # Only the files pg_regress reads, so a change to another suite does not rerun this one.
+              regressInputs = lib.fileset.toSource {
+                root = ./tests;
+                fileset = lib.fileset.unions [
+                  ./tests/sql
+                  ./tests/expected
+                ];
+              };
+
               # Concurrency/isolation specs run via pg_isolation_regress (the stock
               # PostgreSQL isolation tester). Specs live in tests/isolation/specs/,
               # expected output in tests/isolation/expected/. Add new spec names here.
               isolationSpecList = [
                 "merge_serialization"
               ];
-            in
-            pkgs.writeShellApplication rec {
-              name = "postgres-${pgpkg.version}-check-harness";
-              bashOptions = [
-                "nounset"
-                "pipefail"
-              ];
-              runtimeInputs = with pkgs; [
-                bash
-                coreutils
-                getkey-script
-                netcat
-                perl
-                pg_isolation_regress
-                pg_prove
-                pg_regress
-                pgpkg
-                procps
-                python3
-                start-postgres-server-bin
-                self'.packages.supabase-groonga
-                which
-              ];
 
-              text = ''
-                #shellcheck disable=SC1091
-                source ${bashlog}/log.sh
-                #shellcheck disable=SC1091
-                source ${pkgs.stdenv}/setup
-                export PATH="${lib.makeBinPath runtimeInputs}:$PATH"
+              psqlAdmin = "psql -p \"$PGPORT\" -h localhost --no-password --username=supabase_admin -d postgres";
 
-                export BASHLOG_FILE=1
-                export BASHLOG_FILE_PATH=debug.log
-                # Use a build-specific directory for coordination
-                BUILD_TMP=$(mktemp -d)
+              # Shell steps that more than one suite uses.
+              loadPrime = ''
+                log info "Loading prime SQL file (full extension set)"
+                if ! log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql}; then
+                  log error "Error executing prime SQL file"
+                  exit 1
+                fi
+                log info "Loading prime-superuser SQL file (extensions excluded from supautils privileged list)"
+                if ! log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql}; then
+                  log error "Error executing prime-superuser SQL file"
+                  exit 1
+                fi
+              '';
 
-                # Function to log command execution with stdout and stderr
-                function log_cmd {
-                  local cmd_name="$1"
-                  shift
-                  log debug "Executing: $cmd_name $*"
-                  local exit_code=0
-                  echo "\$ $cmd_name $*" >> debug.log
-
-                  "$cmd_name" "$@" >> debug.log 2>&1 || exit_code=$?
-                  log debug "Exit code: $exit_code"
-                  return $exit_code
-                }
-
-                function on_exit {
-                  local exit_code=$?
-                  kill $HTTP_MOCK_PID 2>/dev/null || true
-                  rm -rf "$BUILD_TMP"
-                  if [ $exit_code -ne 0 ]; then
-                    log error "An error occurred. Exit code: $exit_code"
-                    log error "Debug logs:"
-                    cat debug.log || log error "No debug.log file found"
-                  fi
-                }
-                trap on_exit EXIT
-                trap "" DEBUG
-
-                # The macOS Nix sandbox does not isolate the network, so checks that run at the same time need different ports.
-                # Ask the OS for a free one.
-                PGPORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-                export PGPORT
-
-                function check_postgres_ready {
-                  for i in {1..60}; do
-                      if log_cmd pg_isready -h localhost -p "$PGPORT" -U supabase_admin -q; then
-                          log info "PostgreSQL is ready"
-                          break
-                      fi
-                      sleep 1
-                      if [ "$i" -eq 60 ]; then
-                          log error "PostgreSQL failed to start"
-                          exit 1
-                      fi
-                  done
-                }
-
-                # Start HTTP mock server for http extension tests
+              # Start the HTTP mock server for the http and pg_net tests, and save its address in the test_config table.
+              startHttpMock = ''
                 export HTTP_MOCK_PORT_FILE="$BUILD_TMP/http-mock-port"
 
                 log info "Starting HTTP mock server (will find free port)..."
@@ -231,10 +177,8 @@
                 ${pkgs.python3}/bin/python3 ${./tests/http-mock-server.py} >> debug.log 2>&1 &
                 HTTP_MOCK_PID=$!
 
-                # Clean up on exit
-
                 # Wait for server to start and write port file
-                for i in {1..10}; do
+                for _ in {1..10}; do
                   if [ -f "$HTTP_MOCK_PORT_FILE" ]; then
                     HTTP_MOCK_PORT=$(cat "$HTTP_MOCK_PORT_FILE")
                     log info "HTTP mock server started on port $HTTP_MOCK_PORT"
@@ -247,74 +191,23 @@
                   log error "Failed to start HTTP mock server"
                   exit 1
                 fi
-
-                # Export the port for use in SQL tests
                 export HTTP_MOCK_PORT
 
-                # start-postgres-server closely matches our AMI setup, configurations and migrations.
-                log info "Starting PostgreSQL server for pg_regress tests"
-                if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} "$PGPORT" --daemonize; then
-                  log error "Failed to start PostgreSQL server for pg_regress tests"
-                  exit 1
-                fi
-
-                check_postgres_ready
-
-                # Create orioledb extension if running orioledb-17 check (before prime.sql)
-                if ${lib.boolToString isOrioleDB}; then
-                  log info "Creating orioledb extension for pg_regress tests..."
-                  log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -c "CREATE EXTENSION IF NOT EXISTS orioledb;"
-                fi
-
-                log info "Loading prime SQL file (full extension set)"
-                if ! log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql} 2>&1; then
-                  log error "Error executing SQL file"
-                  exit 1
-                fi
-                log info "Loading prime-superuser SQL file (extensions excluded from supautils privileged list)"
-                if ! log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql} 2>&1; then
-                  log error "Error executing prime-superuser SQL file"
-                  exit 1
-                fi
-
-                # Create a table to store test configuration for pg_regress tests
-                log info "Creating test_config table for pg_regress tests"
-                log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -c "
+                log info "Creating test_config table"
+                log_cmd ${psqlAdmin} -v ON_ERROR_STOP=1 -c "
                   CREATE TABLE IF NOT EXISTS test_config (key TEXT PRIMARY KEY, value TEXT);
                   INSERT INTO test_config (key, value) VALUES ('http_mock_port', '$HTTP_MOCK_PORT')
                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
                   INSERT INTO test_config (key, value) VALUES ('http_mock_host', 'localhost')
                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
                 "
+              '';
 
-                #shellcheck disable=SC2154
-                mkdir -p "$out/regression_output"
-
-                log info "Running pg_regress tests (${builtins.toString (builtins.length sortedTestList)} tests)"
-
-                if ! log_cmd pg_regress \
-                  --use-existing \
-                  --dbname=postgres \
-                  --inputdir=${./tests} \
-                  --outputdir="$out/regression_output" \
-                  --host=localhost \
-                  --port="$PGPORT" \
-                  --user=supabase_admin \
-                  ${builtins.concatStringsSep " " sortedTestList} 2>&1; then
-                  log error "pg_regress tests failed"
-                  cat "$out/regression_output/regression.diffs"
-                  exit 1
-                fi
-                log info "pg_regress tests completed successfully"
-
-                # Isolation (concurrency) tests via pg_isolation_regress -- the stock
-                # PostgreSQL isolation tester shipped in the build. Reuses the same
-                # running server as pg_regress (--use-existing). These specs target
-                # core/heap + contrib concurrency behaviour. Skipped on:
-                #   - orioledb ships its own isolation suite for its storage-engine concurrency semantics.
-                if ${lib.boolToString isOrioleDB}; then
-                  log info "orioledb variant detected - skipping isolation tests (orioledb has its own isolation suite)"
-                else
+              # The setup and test run for each suite.
+              suites = {
+                # These specs target core/heap and contrib concurrency behaviour.
+                # OrioleDB has no isolation check; see runs below.
+                isolation = ''
                   log info "Running pg_isolation_regress tests (${builtins.toString (builtins.length isolationSpecList)} specs)"
                   mkdir -p "$out/isolation_output"
                   if ! log_cmd pg_isolation_regress \
@@ -331,43 +224,194 @@
                     exit 1
                   fi
                   log info "pg_isolation_regress tests completed successfully"
-                fi
+                '';
 
-                log info "Running migrations tests"
-                if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${../migrations/tests}/test.sql; then
-                  log error "Migrations tests failed"
+                # 01-postgis.sql uses address_standardizer and address_standardizer_data_us, which only the prime files install.
+                migrations = ''
+                  ${loadPrime}
+
+                  log info "Running migrations tests"
+                  if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${../migrations/tests}/test.sql; then
+                    log error "Migrations tests failed"
+                    exit 1
+                  fi
+                  log info "Migrations tests completed successfully"
+                '';
+
+                # Fails if any extension in the prime files does not install.
+                prime = loadPrime;
+
+                regress = ''
+                  ${loadPrime}
+                  ${startHttpMock}
+
+                  mkdir -p "$out/regression_output"
+                  log info "Running pg_regress tests (${builtins.toString (builtins.length sortedTestList)} tests)"
+                  if ! log_cmd pg_regress \
+                    --use-existing \
+                    --dbname=postgres \
+                    --inputdir=${regressInputs} \
+                    --outputdir="$out/regression_output" \
+                    --host=localhost \
+                    --port="$PGPORT" \
+                    --user=supabase_admin \
+                    ${builtins.concatStringsSep " " sortedTestList} 2>&1; then
+                    log error "pg_regress tests failed"
+                    cat "$out/regression_output/regression.diffs"
+                    exit 1
+                  fi
+                  log info "pg_regress tests completed successfully"
+                '';
+
+                smoke = ''
+                  ${loadPrime}
+                  ${startHttpMock}
+
+                  log info "Running smoke tests"
+                  if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${./tests/smoke}/*.sql; then
+                    log error "Smoke tests failed"
+                    exit 1
+                  fi
+                  log info "Smoke tests completed successfully"
+                '';
+              };
+            in
+            pkgs.writeShellApplication rec {
+              name = "postgres-${pgpkg.version}-${suite}-check";
+              runtimeInputs = with pkgs; [
+                bash
+                coreutils
+                getkey-script
+                netcat
+                perl
+                pg_isolation_regress
+                pg_prove
+                pg_regress
+                pgpkg
+                procps
+                python3
+                start-postgres-server-bin
+                which
+              ];
+
+              text = ''
+                #shellcheck disable=SC1091
+                source ${bashlog}/log.sh
+                #shellcheck disable=SC1091
+                source ${pkgs.stdenv}/setup
+                export PATH="${lib.makeBinPath runtimeInputs}:$PATH"
+
+                export BASHLOG_FILE=1
+                export BASHLOG_FILE_PATH=debug.log
+                # Use a build-specific directory for coordination
+                BUILD_TMP=$(mktemp -d)
+                PGDATA_DIR="$BUILD_TMP/pgdata"
+                HTTP_MOCK_PID=""
+
+                #shellcheck disable=SC2154
+                mkdir -p "$out"
+
+                # Function to log command execution with stdout and stderr
+                function log_cmd {
+                  local cmd_name="$1"
+                  shift
+                  log debug "Executing: $cmd_name $*"
+                  local exit_code=0
+                  echo "\$ $cmd_name $*" >> debug.log
+
+                  "$cmd_name" "$@" >> debug.log 2>&1 || exit_code=$?
+                  log debug "Exit code: $exit_code"
+                  return $exit_code
+                }
+
+                function on_exit {
+                  local exit_code=$?
+                  if [ -n "$HTTP_MOCK_PID" ]; then
+                    kill "$HTTP_MOCK_PID" 2>/dev/null || true
+                  fi
+                  if [ $exit_code -ne 0 ]; then
+                    log error "An error occurred. Exit code: $exit_code"
+                    log error "Debug logs:"
+                    cat debug.log || log error "No debug.log file found"
+                    log error "PostgreSQL log:"
+                    cat "''${PGDATA_DIR}_logs/postgres.log" 2>/dev/null || log error "No PostgreSQL log found"
+                  fi
+                  if [ -f "$PGDATA_DIR/postmaster.pid" ]; then
+                    pg_ctl -D "$PGDATA_DIR" stop -m fast >/dev/null 2>&1 || true
+                  fi
+                  # The server copies read-only files from the Nix store into its data directory.
+                  chmod -R u+w "$BUILD_TMP" 2>/dev/null || true
+                  rm -rf "$BUILD_TMP" || true
+                }
+                trap on_exit EXIT
+                trap "" DEBUG
+
+                # The macOS Nix sandbox does not isolate the network, so checks that run at the same time need different ports.
+                # Ask the OS for a free one.
+                PGPORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+                export PGPORT
+
+                log info "Starting PostgreSQL ${pgpkg.version} on port $PGPORT"
+                if ! log_cmd start-postgres-server ${pgpkg.version} "$PGPORT" --daemonize --datdir "$PGDATA_DIR"; then
+                  log error "Failed to start PostgreSQL server"
                   exit 1
                 fi
-                log info "Migrations tests completed successfully"
 
-                log info "Running smoke tests"
-                if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${./tests/smoke}/*.sql; then
-                  log error "Smoke tests failed"
-                  exit 1
-                fi
-                log info "Smoke tests completed successfully"
+                for i in {1..60}; do
+                  if log_cmd pg_isready -h localhost -p "$PGPORT" -U supabase_admin -q; then
+                    log info "PostgreSQL is ready"
+                    break
+                  fi
+                  sleep 1
+                  if [ "$i" -eq 60 ]; then
+                    log error "PostgreSQL failed to start"
+                    exit 1
+                  fi
+                done
+
+                ${suites.${suite}}
               '';
             };
+
+          # One check per variant and suite, named like psql_17-regress.
+          # Every supported major, named the way the psql_* packages are: 15, 17, orioledb-17.
+          majors =
+            builtins.attrNames self.supabase.supportedPostgresVersions.postgres
+            ++ map (v: "orioledb-${v}") (builtins.attrNames self.supabase.supportedPostgresVersions.orioledb);
+          variants = lib.concatMap (major: [
+            "psql_${major}"
+            "psql_${major}_slim"
+          ]) majors;
+          allSuites = [
+            "isolation"
+            "migrations"
+            "prime"
+            "regress"
+            "smoke"
+          ];
+          # On OrioleDB, tables default to the orioledb access method, so the heap isolation specs don't apply.
+          runs = { variant, suite }: !(lib.hasPrefix "psql_orioledb" variant && suite == "isolation");
+
+          checkPairs = lib.filter runs (
+            lib.cartesianProduct {
+              variant = variants;
+              suite = allSuites;
+            }
+          );
+
+          postgresChecks = lib.listToAttrs (
+            map (
+              { variant, suite }:
+              lib.nameValuePair "${variant}-${suite}" (
+                pkgs.runCommand "check-${variant}-${suite}" { } (
+                  lib.getExe (makeCheckHarness self'.packages."${variant}/bin" suite)
+                )
+              )
+            ) checkPairs
+          );
         in
-        {
-          psql_15 = pkgs.runCommand "run-check-harness-psql-15" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_15/bin")
-          );
-          psql_17 = pkgs.runCommand "run-check-harness-psql-17" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_17/bin")
-          );
-          psql_orioledb-17 = pkgs.runCommand "run-check-harness-psql-orioledb-17" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17/bin")
-          );
-          psql_15_slim = pkgs.runCommand "run-check-harness-psql-15-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_15_slim/bin")
-          );
-          psql_17_slim = pkgs.runCommand "run-check-harness-psql-17-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_17_slim/bin")
-          );
-          psql_orioledb-17_slim = pkgs.runCommand "run-check-harness-psql-orioledb-17-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17_slim/bin")
-          );
+        postgresChecks
+        // {
           pg_upgrade_ship_logs =
             pkgs.runCommand "pg-upgrade-ship-logs"
               {
