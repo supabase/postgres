@@ -4,8 +4,11 @@
   writeShellApplication,
   writeText,
   jq,
-  # Slim packages used in Docker images
-  psql_15_slim,
+  # Full packages used in the plain Docker images
+  psql_15,
+  psql_17,
+  psql_orioledb-17,
+  # Slim packages used in the multigres image
   psql_17_slim,
   psql_orioledb-17_slim,
   # Groonga is also installed in images
@@ -55,8 +58,12 @@ let
   # Create a manifest of all package store paths
   # This ensures the hash changes when any package changes
   packageManifest = writeText "docker-image-packages-manifest" ''
-    # Slim PostgreSQL packages installed in Docker images
-    psql_15_slim=${psql_15_slim}
+    # Full PostgreSQL packages installed in the plain Docker images
+    psql_15=${psql_15}
+    psql_17=${psql_17}
+    psql_orioledb-17=${psql_orioledb-17}
+
+    # Slim PostgreSQL packages installed in the multigres image
     psql_17_slim=${psql_17_slim}
     psql_orioledb-17_slim=${psql_orioledb-17_slim}
 
@@ -74,7 +81,9 @@ let
     # These are the actual dependencies that affect the hash
     buildInputs = [
       dockerSources
-      psql_15_slim
+      psql_15
+      psql_17
+      psql_orioledb-17
       psql_17_slim
       psql_orioledb-17_slim
       supabase-groonga
@@ -93,7 +102,9 @@ let
       echo "" >> $out/manifest
       echo "# Combined input paths:" >> $out/manifest
       echo "${dockerSources}" >> $out/manifest
-      echo "${psql_15_slim}" >> $out/manifest
+      echo "${psql_15}" >> $out/manifest
+      echo "${psql_17}" >> $out/manifest
+      echo "${psql_orioledb-17}" >> $out/manifest
       echo "${psql_17_slim}" >> $out/manifest
       echo "${psql_orioledb-17_slim}" >> $out/manifest
       echo "${supabase-groonga}" >> $out/manifest
@@ -126,7 +137,9 @@ writeShellApplication {
           --arg hash "$INPUT_HASH" \
           --arg path "$DOCKER_INPUTS" \
           --arg sources "${dockerSources}" \
-          --arg psql_15_slim "${psql_15_slim}" \
+          --arg psql_15 "${psql_15}" \
+          --arg psql_17 "${psql_17}" \
+          --arg psql_orioledb_17 "${psql_orioledb-17}" \
           --arg psql_17_slim "${psql_17_slim}" \
           --arg psql_orioledb_17_slim "${psql_orioledb-17_slim}" \
           --arg supabase_groonga "${supabase-groonga}" \
@@ -135,7 +148,9 @@ writeShellApplication {
             path: $path,
             sources: $sources,
             packages: {
-              psql_15_slim: $psql_15_slim,
+              psql_15: $psql_15,
+              psql_17: $psql_17,
+              "psql_orioledb-17": $psql_orioledb_17,
               psql_17_slim: $psql_17_slim,
               "psql_orioledb-17_slim": $psql_orioledb_17_slim,
               "supabase-groonga": $supabase_groonga
@@ -154,7 +169,7 @@ writeShellApplication {
     longDescription = ''
       This package tracks all inputs that affect Docker image builds:
       - Source files: Dockerfiles, configs, migrations
-      - Nix packages: psql_*_slim, supabase-groonga
+      - Nix packages: psql_*, psql_*_slim, supabase-groonga
 
       The hash changes when ANY of these change, including transitive
       dependencies of the Nix packages.

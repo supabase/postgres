@@ -15,6 +15,9 @@ buildGo126Module {
   preBuild = ''
     cp external/pico/pico.* go/common/web/templates/css/ 2>/dev/null || true
   '';
+  postInstall = ''
+    sh "$src/tools/install-wal-commands.sh" "$out/bin"
+  '';
   # Tests require a running PostgreSQL instance (integration tests); skip in sandbox.
   doCheck = false;
   vendorHash = "sha256-dervYpXqRy8OfrXxJcCT+6MARFmqxU5rw4w2uEf6nJI=";

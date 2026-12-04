@@ -327,6 +327,17 @@ writeShellApplication {
         fi
         log_info "  ✓ /usr/local/bin/pgctld exists"
 
+        docker exec "$container" sh -c '
+            cd "$(dirname "$(readlink -f /nix/var/nix/profiles/default/bin/pgctld)")"
+            for f in pgbackrest-archive-wal pgbackrest-restore-wal; do
+                [ -x "$f" ] || exit 1
+            done
+        ' || {
+            log_error "  pgbackrest WAL executables missing beside pgctld"
+            exit 1
+        }
+        log_info "  ✓ pgbackrest WAL executables exist"
+
         # 3. pgctld init must succeed with no extra flags (tests USER postgres fix)
         local init_out
         init_out=$(docker exec -e PGDATA="$pooler_dir/pg_data" "$container" sh -c "/usr/local/bin/pgctld init --pooler-dir $pooler_dir 2>&1")
