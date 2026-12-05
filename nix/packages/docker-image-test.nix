@@ -702,7 +702,7 @@ writeShellApplication {
         if [[ -f "$PATCHED_TESTS_DIR/expected/roles.out" ]]; then
             # shellcheck disable=SC2016
             sed -i.bak \
-                -e 's/\\"\$user\\"/\\"\\\\$user\\"/g' \
+                -e '/^ supabase_admin /s/\\"\$user\\"/\\"\\\\$user\\"/g' \
                 "$PATCHED_TESTS_DIR/expected/roles.out"
             rm -f "$PATCHED_TESTS_DIR/expected/roles.out.bak"
         fi
