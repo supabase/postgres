@@ -256,7 +256,12 @@ list_pids() {
 	local out
 	for _ in {1..10}; do
 		out=$(coredumpctl --no-pager --json=short list 2>/dev/null || true)
-		[[ -z $out ]] || jq -e . >/dev/null 2>&1 <<<"$out" && break
+		if [[ -z $out ]]; then
+			break
+		fi
+		if jq -e . &>/dev/null <<<"$out"; then
+			break
+		fi
 		sleep 2
 	done
 	jq -r '.[] | select(.corefile == "present" and (.exe | endswith("/.postgres-wrapped"))) | .pid' <<<"$out"
