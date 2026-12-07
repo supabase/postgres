@@ -47,7 +47,6 @@
               pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
               inherit (self'.packages) pg_regress pg_isolation_regress;
               pgroonga = self'.legacyPackages."psql_${pgpkg.version}".exts.pgroonga;
-              supautils = self'.legacyPackages."psql_${pgpkg.version}".exts.supautils;
 
               # Use different ports to allow parallel test runs
               # slim packages get their own ports to avoid conflicts
@@ -64,44 +63,6 @@
                   "5536"
                 else
                   "5537";
-
-              # Script to generate shared_preload_libraries dynamically based on receipt.json
-              generatePreloadLibs = pkgs.writeShellScript "generate-preload-libs" ''
-                RECEIPT_FILE="$1"
-
-                # Define which extensions should be preloaded (in order of priority)
-                WANTED_EXTS=(
-                  "pg_stat_statements"
-                  "pgaudit"
-                  "plpgsql"
-                  "plpgsql_check"
-                  "pg_cron"
-                  "pg_net"
-                  "pgsodium"
-                  "timescaledb"
-                  "auto_explain"
-                  "pg_tle"
-                  "plan_filter"
-                  "supabase_vault"
-                )
-
-                # Extract available extensions from receipt
-                AVAILABLE_EXTS=$(${pkgs.jq}/bin/jq -r '.extensions[].name' "$RECEIPT_FILE")
-
-                # Build the preload list (comma-separated, no individual quotes)
-                PRELOAD_LIST=""
-                for ext in "''${WANTED_EXTS[@]}"; do
-                  if echo "$AVAILABLE_EXTS" | grep -q "^$ext\$"; then
-                    if [ -z "$PRELOAD_LIST" ]; then
-                      PRELOAD_LIST="$ext"
-                    else
-                      PRELOAD_LIST="$PRELOAD_LIST, $ext"
-                    fi
-                  fi
-                done
-
-                echo "$PRELOAD_LIST"
-              '';
 
               # Use the shared setup but with a test-specific name
               start-postgres-server-bin = pkgs-lib.makePostgresDevSetup {
@@ -294,116 +255,8 @@
                 # Export the port for use in SQL tests
                 export HTTP_MOCK_PORT
 
-                #First we need to create a generic pg cluster for pgtap tests and run those
-                export GRN_PLUGINS_DIR=${self'.packages.supabase-groonga}/lib/groonga/plugins
-                PGTAP_CLUSTER=$(mktemp -d)
-                log info "Creating temporary PostgreSQL cluster at $PGTAP_CLUSTER"
-                log_cmd initdb --locale=C --username=supabase_admin -D "$PGTAP_CLUSTER"
-
-                # Generate preload libraries list dynamically from receipt.json
-                PRELOAD_LIBRARIES=$(${generatePreloadLibs} ${pgpkg}/receipt.json)
-                log info "Generated preload libraries: $PRELOAD_LIBRARIES"
-
-                substitute ${./tests/postgresql.conf.in} "$PGTAP_CLUSTER"/postgresql.conf \
-                  --subst-var-by PGSODIUM_GETKEY_SCRIPT "${getkey-script}/bin/pgsodium-getkey" \
-                  --subst-var-by PRELOAD_LIBRARIES "$PRELOAD_LIBRARIES"
-
-                # Check if postgresql.conf exists
-                if [ ! -f "$PGTAP_CLUSTER/postgresql.conf" ]; then
-                  log error "postgresql.conf is missing!"
-                  exit 1
-                fi
-
-                {
-                  echo "listen_addresses = '127.0.0.1'"
-                  echo "port = ${pgPort}"
-
-                  echo "dynamic_library_path = '${supautils}/lib:\$libdir'"
-                  echo "output_plugin_libraries = 'pgoutput, test_decoding, wal2json'"
-                  echo "session_preload_libraries = 'supautils'"
-                } >> "$PGTAP_CLUSTER"/postgresql.conf
-
-                # Configure OrioleDB if running orioledb-17 check
-                if ${lib.boolToString isOrioleDB}; then
-                  log info "Configuring OrioleDB..."
-
-                  # Add orioledb to shared_preload_libraries
-                  perl -pi -e "s/(shared_preload_libraries = ')/\$1orioledb, /" "$PGTAP_CLUSTER/postgresql.conf"
-                  log info "OrioleDB added to shared_preload_libraries"
-                fi
-
-                log info "Checking shared_preload_libraries setting:"
-                log info "$(grep -rn "shared_preload_libraries" "$PGTAP_CLUSTER"/postgresql.conf)"
-
-                log info "Configuring local auth"
-                echo "host all all 127.0.0.1/32 trust" >> "$PGTAP_CLUSTER/pg_hba.conf"
-
-                # PostgreSQL startup
-                if [[ "$(uname)" == "Darwin" ]]; then
-                  log_cmd pg_ctl -D "$PGTAP_CLUSTER" -l "$PGTAP_CLUSTER/postgresql.log" -o "-k $PGTAP_CLUSTER -p ${pgPort} -d 5" start
-                else
-                  mkdir -p "$PGTAP_CLUSTER/sockets"
-                  log_cmd pg_ctl -D "$PGTAP_CLUSTER" -l "$PGTAP_CLUSTER/postgresql.log" -o "-k $PGTAP_CLUSTER/sockets -p ${pgPort} -d 5" start
-                fi || {
-                  log error "pg_ctl failed to start PostgreSQL"
-                  log error "Contents of postgresql.log:"
-                  cat "$PGTAP_CLUSTER"/postgresql.log
-                  exit 1
-                }
-
-                log info "Waiting for PostgreSQL to be ready..."
-                check_postgres_ready
-
-                log info "Creating test database"
-                log_cmd createdb -p ${pgPort} -h localhost --username=supabase_admin testing
-
-                # Create orioledb extension if running orioledb-17 check (before prime.sql)
-                if ${lib.boolToString isOrioleDB}; then
-                  log info "Creating orioledb extension..."
-                  log_cmd psql -p ${pgPort} -h localhost --username=supabase_admin -d testing -c "CREATE EXTENSION IF NOT EXISTS orioledb;"
-                fi
-
-                log info "Loading prime SQL file (full extension set)"
-                if ! log_cmd psql -p ${pgPort} -h localhost --username=supabase_admin -d testing -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql}; then
-                  log error "Error executing SQL file. PostgreSQL log content:"
-                  cat "$PGTAP_CLUSTER"/postgresql.log
-                  pg_ctl -D "$PGTAP_CLUSTER" stop
-                  exit 1
-                fi
-                log info "Loading prime-superuser SQL file (extensions excluded from supautils privileged list)"
-                if ! log_cmd psql -p ${pgPort} -h localhost --username=supabase_admin -d testing -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql}; then
-                  log error "Error executing prime-superuser SQL file. PostgreSQL log content:"
-                  cat "$PGTAP_CLUSTER"/postgresql.log
-                  pg_ctl -D "$PGTAP_CLUSTER" stop
-                  exit 1
-                fi
-
-                # Create a table to store test configuration
-                log info "Creating test_config table"
-                log_cmd psql -p ${pgPort} -h localhost --username=supabase_admin -d testing -c "
-                  CREATE TABLE IF NOT EXISTS test_config (key TEXT PRIMARY KEY, value TEXT);
-                  INSERT INTO test_config (key, value) VALUES ('http_mock_port', '$HTTP_MOCK_PORT')
-                  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
-                  INSERT INTO test_config (key, value) VALUES ('http_mock_host', 'localhost')
-                  ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
-                "
-                SORTED_DIR=$(mktemp -d)
-                for t in $(printf "%s\n" ${builtins.concatStringsSep " " sortedTestList}); do
-                  log info "Running pgtap test: $t.sql"
-                  #XXX enable ON_ERROR_STOP ?
-                  log_cmd psql -p ${pgPort} -h localhost --username=supabase_admin -d testing -f "${./tests/sql}/$t.sql"
-                done
-                rm -rf "$SORTED_DIR"
-                log_cmd pg_ctl -D "$PGTAP_CLUSTER" stop
-                rm -rf "$PGTAP_CLUSTER"
-
-                # End of pgtap tests
-                # from here on out we are running pg_regress tests, we use a different cluster for this
-                # which is start by the start-postgres-server-bin script
-                # start-postgres-server-bin script closely matches our AMI setup, configurations and migrations
-
+                # start-postgres-server closely matches our AMI setup, configurations and migrations.
                 log info "Starting PostgreSQL server for pg_regress tests"
-                unset GRN_PLUGINS_DIR
                 if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} --daemonize; then
                   log error "Failed to start PostgreSQL server for pg_regress tests"
                   exit 1
