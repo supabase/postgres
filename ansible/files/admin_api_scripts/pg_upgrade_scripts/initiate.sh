@@ -540,13 +540,6 @@ EXTRA_NIX_CONF
 		# Realize the closure from the binary cache and root it in the pg-upgrade
 		# profile, so a GC can't remove it mid-upgrade.
 		#
-		# No wall-clock timeout: nix retries transient network errors itself and
-		# stalled-download-timeout aborts a stuck download. A hard kill discards
-		# an in-flight NAR after the network has recovered. Each path downloads
-		# atomically: already-registered paths are skipped on retry. Failing as a
-		# normal command (not exit 1) lets the ERR trap run cleanup and record
-		# "failed" instead of hanging.
-		#
 		# Re-check free space here: the earlier check at the top of initiate_upgrade
 		# only guarantees headroom at entry, and the tarball extraction / nix install
 		# / catalog download above can already have eaten into that reserve before
