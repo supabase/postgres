@@ -64,6 +64,16 @@
                 else
                   "5537";
 
+              # The server setup picks binaries by major version.
+              # Point that version at pgpkg, so the _slim checks run the slim build.
+              bindirKey =
+                if isOrioleDB then
+                  "PSQLORIOLEDB17_BINDIR"
+                else if pgpkg.version == "17" then
+                  "PSQL17_BINDIR"
+                else
+                  "PSQL15_BINDIR";
+
               # Use the shared setup but with a test-specific name
               start-postgres-server-bin = pkgs-lib.makePostgresDevSetup {
                 inherit pkgs pgroonga;
@@ -71,6 +81,7 @@
                 extraSubstitutions = {
                   PGSODIUM_GETKEY = "${getkey-script}/bin/pgsodium-getkey";
                   PGSQL_DEFAULT_PORT = pgPort;
+                  ${bindirKey} = "${pgpkg}";
                 };
               };
 
