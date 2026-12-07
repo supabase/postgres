@@ -85,6 +85,8 @@
                 ];
               # node's test suite fails on darwin
               nodejs = prev.nodejs.overrideAttrs { doCheck = !prev.stdenv.hostPlatform.isDarwin; };
+              # its tests need the vsock_loopback kernel module, which the aarch64 builders lack
+              vhost-device-vsock = prev.vhost-device-vsock.overrideAttrs { doCheck = false; };
             }
           )
           (
