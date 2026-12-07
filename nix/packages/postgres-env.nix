@@ -9,18 +9,13 @@
     let
       pgrxDebugPaths =
         version:
-        lib.concatMap
-          (
-            name:
-            lib.mapAttrsToList (_: drv: drv.debug) (
-              (self'.legacyPackages."psql_${version}".exts.${name} or { }).perVersion or { }
-            )
-          )
-          [
-            "wrappers"
+        lib.concatMap (ext: lib.mapAttrsToList (_: drv: drv.debug) ext.perVersion) (
+          lib.attrVals [
             "pg_graphql"
             "pg_jsonschema"
-          ];
+            "wrappers"
+          ] self'.legacyPackages."psql_${version}".exts
+        );
 
       debugPaths =
         version:
