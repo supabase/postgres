@@ -548,7 +548,7 @@ EXTRA_NIX_CONF
 
 		nix_store_ok="false"
 		for attempt in 1 2 3; do
-			if nix-env --option stalled-download-timeout 60 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
+			if nix-env --option stalled-download-timeout 60 --option download-attempts 10 --option connect-timeout 30 --option http-connections 8 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
 				nix_store_ok="true"
 				break
 			fi
