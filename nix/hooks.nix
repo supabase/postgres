@@ -51,10 +51,6 @@ in
                         err "must not contain orioledb for non-orioledb PGs"
                         continue
                       fi
-                      if [[ $version == *-cli ]]; then
-                        err "must not contain -cli suffix"
-                        continue
-                      fi
 
                       re=^$major
                       re+='(\.[0-9]+){3}'

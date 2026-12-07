@@ -83,7 +83,9 @@
           getkey-script = pkgs.callPackage ./getkey-script { };
           dbmate-tool = pkgs.callPackage ./dbmate-tool { };
           docker-image-inputs = pkgs.callPackage ./docker-image-inputs.nix {
-            psql_15_slim = self'.packages."psql_15_slim/bin";
+            psql_15 = self'.packages."psql_15/bin";
+            psql_17 = self'.packages."psql_17/bin";
+            psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
             psql_17_slim = self'.packages."psql_17_slim/bin";
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
@@ -127,9 +129,6 @@
             psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
             inherit (self.supabase) defaults;
           };
-          psql_17_cli_portable = pkgs.callPackage ./postgres-portable.nix {
-            psql_17_cli = self'.legacyPackages.psql_17_cli;
-          };
           start-replica = pkgs.callPackage ./start-replica.nix {
             psql_15 = self'.packages."psql_15/bin";
             inherit pgsqlSuperuser;
@@ -151,7 +150,7 @@
             psql_15 = self'.packages."psql_15/bin";
             psql_17 = self'.packages."psql_17/bin";
             psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
-            inherit (self'.packages) pg_regress;
+            inherit (self'.packages) pg_regress supascan;
           };
           cli-smoke-test = pkgs.callPackage ./cli-smoke-test.nix {
             inherit (self'.packages) supabase-cli;

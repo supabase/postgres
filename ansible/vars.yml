@@ -29,27 +29,27 @@ adminapi_artifacts:
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-api/v{{ adminapi_release }}/supabase-admin-api_{{ adminapi_release }}_linux_arm64.tar.gz"
     checksum: sha256:9d679c0dee6d656da6a28acaefec2a0ab3d2ebeca7f7da8b34dfcc591c98a9ae
-adminmgr_release: 0.50.2
+adminmgr_release: 0.50.3
 adminmgr_artifacts:
   amd64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_amd64.tar.gz"
-    checksum: sha256:3e4e71fc54d10e661597bd6bbbf64068e2ad30090f187f5c6e05d25b07c17388
+    checksum: sha256:91ac28c74808a5db4cdfaafb5d1027b2e5d0b4edb467bab73e3e4e9273ec2367
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_arm64.tar.gz"
-    checksum: sha256:03c7ac20600e1040b484f289dd892a4f72cba8e949a96afa5030b4b9fb3f4273
+    checksum: sha256:906c3a4367bdf47fb53856215db64842f211aa541a0699ec630d16ccc118cc25
 supa_tripwire_release: 0.3.0
 supa_tripwire_sha256:
   amd64: 34ae45b30fb9643de35053e16b5afab2cec4e120e8ebdb7a45e0dcb7e2e43333
   arm64: 114ae6925e1fef0776e7341d04f34a6ea0cf8182e85a17dcc2688e68dc28bbf1
 # renovate: datasource=github-tags packageName=aws/aws-cli
-aws_cli_release: 2.42.3
+aws_cli_release: 2.42.4
 aws_cli_artifacts:
   amd64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-{{ aws_cli_release }}.zip"
-    checksum: sha256:09a4a71458061ce4e6e8c1ddbeb5d128c219ef7c9906b7b92c3b542944c025c8
+    checksum: sha256:8998885d7fc32370c50efc2e44746c34b222a03d70015113a5554f98be79165c
   arm64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-{{ aws_cli_release }}.zip"
-    checksum: sha256:7c512283f5293c6fb0832ad648198993185889b22ea8b19bcd04c153dabc8643
+    checksum: sha256:d0203a83caa162118c128ad16bc6c11835e998bd23763a3b195aeb323c78d010
 # renovate: datasource=github-releases packageName=envoyproxy/envoy
 envoy_release: 1.40.2
 envoy_artifacts:
