@@ -540,13 +540,6 @@ EXTRA_NIX_CONF
 		# Realize the closure from the binary cache and root it in the pg-upgrade
 		# profile, so a GC can't remove it mid-upgrade.
 		#
-		# The fetch can stall indefinitely on a dropped S3 connection without
-		# erroring out (its own download timeout doesn't reliably fire), so guard each
-		# attempt with a timeout and retry. Each path downloads atomically: already-
-		# registered paths are skipped on retry but an in-flight NAR restarts from
-		# 0%. Failing as a normal command (not exit 1) lets the ERR trap run cleanup
-		# and record "failed" instead of hanging.
-		#
 		# Re-check free space here: the earlier check at the top of initiate_upgrade
 		# only guarantees headroom at entry, and the tarball extraction / nix install
 		# / catalog download above can already have eaten into that reserve before
@@ -555,12 +548,12 @@ EXTRA_NIX_CONF
 
 		nix_store_ok="false"
 		for attempt in 1 2 3; do
-			if timeout -k 10s 120s nix-env --option stalled-download-timeout 60 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
+			if nix-env --option stalled-download-timeout 60 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
 				nix_store_ok="true"
 				break
 			fi
 			if [ "$attempt" -lt 3 ]; then
-				log "WARNING: nix-env --set attempt ${attempt}/3 for $STORE_PATH failed or stalled (>=120s + up to 10s kill grace); retrying"
+				log "WARNING: nix-env --set attempt ${attempt}/3 for $STORE_PATH failed; retrying"
 			else
 				log "ERROR: nix-env --set failed after 3 attempts for $STORE_PATH"
 			fi
