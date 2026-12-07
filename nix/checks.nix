@@ -1,4 +1,4 @@
-{ self, ... }:
+{ self, inputs, ... }:
 {
   perSystem =
     {
@@ -23,13 +23,11 @@
       inherit (self'.packages) getkey-script;
 
       collation = import ./tests/collation { inherit pkgs; };
-      # Databases created since 15.14.1.072 / 17.6.1.072 record glibc 2.40
-      # and ICU 75.1 as their collation versions. A library that sorts
-      # differently leaves their indexes mis-ordered.
-      reference = import (builtins.fetchTarball {
-        url = "https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz";
-        sha256 = "sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4=";
-      }) { inherit (pkgs.stdenv.hostPlatform) system; };
+      reference =
+        assert lib.assertMsg (
+          inputs.nixpkgs-glibc-reference.narHash == "sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4="
+        ) "nixpkgs-glibc-reference must not change. It is the collation reference.";
+        import inputs.nixpkgs-glibc-reference { inherit (pkgs.stdenv.hostPlatform) system; };
     in
     {
       checks =

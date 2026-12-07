@@ -261,6 +261,19 @@
         "url": "https://channels.nixos.org/nixos-22.11/nixexprs.tar.xz"
       }
     },
+    "nixpkgs-glibc-reference": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1767460468,
+        "narHash": "sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4=",
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz"
+      },
+      "original": {
+        "type": "tarball",
+        "url": "https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz"
+      }
+    },
     "nixpkgs-lib": {
       "locked": {
         "lastModified": 1761765539,
@@ -319,6 +332,7 @@
         "nix2container": "nix2container",
         "nixpkgs": "nixpkgs_2",
         "nixpkgs-2211": "nixpkgs-2211",
+        "nixpkgs-glibc-reference": "nixpkgs-glibc-reference",
         "nixpkgs-oldstable": "nixpkgs-oldstable",
         "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"

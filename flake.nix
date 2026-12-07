@@ -30,6 +30,12 @@
     # Older clang and glibc for building extensions on old pgrx versions (before 0.11.3)
     nixpkgs-2211.url = "https://channels.nixos.org/nixos-22.11/nixexprs.tar.xz";
     nixpkgs-2211.flake = false;
+    # Reference for the collation checks. Never bump it.
+    # Databases created since 15.14.1.072 / 17.6.1.072 record glibc 2.40
+    # and ICU 75.1 as their collation versions. A library that sorts
+    # differently leaves their indexes mis-ordered.
+    nixpkgs-glibc-reference.url = "https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz";
+    nixpkgs-glibc-reference.flake = false;
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
