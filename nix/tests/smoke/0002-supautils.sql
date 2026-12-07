@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(5);
+SELECT plan(6);
 
 -- supautils is loaded at session start via session_preload_libraries
 SELECT ok(
@@ -31,6 +31,15 @@ SELECT ok(
     @> ARRAY['vector']::text[],
   'vector is a privileged extension'
 );
+
+-- postgres must not be able to drop orioledb (only installed in orioledb-17)
+SET LOCAL ROLE postgres;
+SELECT CASE
+  WHEN EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'orioledb')
+    THEN throws_ok('DROP EXTENSION orioledb', '42501', NULL, 'postgres cannot drop orioledb')
+  ELSE skip('orioledb is not installed in this variant', 1)
+END;
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

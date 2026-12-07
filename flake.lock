@@ -118,16 +118,17 @@
     "multigres": {
       "flake": false,
       "locked": {
-        "lastModified": 1795197128,
-        "narHash": "sha256-RGx6AVCTt0+lSnF+fUvm5YlHq4eNeSSjikgppYkQsZA=",
+        "lastModified": 1796251590,
+        "narHash": "sha256-4bLac8yrWqa0rTkvmzDl2YGoduFqANZ9axyVZP7kV14=",
         "owner": "multigres",
         "repo": "multigres",
-        "rev": "08b06091344a58f15c48c87f19e4aac85c43ee06",
+        "rev": "5bfe36cf3884f4991f6f342aac2b9387b7ecc558",
         "type": "github"
       },
       "original": {
         "owner": "multigres",
         "repo": "multigres",
+        "rev": "5bfe36cf3884f4991f6f342aac2b9387b7ecc558",
         "type": "github"
       }
     },
