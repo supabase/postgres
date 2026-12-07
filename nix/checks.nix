@@ -15,9 +15,11 @@
         inherit (self'.packages) supabase-groonga;
         inherit (self.supabase) defaults;
       };
-      bashlog = builtins.fetchurl {
-        url = "https://raw.githubusercontent.com/Zordrak/bashlog/master/log.sh";
-        sha256 = "1vrjcbzls0ba2qkg7ffddz2gxqn2rlj3wyvril2gz0mfi89y9vk9";
+      bashlog = pkgs.fetchFromGitHub {
+        owner = "Zordrak";
+        repo = "bashlog";
+        rev = "74833c9ea547d9d6d3707e316055a3233da59cee";
+        hash = "sha256-g9/caZTQaOSrVrNyUMe+0xLXPJYNnIj0H9oKfHYL7V8=";
       };
 
       inherit (self'.packages) getkey-script;
@@ -204,7 +206,7 @@
 
               text = ''
                 #shellcheck disable=SC1091
-                source ${bashlog}
+                source ${bashlog}/log.sh
                 #shellcheck disable=SC1091
                 source ${pkgs.stdenv}/setup
                 export PATH="${lib.makeBinPath runtimeInputs}:$PATH"
