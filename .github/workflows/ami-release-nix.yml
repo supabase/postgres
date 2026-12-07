@@ -308,7 +308,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          for version in $(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml); do
+          while read -r version; do
             gh release view "$version" >/dev/null 2>&1 ||
               gh release create "$version" --title "$version" --target "${{ github.sha }}" --notes ""
-          done
+          done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
