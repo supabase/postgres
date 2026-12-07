@@ -267,7 +267,11 @@
                 export HTTP_MOCK_PORT_FILE="$BUILD_TMP/http-mock-port"
 
                 log info "Starting HTTP mock server (will find free port)..."
-                log_cmd ${pkgs.python3}/bin/python3 ${./tests/http-mock-server.py} &
+                # Start python directly, not through log_cmd, so $! is the server's PID and the exit handler can stop it.
+                # Log the command the way log_cmd does.
+                log debug "Executing: ${pkgs.python3}/bin/python3 ${./tests/http-mock-server.py}"
+                echo "\$ ${pkgs.python3}/bin/python3 ${./tests/http-mock-server.py}" >> debug.log
+                ${pkgs.python3}/bin/python3 ${./tests/http-mock-server.py} >> debug.log 2>&1 &
                 HTTP_MOCK_PID=$!
 
                 # Clean up on exit
