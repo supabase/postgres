@@ -26,7 +26,6 @@ let
       # when deps collide case-insensitively, since a `vendor/` tree then hashes
       # differently on case-sensitive (Linux) vs case-insensitive (Darwin) filesystems.
       proxyVendor ? false,
-      patches ? [ ],
     }:
     goBuilder rec {
       pname = "wal-g-${majorVersion}";
@@ -39,7 +38,7 @@ let
         inherit sha256;
       };
 
-      inherit vendorHash patches proxyVendor;
+      inherit vendorHash proxyVendor;
 
       env = lib.optionalAttrs (goExperiment != null) {
         GOEXPERIMENT = goExperiment;
@@ -89,6 +88,7 @@ in
 {
   # wal-g v2.0.1
   wal-g-2 = walGCommon {
+    # renovate: datasource=github-tags depName=wal-g-2 packageName=wal-g/wal-g extractVersion=^v(?<version>.+)$
     version = "2.0.1";
     sha256 = "sha256-5mwA55aAHwEFabGZ6c3pi8NLcYofvoe4bb/cFj7NWok=";
     vendorHash = "sha256-BbQuY6r30AkxlCZjY8JizaOrqEBdv7rIQet9KQwYB/g=";
@@ -98,7 +98,8 @@ in
   # wal-g v3.0.8 — installed alongside v2 (INDATA-904).
   # OrioleDB support + backward-compat validation; binary is wal-g-3.
   wal-g-3 = walGCommon {
-    version = "3.0.9";
+    # renovate: datasource=github-tags depName=wal-g-3 packageName=wal-g/wal-g extractVersion=^v(?<version>.+)$
+    version = "3.0.10";
     sha256 = "sha256-QTPgJuCuLxlBqa2QAhV91qX4XTQHIvzAQDntchGpxrQ=";
     vendorHash = "sha256-m+X6WIdBjMU88tgwkS46lL6YwyGB0FoO3aCXCAUQzpo=";
     majorVersion = "3";
@@ -107,7 +108,5 @@ in
     # only in case, so a vendor/ tree cannot hash the same on macOS and Linux.
     proxyVendor = true;
     goExperiment = "jsonv2";
-    # Backport wal-g/wal-g#2502: Correctly read OrioleDBOndiskPageHeader
-    patches = [ ./wal-g/0001-correctly-read-orioledbondiskpageheader.patch ];
   };
 }
