@@ -8,7 +8,7 @@
 /var/lib/postgresql/.nix-profile/bin/realise-postgres-debug
 ```
 
-This fetches `postgres-env-<version>-debug` from the binary cache and prints its store path. The debug env always matches the installed binaries, because it is built from the same derivations. It is not pinned, so garbage collection removes it.
+This fetches `postgres-env-<version>-debug` from the binary cache and prints its store path. The debug env always matches the installed binaries, because it is built from the same derivations. It has no gcroot, so garbage collection removes it.
 
 ## Use with gdb
 
