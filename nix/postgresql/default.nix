@@ -18,7 +18,6 @@ let
           inherit isOrioleDB;
           inherit (config) version hash revision;
           self = pkgs;
-          portable = false; # Default to non-portable, can be overridden
         }
       )
     ) supportedVersions;

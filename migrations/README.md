@@ -63,7 +63,6 @@ Nothing in this repository applies new migrations to a database that is already 
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | AMI and qemu builds (`ansible/tasks/setup-migrations.yml`) | Stage 2 of the image build. The image keeps the result.                                                           |
 | Docker images (`Dockerfile-*`)                             | The first time a container starts with an empty data directory.                                                   |
-| CLI package (`nix/packages/postgres-portable.nix`)         | `cli-release.yml` runs it. The package ships a copy for the CLI.                                                  |
 | `nix/packages/schema-dump`                                 | It runs the migrations to dump the schema, then runs them a second time to check that they are safe to run again. |
 
 ### Other files in this directory

@@ -9,7 +9,7 @@
     name: supabase-admin-agent
     uid: 990
     group: supabase-admin-agent
-    groups: admin,salt
+    groups: admin,salt,wal-g
     append: yes
     system: yes
     shell: /bin/sh
@@ -80,6 +80,12 @@
     owner: supabase-admin-agent
     extra_opts:
       - --strip-components=1
+
+- name: supabase-admin-agent - binary ownership
+  ansible.builtin.file:
+    path: "/opt/supabase-admin-agent/supabase-admin-agent-linux-{{ platform }}"
+    owner: supabase-admin-agent
+    group: supabase-admin-agent
 
 - name: supabase-admin-agent - create symlink
   ansible.builtin.file:

@@ -3,7 +3,7 @@ Description=Sync system clock to KVM PTP clock
 After=dev-ptp0.device
 
 [Service]
-ExecStart=/usr/sbin/phc2sys -s /dev/ptp0 -O 0 -m
+ExecStart=/usr/sbin/phc2sys -s /dev/ptp0 -O 0 -u 600
 Restart=always
 
 [Install]

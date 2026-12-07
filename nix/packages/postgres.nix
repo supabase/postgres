@@ -68,17 +68,6 @@
       orioledbExtensions = orioleFilteredExtensions ++ [ ../ext/orioledb.nix ];
       dbExtensions17 = orioleFilteredExtensions;
 
-      # CLI extensions - minimal set for Supabase CLI with migration support
-      cliExtensions = [
-        ../ext/supautils.nix
-        ../ext/pg_graphql
-        ../ext/pgsodium.nix
-        ../ext/vault.nix
-        ../ext/pg_net.nix
-        ../ext/pg_cron
-        ../ext/pg-safeupdate.nix
-      ];
-
       getPostgresqlPackage =
         version: latestOnly:
         let
@@ -123,15 +112,12 @@
       makeOurPostgresPkgs =
         version:
         {
-          variant ? "full",
           latestOnly ? false,
         }:
         let
           postgresql = getPostgresqlPackage version latestOnly;
           extensionsToUse =
-            if variant == "cli" then
-              cliExtensions
-            else if (builtins.elem version [ "orioledb-17" ]) then
+            if (builtins.elem version [ "orioledb-17" ]) then
               orioledbExtensions
             else if (builtins.elem version [ "17" ]) then
               dbExtensions17
@@ -154,11 +140,10 @@
       makeOurPostgresPkgsSet =
         version:
         {
-          variant ? "full",
           latestOnly ? false,
         }:
         let
-          pkgsList = makeOurPostgresPkgs version { inherit variant latestOnly; };
+          pkgsList = makeOurPostgresPkgs version { inherit latestOnly; };
           baseAttrs = builtins.listToAttrs (
             map (drv: {
               name = drv.name;
@@ -184,17 +169,11 @@
       makePostgresBin =
         version:
         {
-          variant ? "full",
           latestOnly ? false,
         }:
         let
-          # For CLI variant, override PostgreSQL to be portable (no hardcoded /nix/store paths)
-          postgresql =
-            let
-              base = getPostgresqlPackage version latestOnly;
-            in
-            if variant == "cli" then base.override { portable = true; } else base;
-          postgres-pkgs = makeOurPostgresPkgs version { inherit variant latestOnly; };
+          postgresql = getPostgresqlPackage version latestOnly;
+          postgres-pkgs = makeOurPostgresPkgs version { inherit latestOnly; };
           ourExts = map (ext: {
             name = ext.name;
             version = ext.version;
@@ -231,12 +210,11 @@
       makePostgres =
         version:
         {
-          variant ? "full",
           latestOnly ? false,
         }:
         lib.recurseIntoAttrs {
-          bin = makePostgresBin version { inherit variant latestOnly; };
-          exts = makeOurPostgresPkgsSet version { inherit variant latestOnly; };
+          bin = makePostgresBin version { inherit latestOnly; };
+          exts = makeOurPostgresPkgsSet version { inherit latestOnly; };
         };
       basePackages = {
         psql_15 = makePostgres "15" { };
@@ -249,18 +227,13 @@
         psql_orioledb-17_slim = makePostgres "orioledb-17" { latestOnly = true; };
       };
 
-      # CLI packages - minimal PostgreSQL + supautils only for Supabase CLI
-      cliPackages = {
-        psql_17_cli = makePostgres "17" { variant = "cli"; };
-      };
-
       binPackages = lib.mapAttrs' (name: value: {
         name = "${name}/bin";
         value = value.bin;
-      }) (basePackages // slimPackages // cliPackages);
+      }) (basePackages // slimPackages);
     in
     {
       packages = binPackages;
-      legacyPackages = basePackages // slimPackages // cliPackages;
+      legacyPackages = basePackages // slimPackages;
     };
 }
