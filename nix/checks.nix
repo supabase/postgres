@@ -39,30 +39,11 @@
           # deadnix: skip
           makeCheckHarness =
             pgpkg:
-            {
-              isSlim ? false,
-            }:
             let
               isOrioleDB = lib.strings.hasPrefix "orioledb-" pgpkg.version;
               pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
               inherit (self'.packages) pg_regress pg_isolation_regress;
               pgroonga = self'.legacyPackages."psql_${pgpkg.version}".exts.pgroonga;
-
-              # Use different ports to allow parallel test runs
-              # slim packages get their own ports to avoid conflicts
-              pgPort =
-                if (pgpkg.version == "17" && isSlim) then
-                  "5538"
-                else if (pgpkg.version == "15" && isSlim) then
-                  "5539"
-                else if (isOrioleDB && isSlim) then
-                  "5540"
-                else if (pgpkg.version == "17") then
-                  "5535"
-                else if (pgpkg.version == "15") then
-                  "5536"
-                else
-                  "5537";
 
               # The server setup picks binaries by major version.
               # Point that version at pgpkg, so the _slim checks run the slim build.
@@ -80,7 +61,6 @@
                 name = "start-postgres-server-test";
                 extraSubstitutions = {
                   PGSODIUM_GETKEY = "${getkey-script}/bin/pgsodium-getkey";
-                  PGSQL_DEFAULT_PORT = pgPort;
                   ${bindirKey} = "${pgpkg}";
                 };
               };
@@ -221,9 +201,14 @@
                 trap on_exit EXIT
                 trap "" DEBUG
 
+                # The macOS Nix sandbox does not isolate the network, so checks that run at the same time need different ports.
+                # Ask the OS for a free one.
+                PGPORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+                export PGPORT
+
                 function check_postgres_ready {
                   for i in {1..60}; do
-                      if log_cmd pg_isready -h localhost -p ${pgPort} -U supabase_admin -q; then
+                      if log_cmd pg_isready -h localhost -p "$PGPORT" -U supabase_admin -q; then
                           log info "PostgreSQL is ready"
                           break
                       fi
@@ -268,7 +253,7 @@
 
                 # start-postgres-server closely matches our AMI setup, configurations and migrations.
                 log info "Starting PostgreSQL server for pg_regress tests"
-                if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} --daemonize; then
+                if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} "$PGPORT" --daemonize; then
                   log error "Failed to start PostgreSQL server for pg_regress tests"
                   exit 1
                 fi
@@ -278,23 +263,23 @@
                 # Create orioledb extension if running orioledb-17 check (before prime.sql)
                 if ${lib.boolToString isOrioleDB}; then
                   log info "Creating orioledb extension for pg_regress tests..."
-                  log_cmd psql -p ${pgPort} -h localhost --no-password --username=supabase_admin -d postgres -c "CREATE EXTENSION IF NOT EXISTS orioledb;"
+                  log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -c "CREATE EXTENSION IF NOT EXISTS orioledb;"
                 fi
 
                 log info "Loading prime SQL file (full extension set)"
-                if ! log_cmd psql -p ${pgPort} -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql} 2>&1; then
+                if ! log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime.sql} 2>&1; then
                   log error "Error executing SQL file"
                   exit 1
                 fi
                 log info "Loading prime-superuser SQL file (extensions excluded from supautils privileged list)"
-                if ! log_cmd psql -p ${pgPort} -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql} 2>&1; then
+                if ! log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -v ON_ERROR_STOP=1 -Xf ${./tests/prime-superuser.sql} 2>&1; then
                   log error "Error executing prime-superuser SQL file"
                   exit 1
                 fi
 
                 # Create a table to store test configuration for pg_regress tests
                 log info "Creating test_config table for pg_regress tests"
-                log_cmd psql -p ${pgPort} -h localhost --no-password --username=supabase_admin -d postgres -c "
+                log_cmd psql -p "$PGPORT" -h localhost --no-password --username=supabase_admin -d postgres -c "
                   CREATE TABLE IF NOT EXISTS test_config (key TEXT PRIMARY KEY, value TEXT);
                   INSERT INTO test_config (key, value) VALUES ('http_mock_port', '$HTTP_MOCK_PORT')
                   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
@@ -313,7 +298,7 @@
                   --inputdir=${./tests} \
                   --outputdir="$out/regression_output" \
                   --host=localhost \
-                  --port=${pgPort} \
+                  --port="$PGPORT" \
                   --user=supabase_admin \
                   ${builtins.concatStringsSep " " sortedTestList} 2>&1; then
                   log error "pg_regress tests failed"
@@ -338,7 +323,7 @@
                     --inputdir=${./tests/isolation} \
                     --outputdir="$out/isolation_output" \
                     --host=localhost \
-                    --port=${pgPort} \
+                    --port="$PGPORT" \
                     --user=supabase_admin \
                     ${builtins.concatStringsSep " " isolationSpecList} 2>&1; then
                     log error "pg_isolation_regress tests failed"
@@ -349,14 +334,14 @@
                 fi
 
                 log info "Running migrations tests"
-                if ! log_cmd pg_prove -p ${pgPort} -U supabase_admin -h localhost -d postgres -v ${../migrations/tests}/test.sql; then
+                if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${../migrations/tests}/test.sql; then
                   log error "Migrations tests failed"
                   exit 1
                 fi
                 log info "Migrations tests completed successfully"
 
                 log info "Running smoke tests"
-                if ! log_cmd pg_prove -p ${pgPort} -U supabase_admin -h localhost -d postgres -v ${./tests/smoke}/*.sql; then
+                if ! log_cmd pg_prove -p "$PGPORT" -U supabase_admin -h localhost -d postgres -v ${./tests/smoke}/*.sql; then
                   log error "Smoke tests failed"
                   exit 1
                 fi
@@ -366,22 +351,22 @@
         in
         {
           psql_15 = pkgs.runCommand "run-check-harness-psql-15" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_15/bin" { })
+            lib.getExe (makeCheckHarness self'.packages."psql_15/bin")
           );
           psql_17 = pkgs.runCommand "run-check-harness-psql-17" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_17/bin" { })
+            lib.getExe (makeCheckHarness self'.packages."psql_17/bin")
           );
           psql_orioledb-17 = pkgs.runCommand "run-check-harness-psql-orioledb-17" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17/bin" { })
+            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17/bin")
           );
           psql_15_slim = pkgs.runCommand "run-check-harness-psql-15-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_15_slim/bin" { isSlim = true; })
+            lib.getExe (makeCheckHarness self'.packages."psql_15_slim/bin")
           );
           psql_17_slim = pkgs.runCommand "run-check-harness-psql-17-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_17_slim/bin" { isSlim = true; })
+            lib.getExe (makeCheckHarness self'.packages."psql_17_slim/bin")
           );
           psql_orioledb-17_slim = pkgs.runCommand "run-check-harness-psql-orioledb-17-slim" { } (
-            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17_slim/bin" { isSlim = true; })
+            lib.getExe (makeCheckHarness self'.packages."psql_orioledb-17_slim/bin")
           );
           pg_upgrade_ship_logs =
             pkgs.runCommand "pg-upgrade-ship-logs"
