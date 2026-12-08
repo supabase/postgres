@@ -7,6 +7,15 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [
+          # Permanentish overlay
+          # This one is for things that go into the overlay that we intend to keep along
+          (final: _prev: {
+            writeNushellApplication = final.callPackage ./packages/write-nushell-application.nix { };
+          })
+
+          # The rest of the overlays are more or less temporary.
+          # They will go away when we update nixpkgs or drop something old (PG, extension, ...)
+
           # Patch tzdata to 2026f until nixpkgs catches up.
           # Drop once the pinned nixpkgs ships >= 2026f (the assertion below trips):
           # remove both the tzdata and the vde2 overrides in this overlay.
