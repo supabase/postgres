@@ -40,7 +40,7 @@ runs:
 
     - name: configure aws credentials
       id: aws-creds
-      uses: aws-actions/configure-aws-credentials@v6.3.1
+      uses: aws-actions/configure-aws-credentials@v6.3.2
       if: steps.resolve-push-to-cache.outputs.value == 'true'
       with:
         role-to-assume: ${{ inputs.role-to-assume }}
