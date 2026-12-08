@@ -55,8 +55,8 @@ if [ ! -b "$DEVICE" ]; then
 	exit 2
 fi
 
-has_fstab_entry() {
-	awk -v mp="$MOUNT_POINT" '$1 !~ /^#/ && $2 == mp { found = 1 } END { exit !found }' "$FSTAB_FILE"
+fstab_source() {
+	findmnt --tab-file "$FSTAB_FILE" -n -o SOURCE --mountpoint "$MOUNT_POINT"
 }
 
 # --- Safety: refuse to mount over non-empty directory ---
@@ -64,7 +64,7 @@ has_fstab_entry() {
 # volume while its data volume was absent; those are not data worth protecting.
 mkdir -p "$MOUNT_POINT"
 if [ "$(ls -A "$MOUNT_POINT" 2>/dev/null)" ]; then
-	if ! mountpoint -q "$MOUNT_POINT" && ! has_fstab_entry; then
+	if ! mountpoint -q "$MOUNT_POINT" && ! fstab_source >/dev/null; then
 		log "Error: Mount point $MOUNT_POINT is not empty. Aborting to protect existing data."
 		exit 4
 	fi
@@ -110,13 +110,14 @@ FSTAB_LINE="UUID=$UUID  $MOUNT_POINT  $FSTYPE  $MOUNT_OPTS  0  2"
 
 if grep -q "$UUID" "$FSTAB_FILE"; then
 	log "UUID $UUID already in $FSTAB_FILE — skipping"
-elif has_fstab_entry; then
+elif OLD_SOURCE=$(fstab_source); then
 	# A second line for the same mount point would be ignored at the next boot, leaving it unmounted.
-	log "Pointing the existing $MOUNT_POINT entry in $FSTAB_FILE at UUID $UUID"
-	FSTAB_TMP=$(mktemp "$FSTAB_FILE.XXXXXX")
-	awk -v mp="$MOUNT_POINT" -v src="UUID=$UUID" '$1 !~ /^#/ && $2 == mp { $1 = src } { print }' "$FSTAB_FILE" >"$FSTAB_TMP"
-	chmod --reference="$FSTAB_FILE" "$FSTAB_TMP"
-	mv "$FSTAB_TMP" "$FSTAB_FILE"
+	if [[ $OLD_SOURCE != UUID=* ]]; then
+		log "Error: $MOUNT_POINT entry in $FSTAB_FILE uses $OLD_SOURCE, not a UUID. Refusing to edit it."
+		exit 6
+	fi
+	log "Pointing the existing $MOUNT_POINT entry in $FSTAB_FILE from $OLD_SOURCE to UUID=$UUID"
+	sed -i "s/^$OLD_SOURCE\([[:space:]]\)/UUID=$UUID\1/" "$FSTAB_FILE"
 else
 	log "Adding $FSTAB_LINE to $FSTAB_FILE"
 	echo "$FSTAB_LINE" >>"$FSTAB_FILE"
