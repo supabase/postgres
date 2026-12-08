@@ -26,8 +26,8 @@
       ],
       managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
-        // A version. git-refs is left to the next pattern, because its value is a commit.
-        '# renovate: datasource=(?!git-refs)(?<datasource>\\S+) depName=(?<depName>\\S+)( packageName=(?<packageName>\\S+))?( versioning=(?<versioning>\\S+))?( extractVersion=(?<extractVersion>\\S+))?( depType=(?<depType>\\S+))?\\n\\s*\\w+ = "(?<currentValue>[^"]+)";',
+        // A version. A comment with currentValue= is a commit pin, so it does not match here and the next pattern takes it.
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( packageName=(?<packageName>\\S+))?( versioning=(?<versioning>\\S+))?( extractVersion=(?<extractVersion>\\S+))?( depType=(?<depType>\\S+))?\\n\\s*\\w+ = "(?<currentValue>[^"]+)";',
         // A commit on a branch. There is no version to compare, so Renovate updates the digest to the branch head.
         '# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) currentValue=(?<currentValue>\\S+)( depType=(?<depType>\\S+))?\\n\\s*\\w+ = "(?<currentDigest>[0-9a-f]{40}(?:[0-9a-f]{24})?)";',
       ],
