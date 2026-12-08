@@ -303,6 +303,40 @@
         "url": "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz"
       }
     },
+    "orioledb-postgres-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796041457,
+        "narHash": "sha256-5nW9DKTKA70ugmJs91elLoZ64EPHW4f6MyhHTTJyslw=",
+        "owner": "orioledb",
+        "repo": "postgres",
+        "rev": "bea4de54648866670a59ae8179796343b48a51f7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "orioledb",
+        "repo": "postgres",
+        "rev": "bea4de54648866670a59ae8179796343b48a51f7",
+        "type": "github"
+      }
+    },
+    "orioledb-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796835141,
+        "narHash": "sha256-gxu5MFs9w4vfYJsIpkrEtpFL1fG6ka4arAXWoDciD9E=",
+        "owner": "orioledb",
+        "repo": "orioledb",
+        "rev": "ceee81ea4d3e8d28e2964a1f9a2e1feeedce3e24",
+        "type": "github"
+      },
+      "original": {
+        "owner": "orioledb",
+        "repo": "orioledb",
+        "rev": "ceee81ea4d3e8d28e2964a1f9a2e1feeedce3e24",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "devshell": "devshell",
@@ -317,6 +351,8 @@
         "nixpkgs-2211": "nixpkgs-2211",
         "nixpkgs-glibc-reference": "nixpkgs-glibc-reference",
         "nixpkgs-oldstable": "nixpkgs-oldstable",
+        "orioledb-postgres-src": "orioledb-postgres-src",
+        "orioledb-src": "orioledb-src",
         "rust-overlay": "rust-overlay",
         "treefmt-nix": "treefmt-nix"
       }
