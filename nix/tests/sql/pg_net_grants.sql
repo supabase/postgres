@@ -226,7 +226,8 @@ begin
 end;
 $$;
 set role authenticated;
-select status_code from net._http_response where id = :request_id;
+-- only that the row is there: whether the request itself succeeded depends on the network
+select count(*) = 1 as response_visible from net._http_response where id = :request_id;
 reset role;
 
 -- give anon its USAGE back, the tests that run after this one expect the three roles to hold it
