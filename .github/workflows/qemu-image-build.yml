@@ -160,6 +160,23 @@ jobs:
           docker build --platform "linux/$TARGET_ARCH" -f Dockerfile-kubernetes -t "postgres:$IMAGE_TAG" --iidfile "$RUNNER_TEMP/image-id" packer-work-qemu-*
           echo "digest=$(sed 's/^sha256://' "$RUNNER_TEMP/image-id")" >>"$GITHUB_OUTPUT"
 
+      - name: Capture the disk image manifest
+        if: steps.stamp.outputs.cached != 'true'
+        timeout-minutes: 30
+        run: |
+          # The single quotes keep $PATH from expanding until nix shell has added the tools to it, and sudo needs it passed on.
+          nix shell --inputs-from . nixpkgs#qemu-utils nixpkgs#libarchive -c \
+            bash -c 'sudo env "PATH=$PATH" "$@"' -- testinfra/qemu-manifest.sh packer-work-qemu-*/output-cloudimg/packer-cloudimg "$RUNNER_TEMP/qemu-manifest.txt"
+
+      - name: Upload the disk image manifest
+        if: always() && steps.stamp.outputs.cached != 'true'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: qemu-manifest-${{ env.TARGET_ARCH }}
+          path: ${{ runner.temp }}/qemu-manifest.txt
+          if-no-files-found: warn
+          retention-days: 14
+
       # the post-build-hook from install-nix pushes the stamp, so later runs with the same inputs skip this build
       # --no-pure-eval lets the stamp read STAMP_FILE; it refuses to build without the built image's digest
       - name: Record passing build in the binary cache
