@@ -108,9 +108,7 @@
           packer = pkgs.callPackage ./packer.nix { inherit inputs; };
           pg-activity = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.pg_activity;
           pg-backrest = pkgs.callPackage ./pg-backrest.nix { };
-          pgctld = pkgs.callPackage ./pgctld.nix {
-            multigres-src = inputs.multigres;
-          };
+          pgctld = pkgs.callPackage ./pgctld.nix { };
           pg-restore = pkgs.callPackage ./pg-restore.nix { psql_15 = self'.packages."psql_15/bin"; };
           pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
           pg_regress = makePgRegress activeVersion;

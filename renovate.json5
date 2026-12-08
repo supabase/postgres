@@ -9,7 +9,8 @@
 
   // Wait 7 days after a release before we open a PR for it.
   // This gives upstream time to pull a bad release before we pick it up.
-  // Security fixes, multigres and our own projects skip the wait. See vulnerabilityAlerts and packageRules.
+  // Security fixes skip the wait. See vulnerabilityAlerts.
+  // So does any dependency marked depType=no-wait in its '# renovate:' comment. See packageRules.
   minimumReleaseAge: "7 days",
   vulnerabilityAlerts: {
     minimumReleaseAge: null,
@@ -18,10 +19,17 @@
   customManagers: [
     {
       customType: "regex",
-      description: "Any .nix file. A '# renovate: datasource=... depName=... [packageName=...] [versioning=...] [extractVersion=...]' comment on the line above a 'name = \"value\";' line marks a dependency",
+      description: [
+        "Any .nix file.",
+        "A '# renovate: datasource=... depName=... [packageName=...] [versioning=...] [extractVersion=...] [depType=...]' comment on the line above a 'name = \"value\";' line marks a dependency.",
+        "With datasource=git-refs, packageName and currentValue (the branch to follow) are required, and the value is a full commit hash (40 characters, or 64 for a SHA-256 repo).",
+      ],
       managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)( packageName=(?<packageName>\\S+))?( versioning=(?<versioning>\\S+))?( extractVersion=(?<extractVersion>\\S+))?\\n\\s*\\w+ = "(?<currentValue>[^"]+)";',
+        // A version. git-refs is left to the next pattern, because its value is a commit.
+        '# renovate: datasource=(?!git-refs)(?<datasource>\\S+) depName=(?<depName>\\S+)( packageName=(?<packageName>\\S+))?( versioning=(?<versioning>\\S+))?( extractVersion=(?<extractVersion>\\S+))?( depType=(?<depType>\\S+))?\\n\\s*\\w+ = "(?<currentValue>[^"]+)";',
+        // A commit on a branch. There is no version to compare, so Renovate updates the digest to the branch head.
+        '# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+) currentValue=(?<currentValue>\\S+)( depType=(?<depType>\\S+))?\\n\\s*\\w+ = "(?<currentDigest>[0-9a-f]{40}(?:[0-9a-f]{24})?)";',
       ],
     },
     {
@@ -30,20 +38,8 @@
       extractVersionTemplate: "^v?(?<version>.+)$",
       managerFilePatterns: ["/^ansible/vars\\.yml$/"],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) packageName=(?<packageName>\\S+)\\n(?<depName>\\w+)_release: "?(?<currentValue>[^"\\s#]+)"?',
+        '# renovate: datasource=(?<datasource>\\S+) packageName=(?<packageName>\\S+)( depType=(?<depType>\\S+))?\\n(?<depName>\\w+)_release: "?(?<currentValue>[^"\\s#]+)"?',
       ],
-    },
-    {
-      customType: "regex",
-      // We use regexManager instead of built-in nix manager because it would try to update all inputs.
-      datasourceTemplate: "git-refs",
-      depNameTemplate: "multigres",
-      description: "The pinned commit of the multigres flake input in flake.nix",
-      managerFilePatterns: ["/^flake\\.nix$/"],
-      matchStrings: [
-        'multigres\\.url = "github:multigres/multigres/(?<currentDigest>[0-9a-f]{40})";',
-      ],
-      packageNameTemplate: "https://github.com/multigres/multigres",
     },
   ],
   packageRules: [
@@ -72,16 +68,6 @@
       matchFileNames: ["ansible/vars.yml"],
     },
     {
-      description: "Our own projects: take their releases with no wait",
-      matchPackageNames: [
-        "supabase/auth",
-        "supabase/jit-db-gatekeeper",
-        "supabase/postgrest",
-        "supabase/supautils",
-      ],
-      minimumReleaseAge: null,
-    },
-    {
       allowedVersions: "/^2\\./",
       description: "wal-g-2 stays on the 2.x line. wal-g-3 is the 3.x line.",
       matchDepNames: ["wal-g-2"],
@@ -97,10 +83,12 @@
       matchFileNames: ["**/*.nix"],
     },
     {
-      description: "multigres flake input (flake.nix): allow regular updates with no wait. The pgctld vendorHash is refreshed by the `renovate-rehash` workflow",
-      enabled: true,
-      matchDepNames: ["multigres"],
-      matchManagers: ["custom.regex"],
+      description: [
+        "Dependencies marked depType=no-wait in their '# renovate:' comment skip the release age wait.",
+        "We use it for our own projects, which we take with no wait.",
+        "We also use it for commits from datasource=git-refs, which have no release date and would never get a PR otherwise.",
+      ],
+      matchDepTypes: ["no-wait"],
       minimumReleaseAge: null,
     },
     {

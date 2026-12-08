@@ -71,7 +71,7 @@ kong_artifacts:
   arm64:
     url: "https://packages.konghq.com/public/gateway-28/deb/ubuntu/pool/focal/main/k/ko/kong_{{kong_release}}/kong_{{ kong_release }}_arm64.deb"
     checksum: sha256:b6d7abb3f14ff2f8e6e5a19b9f385cd3856984db238bf738d6f23bc41ae2b386
-# renovate: datasource=github-releases packageName=supabase/auth
+# renovate: datasource=github-releases packageName=supabase/auth depType=no-wait
 gotrue_release: 2.199.0
 gotrue_artifacts:
   amd64:
@@ -88,7 +88,7 @@ mint_cli_artifacts:
   arm64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/mint-cli/v{{ mint_cli_release }}/mint-cli-v{{ mint_cli_release }}-arm64.tar.xz
     checksum: sha256:13040280f8dfe1155b8460d7f35e6a1e04d0167fdf2867678dfb1b117485c581
-# renovate: datasource=github-releases packageName=supabase/postgrest
+# renovate: datasource=github-releases packageName=supabase/postgrest depType=no-wait
 postgrest_release: "17.1" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
 postgrest_artifacts:
   amd64:
