@@ -1,7 +1,7 @@
 CREATE EXTENSION IF NOT EXISTS pgtap;
 
 BEGIN;
-SELECT plan(24);
+SELECT plan(26);
 
 select has_schema('public');
 select has_schema('auth');
@@ -61,6 +61,16 @@ SELECT is(
       WHERE n.nspname = 'net' AND c.relkind = 'r' AND a.privilege_type = 'TRIGGER') t),
     '_http_response: postgres, _http_response: supabase_admin, http_request_queue: postgres, http_request_queue: supabase_admin',
     'the upgrade takes TRIGGER on the pg_net tables away from PUBLIC and leaves it with postgres');
+SELECT ok(
+    NOT has_table_privilege('public', 'net.http_request_queue', 'INSERT'),
+    'pg_net no longer grants its queue to PUBLIC after the upgrade');
+SELECT is(
+    (SELECT string_agg(a.grantee::regrole::text || ' by ' || a.grantor::regrole::text, ', ' ORDER BY a.grantee::regrole::text)
+       FROM pg_class c, aclexplode(c.relacl) a
+      WHERE c.oid = 'net.http_request_queue'::regclass AND a.privilege_type = 'INSERT'
+        AND a.grantee::regrole::text IN ('anon', 'authenticated', 'service_role')),
+    'authenticated by postgres, service_role by postgres',
+    'the upgrade gives the pg_net queue to the API roles through postgres and not to the revoked anon');
 SET LOCAL ROLE authenticated;
 SELECT lives_ok(
     $$SELECT net.http_get('http://localhost')$$,

@@ -239,14 +239,15 @@ EOF
 }
 
 # Runs the pg_net grants migration on the upgraded project:
-# migrations/db/migrations/20261106000000_pg_net_grants_as_postgres.sql, copied next to this
+# migrations/db/migrations/20261208000000_pg_net_table_grants.sql, copied next to this
 # script by ansible as pg_net_grants.sql.
 #
 # Why here: only new and restored projects replay migrations. A running project gets new
 # migrations only through pg_upgrade, and this is the step that applies this one. The file
 # creates extensions.apply_pg_net_grants() and the event trigger that calls it, then runs the
 # routine once, which moves the pg_net grants of anon, authenticated and service_role from
-# supabase_admin to postgres.
+# supabase_admin to postgres and gives every role the table grants pg_net 1.0.0 no longer gives
+# to PUBLIC.
 #
 # Why at step 4.2: it must run after ALTER USER postgres WITH NOSUPERUSER. While postgres is a
 # superuser its grants are recorded as made by supabase_admin, and the routine does nothing.
@@ -255,20 +256,23 @@ EOF
 # between would leave the project with no trigger, so every later create extension pg_net would
 # install pg_net with no grants at all.
 #
-# Fail-soft: a failure is logged as a warning and the upgrade completes with the grants the
-# project had before.
+# Why the routine is called again after the file: the file turns a failure of the routine into a
+# warning, so psql exits with 0 either way. The second call has no such handler, so a failure
+# reaches the retry and the warning below. The routine changes nothing on a second run.
+#
+# Fail-soft: after the retries a failure is logged as a warning and the upgrade completes with the
+# grants the project had before. On pg_net 1.0.0 that means pg_net does not work until the routine
+# has run, so the warning must be followed up.
 function execute_pg_net_grants {
-	local rc=0
 	local sql_file="$SCRIPT_DIR/pg_net_grants.sql"
 
-	if [ -f "$sql_file" ]; then
-		run_sql -v ON_ERROR_STOP=1 -1 -f "$sql_file" || rc=1
-	else
+	if [ ! -f "$sql_file" ]; then
 		log "WARNING: $sql_file not found"
-		rc=1
+		return 1
 	fi
 
-	return $rc
+	run_sql -v ON_ERROR_STOP=1 -1 -f "$sql_file" &&
+		run_sql -v ON_ERROR_STOP=1 -c "select extensions.apply_pg_net_grants();"
 }
 
 function complete_pg_upgrade {
@@ -353,7 +357,7 @@ function complete_pg_upgrade {
 	run_sql -c "ALTER USER postgres WITH NOSUPERUSER;"
 
 	log "4.2. Applying pg_net grants"
-	execute_pg_net_grants || {
+	retry 3 execute_pg_net_grants || {
 		log "WARNING: pg_net grants failed"
 		warnings=1
 	}

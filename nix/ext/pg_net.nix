@@ -14,7 +14,7 @@
 let
   pname = "pg_net";
   build =
-    version: hash:
+    version: hash: rev:
     stdenv.mkDerivation rec {
       inherit pname version;
 
@@ -27,8 +27,7 @@ let
       src = fetchFromGitHub {
         owner = "supabase";
         repo = pname;
-        rev = "refs/tags/v${version}";
-        inherit hash;
+        inherit rev hash;
       };
 
       buildPhase = ''
@@ -76,8 +75,20 @@ let
 
         if [ -f sql/${pname}.sql ]; then
           cp sql/${pname}.sql $out/share/postgresql/extension/${pname}--${version}.sql
-        else
+        elif [ -f sql/${pname}--${version}.sql ]; then
           cp sql/${pname}--${version}.sql $out/share/postgresql/extension/${pname}--${version}.sql
+        else
+          # From 1.0.0 pg_net has no install script for its own version, only the one for 0.1 and
+          # the update scripts. Postgres would run those one after the other, so join them the
+          # same way. Installing them as they are would collide with the 0.1 package.
+          step=0.1
+          cat sql/${pname}--$step.sql > $out/share/postgresql/extension/${pname}--${version}.sql
+          while [ "$step" != "${version}" ]; do
+            update=$(ls sql/${pname}--$step--*.sql)
+            cat "$update" >> $out/share/postgresql/extension/${pname}--${version}.sql
+            step=''${update##*--}
+            step=''${step%.sql}
+          done
         fi
 
         # Install upgrade scripts
@@ -113,7 +124,9 @@ let
       { "${latestVersion}" = supportedVersions.${latestVersion}; }
     else
       supportedVersions;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
+  # A version is built from its tag, unless versions.json names another rev.
+  buildVersion = name: value: build name value.hash (value.rev or "refs/tags/v${name}");
+  packages = builtins.attrValues (lib.mapAttrs buildVersion versionsToUse);
   versionsBuilt = if latestOnly then [ latestVersion ] else versions;
   numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
@@ -145,7 +158,7 @@ pkgs.buildEnv {
   '';
 
   passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
+    perVersion = lib.mapAttrs buildVersion versionsToUse;
     versions = versionsBuilt;
     numberOfVersions = numberOfVersionsBuilt;
     inherit pname latestOnly;

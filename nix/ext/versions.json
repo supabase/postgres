@@ -253,6 +253,11 @@
     "0.20.4": {
       "postgresql": ["15", "17"],
       "hash": "sha256-wtNihaJX9NlTEC/uoaCeA6gNwiGCU3mr2qun8KI2kyY="
+    },
+    "1.0.0": {
+      "postgresql": ["15", "17"],
+      "rev": "049d7146bb7e8402f7aac4961c35295bcc9506ca",
+      "hash": "sha256-g7Wn+qGt/ZDCA4Hun7ImxzA4dhUxMRXKuy/VXBa8yBg="
     }
   },
   "pgaudit": {
