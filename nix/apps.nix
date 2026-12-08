@@ -22,7 +22,6 @@
         local-infra-bootstrap = mkApp "local-infra-bootstrap";
         dbmate-tool = mkApp "dbmate-tool";
         image-size-analyzer = mkApp "image-size-analyzer";
-        update-readme = mkApp "update-readme";
         show-commands = mkApp "show-commands";
         run-testinfra = mkApp "run-testinfra";
         cleanup-ami = mkApp "cleanup-ami";
