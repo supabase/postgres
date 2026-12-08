@@ -1,7 +1,7 @@
 { pkgs, ... }:
 pkgs.buildGoModule (finalAttrs: {
   pname = "jit-db-gatekeeper";
-  # renovate: datasource=github-tags depName=jit-db-gatekeeper packageName=supabase/jit-db-gatekeeper extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=jit-db-gatekeeper packageName=supabase/jit-db-gatekeeper extractVersion=^v(?<version>.+)$ depType=no-wait
   version = "1.0.6";
   src = pkgs.fetchFromGitHub {
     owner = "supabase";

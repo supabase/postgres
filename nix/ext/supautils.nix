@@ -8,7 +8,7 @@
 stdenv.mkDerivation rec {
   pname = "supautils";
   name = pname;
-  # renovate: datasource=github-tags depName=supautils packageName=supabase/supautils extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=supautils packageName=supabase/supautils extractVersion=^v(?<version>.+)$ depType=no-wait
   version = "4.0.1";
 
   buildInputs = [ postgresql ];
