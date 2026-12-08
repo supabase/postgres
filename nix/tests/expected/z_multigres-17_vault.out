@@ -99,8 +99,8 @@ ORDER BY
 
 -- assert search_path is preserved after after-create script is run
 show search_path;
-            search_path             
-------------------------------------
- "\$user", public, auth, extensions
+            search_path            
+-----------------------------------
+ "$user", public, auth, extensions
 (1 row)
 
