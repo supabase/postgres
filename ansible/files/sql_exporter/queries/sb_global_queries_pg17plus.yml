@@ -1,0 +1,97 @@
+collector_name: sb_global_queries_pg17plus
+min_interval: 60s
+
+#### METRICS ####
+metrics:
+  - metric_name: pg_stat_bgwriter_checkpoints_timed_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Scheduled checkpoints performed
+    values:
+      - checkpoints_timed_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_checkpoints_req_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Requested checkpoints performed
+    values:
+      - checkpoints_req_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_checkpoint_write_time_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Time spent writing checkpoint files to disk
+    values:
+      - checkpoint_write_time_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_checkpoint_sync_time_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Time spent synchronizing checkpoint files to disk
+    values:
+      - checkpoint_sync_time_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_buffers_checkpoint_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Buffers written during checkpoints
+    values:
+      - buffers_checkpoint_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_buffers_clean_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Buffers written by bg writter
+    values:
+      - buffers_clean_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_maxwritten_clean_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Number of times bg writer stopped a cleaning scan because it had written too
+      many buffers
+    values:
+      - maxwritten_clean_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_buffers_alloc_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Buffers allocated
+    values:
+      - buffers_alloc_total
+    query_ref: pg_stat_bgwriter
+  - metric_name: pg_stat_bgwriter_stats_reset
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Most recent stat reset time
+    values:
+      - stats_reset
+    query_ref: pg_stat_bgwriter
+
+#### QUERIES ####
+queries:
+  # Note: Have to convert timstamp of reset to epoch
+  - query_name: pg_stat_bgwriter
+    query: |
+      SELECT
+          pc.num_timed                  AS checkpoints_timed_total,
+          pc.num_requested              AS checkpoints_req_total,
+          pc.write_time                 AS checkpoint_write_time_total,
+          pc.sync_time                  AS checkpoint_sync_time_total,
+          pc.buffers_written            AS buffers_checkpoint_total,
+          pb.buffers_clean              AS buffers_clean_total,
+          pb.maxwritten_clean           AS maxwritten_clean_total,
+          pb.buffers_alloc              AS buffers_alloc_total,
+          coalesce(extract(epoch from pb.stats_reset)::float8, 'NaN') AS stats_reset
+      FROM
+          pg_stat_checkpointer pc,
+          pg_stat_bgwriter pb;

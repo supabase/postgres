@@ -100,15 +100,15 @@ postgrest_artifacts:
   signingkey:
     url: "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
     checksum: sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
-# renovate: datasource=github-releases packageName=prometheus-community/postgres_exporter
-postgres_exporter_release: 0.15.0
-postgres_exporter_artifacts:
+# renovate: datasource=github-releases packageName=burningalchemist/sql_exporter
+sql_exporter_release: 0.25.0
+sql_exporter_artifacts:
   amd64:
-    url: "https://github.com/prometheus-community/postgres_exporter/releases/download/v{{ postgres_exporter_release }}/postgres_exporter-{{ postgres_exporter_release }}.linux-amd64.tar.gz"
-    checksum: sha256:cb89fc5bf4485fb554e0d640d9684fae143a4b2d5fa443009bd29c59f9129e84
+    url: "https://github.com/burningalchemist/sql_exporter/releases/download/{{ sql_exporter_release }}/sql_exporter-{{ sql_exporter_release }}.linux-amd64.tar.gz"
+    checksum: sha256:de10ce02775b3dc8e208840a0dc8d6d87774d6562ecf19aa03663c2616058c03
   arm64:
-    url: "https://github.com/prometheus-community/postgres_exporter/releases/download/v{{ postgres_exporter_release }}/postgres_exporter-{{ postgres_exporter_release }}.linux-arm64.tar.gz"
-    checksum: sha256:29ba62d538b92d39952afe12ee2e1f4401250d678ff4b354ff2752f4321c87a0
+    url: "https://github.com/burningalchemist/sql_exporter/releases/download/{{ sql_exporter_release }}/sql_exporter-{{ sql_exporter_release }}.linux-arm64.tar.gz"
+    checksum: sha256:02ac210669845ea7253ac5eb0f90c4ab8c430ff6668d4ac2fa38f02c4204a691
 # renovate: datasource=github-releases packageName=saltstack/salt
 salt_release: "3007.17" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
 salt_artifacts:
