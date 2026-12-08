@@ -228,3 +228,8 @@ $$;
 set role authenticated;
 select status_code from net._http_response where id = :request_id;
 reset role;
+
+-- give anon its USAGE back, the tests that run after this one expect the three roles to hold it
+set role postgres;
+grant usage on schema net to anon;
+reset role;
