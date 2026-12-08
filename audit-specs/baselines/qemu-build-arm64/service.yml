@@ -93,8 +93,8 @@ service:
   vector:
     enabled: false
     running: false
-  postgres_exporter:
-    enabled: false
+  sql_exporter:
+    enabled: true
     running: false
   pg_egress_collect:
     enabled: false

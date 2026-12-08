@@ -67,13 +67,14 @@ order by
  postgres                | pgtle_admin              | f
  postgres                | service_role             | t
  postgres                | supabase_privileged_role | f
+ supa_monitoring         | pg_monitor               | f
  supabase_etl_admin      | pg_monitor               | f
  supabase_etl_admin      | pg_read_all_data         | f
  supabase_etl_admin      | supabase_privileged_role | f
  supabase_read_only_user | pg_monitor               | f
  supabase_read_only_user | pg_read_all_data         | f
  supabase_storage_admin  | authenticator            | f
-(25 rows)
+(26 rows)
 
 -- Check version-specific privileges of the roles on the schemas
 select schema_name, privilege_type, grantee, default_for
@@ -163,13 +164,14 @@ order by
  postgres                | pgtle_admin              | f
  postgres                | service_role             | t
  postgres                | supabase_privileged_role | f
+ supa_monitoring         | pg_monitor               | f
  supabase_etl_admin      | pg_monitor               | f
  supabase_etl_admin      | pg_read_all_data         | f
  supabase_etl_admin      | supabase_privileged_role | f
  supabase_read_only_user | pg_monitor               | f
  supabase_read_only_user | pg_read_all_data         | f
  supabase_storage_admin  | authenticator            | f
-(24 rows)
+(25 rows)
 
 -- Check all privileges of non-superuser roles on functions
 select

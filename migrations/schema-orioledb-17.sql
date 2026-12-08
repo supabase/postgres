@@ -69,6 +69,13 @@ CREATE SCHEMA storage;
 
 
 --
+-- Name: supabase_monitoring; Type: SCHEMA; Schema: -; Owner: -
+--
+
+CREATE SCHEMA supabase_monitoring;
+
+
+--
 -- Name: vault; Type: SCHEMA; Schema: -; Owner: -
 --
 
@@ -544,6 +551,24 @@ begin
     where rolname=$1 and rolcanlogin;
 end;
 $_$;
+
+
+--
+-- Name: realtime_subscription_counts(); Type: FUNCTION; Schema: supabase_monitoring; Owner: -
+--
+
+CREATE FUNCTION supabase_monitoring.realtime_subscription_counts(OUT postgres_changes_total_subscriptions bigint, OUT postgres_changes_client_subscriptions bigint) RETURNS SETOF record
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+begin
+  if to_regclass('realtime.subscription') is null then
+    return;
+  end if;
+  return query
+    select count(1), count(distinct subscription_id) from realtime.subscription;
+end;
+$$;
 
 
 SET default_tablespace = '';

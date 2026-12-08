@@ -1,0 +1,21 @@
+[Unit]
+Description=SQL Exporter
+Documentation=https://github.com/burningalchemist/sql_exporter
+
+StartLimitIntervalSec=0
+StartLimitBurst=0
+
+[Service]
+Type=simple
+ExecStartPre=/opt/sql_exporter/render-config.sh
+ExecStart=/opt/sql_exporter/sql_exporter -config.file=/opt/sql_exporter/sql_exporter.yml -web.listen-address=0.0.0.0:9187 -log.level=warn
+# Re-render so newly pulled queries are picked up, then SIGHUP.
+ExecReload=/opt/sql_exporter/render-config.sh
+ExecReload=/bin/kill -HUP $MAINPID
+User=postgres
+Group=postgres
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

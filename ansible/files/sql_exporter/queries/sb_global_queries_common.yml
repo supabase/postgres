@@ -1,0 +1,786 @@
+collector_name: sb_global_queries_common
+min_interval: 60s
+
+#### METRICS ####
+metrics:
+  - metric_name: auth_users_user_count
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Estimated number of users in the project db
+    values:
+      - user_count
+    query_ref: auth_users
+
+  - metric_name: connection_stats_connection_count
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Number of active connections
+    values:
+      - connection_count
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_active
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Total non-idle connections"
+    values: [active]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_idle
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Total idle connections"
+    values: [idle]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_idle_in_txn
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Total idle in transaction connections"
+    values: [idle_in_txn]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_max_idle_in_txn_time
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Length of time in seconds of the longest idle in transaction session"
+    values: [max_idle_in_txn_time]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_max_query_time
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Length of time in seconds of the longest running query"
+    values: [max_query_time]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_max_blocked_query_time
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Length of time in seconds of the longest running query that has been blocked by a heavyweight lock"
+    values: [max_blocked_query_time]
+    query_ref: connection_stats
+    key_labels:
+      - username
+  - metric_name: connection_stats_max_connections
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: "Value of max_connections for the monitored database"
+    values: [max_connections]
+    query_ref: connection_stats
+    key_labels:
+      - username
+
+  - metric_name: direct_connection_stats_connection_count
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Number of active connections
+    values:
+      - connection_count
+    query_ref: direct_connection_stats
+    key_labels:
+      - username
+
+  - metric_name: max_connections_connection_count
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Maximum allowed connections
+    values:
+      - connection_count
+    query_ref: max_connections
+
+  # Replicate postgres_exporter's built-in database and database_wraparound
+  # collectors, which (unlike extend.query-path metrics) carry no server label.
+  - metric_name: pg_database_size_bytes
+    type: gauge
+    help: Disk space used by the database
+    values:
+      - size_bytes
+    query_ref: pg_database_size_bytes
+    key_labels:
+      - datname
+  - metric_name: pg_database_wraparound_age_datfrozenxid_seconds
+    type: gauge
+    help: Age of the oldest transaction ID that has not been frozen.
+    values:
+      - age_datfrozenxid
+    query_ref: pg_database_wraparound
+    key_labels:
+      - datname
+  - metric_name: pg_database_wraparound_age_datminmxid_seconds
+    type: gauge
+    help: Age of the oldest multi-transaction ID that has been replaced with a transaction ID.
+    values:
+      - age_datminmxid
+    query_ref: pg_database_wraparound
+    key_labels:
+      - datname
+
+  - metric_name: pg_database_size_mb
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Disk space used by the database
+    values:
+      - size_mb
+    query_ref: pg_database
+
+  - metric_name: pg_settings_default_transaction_read_only
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Default transaction mode set to read only
+    values:
+      - default_transaction_read_only
+    query_ref: pg_settings
+
+  - metric_name: pg_ls_archive_statusdir_wal_pending_count
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Number of not yet archived WAL files
+    values:
+      - wal_pending_count
+    query_ref: pg_ls_archive_statusdir
+
+  ## Note: See about spliting this to give per-db metrics. Would need to rework receiver to get different metric names if expecting _total suffix
+  - metric_name: pg_stat_database_num_backends
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: The number of active backends
+    values:
+      - num_backends
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_xact_commit_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Transactions committed
+    values:
+      - xact_commit_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_xact_rollback_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Transactions rolled back
+    values:
+      - xact_rollback_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_blks_read_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Number of disk blocks read
+    values:
+      - blks_read_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_blks_hit_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Disk blocks found in buffer cache
+    values:
+      - blks_hit_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_tup_returned_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Rows returned by queries
+    values:
+      - tup_returned_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_tup_fetched_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Rows fetched by queries
+    values:
+      - tup_fetched_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_tup_inserted_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Rows inserted
+    values:
+      - tup_inserted_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_tup_updated_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Rows updated
+    values:
+      - tup_updated_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_tup_deleted_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Rows deleted
+    values:
+      - tup_deleted_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_conflicts_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries canceled due to conflicts with recovery
+    values:
+      - conflicts_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_temp_files_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Temp files created by queries
+    values:
+      - temp_files_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_temp_bytes_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Temp data written by queries
+    values:
+      - temp_bytes_total
+    query_ref: pg_stat_database
+  - metric_name: pg_stat_database_deadlocks_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Deadlocks detected
+    values:
+      - deadlocks_total
+    query_ref: pg_stat_database
+
+  - metric_name: pg_stat_database_most_recent_reset
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: The most recent time one of the databases had its statistics reset
+    values:
+      - most_recent_reset
+    query_ref: pg_stat_database
+
+  ## Note: See about spliting this to give per-db metrics. Would need to rework receiver to get different metric names if expecting _total suffix
+  - metric_name: pg_stat_database_conflicts_confl_tablespace_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries cancelled due to dropped tablespaces
+    values:
+      - confl_tablespace_total
+    query_ref: pg_stat_database_conflicts
+  - metric_name: pg_stat_database_conflicts_confl_lock_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries cancelled due to lock timeouts
+    values:
+      - confl_lock_total
+    query_ref: pg_stat_database_conflicts
+  - metric_name: pg_stat_database_conflicts_confl_snapshot_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries cancelled due to old snapshots
+    values:
+      - confl_snapshot_total
+    query_ref: pg_stat_database_conflicts
+  - metric_name: pg_stat_database_conflicts_confl_bufferpin_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries cancelled due to pinned buffers
+    values:
+      - confl_bufferpin_total
+    query_ref: pg_stat_database_conflicts
+  - metric_name: pg_stat_database_conflicts_confl_deadlock_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Queries cancelled due to deadlocks
+    values:
+      - confl_deadlock_total
+    query_ref: pg_stat_database_conflicts
+
+  - metric_name: pg_stat_replication_send_lag
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Max send lag
+    values:
+      - send_lag
+    query_ref: pg_stat_replication
+  - metric_name: pg_stat_replication_replay_lag
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Max replay lag
+    values:
+      - replay_lag
+    query_ref: pg_stat_replication
+
+  - metric_name: pg_stat_statements_total_queries
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Number of times executed
+    values:
+      - total_queries
+    query_ref: pg_stat_statements
+  - metric_name: pg_stat_statements_total_time_seconds
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: Total time spent, in seconds
+    values:
+      - total_time_seconds
+    query_ref: pg_stat_statements
+
+  - metric_name: pg_status_in_recovery
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Database in recovery
+    values:
+      - in_recovery
+    query_ref: pg_status
+
+  - metric_name: pg_wal_size_mb
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Disk space used by WAL files
+    values:
+      - size_mb
+    query_ref: pg_wal
+
+  - metric_name: physical_replication_lag_physical_replication_lag_seconds
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Physical replication lag in seconds
+    values:
+      - physical_replication_lag_seconds
+    query_ref: physical_replication_lag
+  - metric_name: physical_replication_lag_is_wal_replay_paused
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Check if WAL replay has been paused
+    values:
+      - is_wal_replay_paused
+    query_ref: physical_replication_lag
+  - metric_name: physical_replication_lag_is_connected_to_primary
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Monitor connection to the primary database
+    values:
+      - is_connected_to_primary
+    query_ref: physical_replication_lag
+
+  - metric_name: realtime_postgres_changes_total_subscriptions
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Total subscription records listening for Postgres changes
+    values:
+      - postgres_changes_total_subscriptions
+    query_ref: realtime
+  - metric_name: realtime_postgres_changes_client_subscriptions
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Client subscriptions listening for Postgres changes
+    values:
+      - postgres_changes_client_subscriptions
+    query_ref: realtime
+
+  - metric_name: replication_realtime_lag_bytes
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Replication Lag for Realtime
+    values:
+      - realtime_lag_bytes
+    query_ref: replication
+    key_labels:
+      - realtime_slot_name
+  - metric_name: replication_realtime_slot_status
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Replication Slot Active Status
+    values:
+      - realtime_slot_status
+    query_ref: replication
+    key_labels:
+      - realtime_slot_name
+
+  - metric_name: replication_slots_max_lag_bytes
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Max Replication Lag
+    values:
+      - max_lag_bytes
+    query_ref: replication_slots
+
+  - metric_name: supabase_usage_metrics_user_queries_total
+    static_labels:
+      server: localhost:5432
+    type: counter
+    help: The total number of user queries executed
+    values:
+      - user_queries_total
+    query_ref: supabase_usage_metrics
+
+  # Note: This is not a well-named metric. Could add this into connection_stats metric for longest running transaction
+  - metric_name: pg_stat_activity_xact_runtime
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Transaction Runtime
+    values:
+      - xact_runtime
+    query_ref: pg_stat_activity
+
+  - metric_name: pg_up
+    type: gauge
+    help: Whether the last scrape of metrics from PostgreSQL was able to connect to the server (1 for yes, 0 for no).
+    values:
+      - up
+    query_ref: pg_up_status
+
+#### QUERIES ####
+queries:
+  - query_name: auth_users
+    query: select c.reltuples::bigint as user_count from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'auth' and c.relname = 'users'
+
+  - query_name: connection_stats
+    query: |
+      SELECT 
+       username
+       , ((total - idle) - idle_in_txn) as active
+       , total AS connection_count 
+       , idle
+       , idle_in_txn
+       , (SELECT COALESCE(EXTRACT(epoch FROM (MAX(clock_timestamp() - state_change))),0) FROM pg_catalog.pg_stat_activity WHERE state = 'idle in transaction') AS max_idle_in_txn_time
+       , (SELECT COALESCE(EXTRACT(epoch FROM (MAX(clock_timestamp() - query_start))),0) FROM pg_catalog.pg_stat_activity WHERE backend_type = 'client backend' AND state <> 'idle' ) AS max_query_time
+       , (SELECT COALESCE(EXTRACT(epoch FROM (MAX(clock_timestamp() - query_start))),0) FROM pg_catalog.pg_stat_activity WHERE backend_type = 'client backend' AND wait_event_type = 'Lock' ) AS max_blocked_query_time
+       , max_connections
+       FROM (
+               SELECT 
+                   CASE
+                        WHEN usename = 'supa_monitoring' THEN 'supabase_admin'
+                        WHEN usename IN ('postgres', 'authenticator', 'supabase_auth_admin', 'supabase_storage_admin', 'supabase_admin') THEN usename
+                       ELSE 'other'
+                   END AS username                    
+                   , COUNT(*) as total
+                   , COALESCE(SUM(CASE WHEN state = 'idle' THEN 1 ELSE 0 END),0) AS idle
+                   , COALESCE(SUM(CASE WHEN state = 'idle in transaction' THEN 1 ELSE 0 END),0) AS idle_in_txn FROM pg_catalog.pg_stat_activity 
+                   WHERE backend_type = 'client backend'
+                   GROUP BY
+                   CASE
+                        WHEN usename = 'supa_monitoring' THEN 'supabase_admin'
+                        WHEN usename IN ('postgres', 'authenticator', 'supabase_auth_admin', 'supabase_storage_admin', 'supabase_admin') THEN usename
+                       ELSE 'other'
+                   END
+                   ) x
+       JOIN (SELECT setting::float AS max_connections FROM pg_settings WHERE name = 'max_connections') xx ON (true)
+
+  - query_name: pg_database
+    query: |
+      SELECT SUM(pg_database_size(pg_database.datname)) / (1024 * 1024) as size_mb FROM pg_database
+
+  - query_name: pg_settings
+    query: SELECT COUNT(*) as default_transaction_read_only FROM pg_settings WHERE name
+      = 'default_transaction_read_only' AND setting = 'on';
+
+  - query_name: pg_ls_archive_statusdir
+    query: select count(*) as wal_pending_count from pg_ls_archive_statusdir() where
+      name like '%.ready'
+
+  # Note: Have to convert timstamp of reset to epoch
+  - query_name: pg_stat_database
+    query: |
+      SELECT sum(numbackends)           as num_backends,
+             sum(xact_commit)           as xact_commit_total,
+             sum(xact_rollback)         as xact_rollback_total,
+             sum(blks_read)             as blks_read_total,
+             sum(blks_hit)              as blks_hit_total,
+             sum(tup_returned)          as tup_returned_total,
+             sum(tup_fetched)           as tup_fetched_total,
+             sum(tup_inserted)          as tup_inserted_total,
+             sum(tup_updated)           as tup_updated_total,
+             sum(tup_deleted)           as tup_deleted_total,
+             sum(conflicts)             as conflicts_total,
+             sum(temp_files)            as temp_files_total,
+             sum(temp_bytes)            as temp_bytes_total,
+             sum(deadlocks)             as deadlocks_total,
+             coalesce(extract(epoch from max(stats_reset))::float8, 'NaN') as most_recent_reset
+      FROM pg_stat_database
+
+  - query_name: pg_stat_database_conflicts
+    query: |
+      SELECT sum(confl_tablespace) as confl_tablespace_total,
+             sum(confl_lock)       as confl_lock_total,
+             sum(confl_snapshot)   as confl_snapshot_total,
+             sum(confl_bufferpin)  as confl_bufferpin_total,
+             sum(confl_deadlock)   as confl_deadlock_total
+      from pg_stat_database_conflicts
+
+  - query_name: pg_stat_replication
+    query:
+      select coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), sent_lsn))::float8, 'NaN') send_lag,
+      coalesce(max(pg_wal_lsn_diff(sent_lsn, replay_lsn))::float8, 'NaN') replay_lag from pg_stat_replication;
+
+  - query_name: pg_stat_statements
+    query:
+      SELECT coalesce(sum(calls)::float8, 'NaN') as total_queries, coalesce(sum(total_exec_time / 1000)::float8, 'NaN') as total_time_seconds
+      FROM extensions.pg_stat_statements t1 JOIN pg_database t3 ON (t1.dbid=t3.oid)
+
+  - query_name: pg_status
+    query: SELECT CASE WHEN pg_is_in_recovery() = false THEN 0 ELSE 1 END as in_recovery
+
+  - query_name: pg_wal
+    query: SELECT SUM(size)/(1024 * 1024) as size_mb FROM pg_ls_waldir();
+
+  - query_name: physical_replication_lag
+    query: |
+      select case
+                 when (select count(*) from pg_stat_wal_receiver) = 1 and pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn()
+                     then 0
+                 when (not pg_is_in_recovery()) then 0
+                 else coalesce(extract(epoch from now() - pg_last_xact_replay_timestamp()), 0)
+                 end                                     as physical_replication_lag_seconds,
+             case
+                 when pg_is_in_recovery()
+                     then case when pg_is_wal_replay_paused() = false then 0 else 1 end
+                 else 0
+                 end                                     as is_wal_replay_paused,
+             (select count(*) from pg_stat_wal_receiver) as is_connected_to_primary
+
+  - query_name: realtime
+    query: select postgres_changes_total_subscriptions, postgres_changes_client_subscriptions
+      from supabase_monitoring.realtime_subscription_counts()
+
+  - query_name: replication
+    query:
+      SELECT slot_name AS realtime_slot_name, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) AS realtime_lag_bytes,
+      active::int AS realtime_slot_status
+      FROM pg_replication_slots
+      WHERE slot_name LIKE ANY (ARRAY['realtime', 'realtime_rls',  'supabase_realtime_replication_slot%'])
+
+  - query_name: replication_slots
+    query:
+      SELECT coalesce(max(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn))::float8, 'NaN') AS max_lag_bytes
+      FROM pg_replication_slots
+
+  - query_name: supabase_usage_metrics
+    query: |
+      with normalized_pg_stat_statements as (
+          select
+              calls,
+              -- Truncate query by 10000 characters, because likely we don't need more than that in WHERE clauses
+              lower(regexp_replace(trim(left(query, 10000)), E'\\s+', ' ', 'g')) as query
+          from
+              extensions.pg_stat_statements
+          where
+              userid not in (
+                  select
+                      oid
+                  from
+                      pg_roles
+                  where
+                      rolname in ('authenticator', 'pgbouncer', 'supabase_admin', 'supabase_storage_admin'))
+              and not pg_is_in_recovery()
+      )
+      select
+          coalesce(sum(calls), 0) as user_queries_total
+      from
+          normalized_pg_stat_statements
+      where
+          -- Some of the more generic queries below are categorized under the most
+          -- likely known source, but may possibly come from some other source.
+          query not in (
+              -- auth
+              'insert into schema_migrations (version) values ($1)',
+              'insert into schema_migrations (version) values (''00'')',
+              'select * from schema_migrations',
+              'select exists (select schema_migrations.* from schema_migrations as schema_migrations where version = $1)',
+              'show max_connections',
+              -- dashboard
+              'select pid, query, query_start from pg_stat_activity where state = $1 and datname = $2',
+              -- dashboard: storage
+              'select "id" from "buckets" where "id" = $1 and "public" = $2 limit $3',
+              'select "id", "file_size_limit", "allowed_mime_types" from "buckets" where "id" = $1 limit $2',
+              'select "id", "name", "public", "owner", "created_at", "updated_at", "file_size_limit", "allowed_mime_types" from "buckets"',
+              'select "id", "public" from "buckets" where "id" = $1 and "public" = $2 limit $3',
+              'select "id", "version" from "objects" where "name" = $1 and "bucket_id" = $2 limit $3',
+              'select id from storage.buckets limit $1',
+              'select id from storage.buckets limit 1',
+              -- pg_cron
+              'delete from cron.job_run_details where end_time < now() - interval $1',
+              'insert into cron.job_run_details (jobid, runid, database, username, command, status) values ($1,$2,$3,$4,$5,$6)',
+              -- pg-meta
+              'select e.name, n.nspname as schema, e.default_version, x.extversion as installed_version, e.comment from pg_available_extensions() e(name, default_version, comment) left join pg_extension x on e.name = x.extname left join pg_namespace n on x.extnamespace = n.oid',
+              -- pg_net
+              'with rows as ( select ctid from net._http_response where created < now() - $1 order by created limit $2 ) delete from net._http_response r using rows where r.ctid = rows.ctid',
+              -- version of query above before https://github.com/supabase/pg_net/commit/eaa721e11761da07d01fc04b5114c90cd7973b83
+              'with rows as ( select ctid from net._http_response where created < $1 - $2 order by created limit $3 ) delete from net._http_response r using rows where r.ctid = rows.ctid',
+              'with rows as ( select id from net.http_request_queue order by id limit $1 ) delete from net.http_request_queue q using rows where q.id = rows.id returning q.id, q.method, q.url, timeout_milliseconds, array(select key || $2 || value from jsonb_each_text(q.headers)), q.body',
+              -- https://github.com/sqlalchemy/sqlalchemy/blob/800932af467109f06c0196c42ae86272a5d7f96a/lib/sqlalchemy/dialects/postgresql/base.py#L3290
+              'select current_schema()',
+              -- https://github.com/sqlalchemy/sqlalchemy/blob/800932af467109f06c0196c42ae86272a5d7f96a/lib/sqlalchemy/dialects/postgresql/base.py#L3383
+              'select pg_catalog.version()',
+              -- https://github.com/aio-libs/aiopg/blob/7b01833100b83f65ba64a5ba877eabc369242b8b/aiopg/connection.py#L1206
+              'select t.oid, typarray from pg_type t join pg_namespace ns on typnamespace = ns.oid where typname = $1',
+              -- https://github.com/supabase/supavisor/blob/9f56b879e7421a6245846d3b9a61dc81756d6afd/lib/supavisor/helpers.ex#L57
+              'select version()',
+              -- https://github.com/supabase/platform/blob/develop/worker/src/lib/pg-api.ts
+              'select concat(conrelid::regclass, $1, conname) as fk from pg_constraint where contype = $2 order by 1 desc',
+              'select concat(schemaname, $1, tablename, $2, policyname) as policy from pg_policies order by 1 desc',
+              'select concat(table_schema, $1, table_name) as table from information_schema.tables where table_schema not like $2 and table_schema <> $3 order by 1 desc',
+              'select count(*) > $1 as keys_created from pgsodium.key',
+              'select count(*) > $1 as pgsodium_enabled from pg_extension where extname = $2',
+              'select datname from pg_database where datallowconn = $1 order by oid asc',
+              -- misc
+              'begin isolation level read committed read only',
+              'begin',
+              'commit',
+              'select $1',
+              'select * from migrations order by id',
+              'select * from migrations',
+              'select b.oid, b.typarray from pg_catalog.pg_type a left join pg_catalog.pg_type b on b.oid = a.typelem where a.typcategory = $1 group by b.oid, b.typarray order by b.oid',
+              'select current_setting($1)::integer, current_setting($2)',
+              'select pg_advisory_lock($1)',
+              'select pg_advisory_unlock($1)',
+              'select pg_advisory_unlock(hashtext($1)::bigint)',
+              'select pg_advisory_unlock_all()',
+              'select pg_advisory_xact_lock($1)',
+              'select pg_try_advisory_lock($1)',
+              'select pg_try_advisory_lock(hashtext($1)::bigint)',
+              'select typname::text, oid::int4, typarray::int4 from pg_type where typname in ($1,$2) order by typname')
+          -- auth
+          and query not like '%-- source: auth_system_query%'
+          and query not like '%auth_migration:%'
+          and query not like 'select am.amname from pg_class%'
+          and query not like 'select c.relname as index_name%'
+          -- dashboard
+          and query not like '%left join pg_description%d on d.objoid = %'
+          and query not like '%select c.oid::int8 as "id",%'
+          and query not like '%select con.oid as id, con.conname as %'
+          and query not like '%select sum(pg_database_size(pg_database.datname))::bigint as db_size from pg_database'
+          and query not like '%select tbl.schemaname, tbl.tablename,%'
+          and query not like '%select word from pg_get_keywords()'
+          and query not like '-- source: dashboard%show default_transaction_read_only'
+          and query not like 'select pg_temp.pg_get_tabledef ( $1, $2, $3, $4, $5 ) as definition -- source: dashboard%'
+          -- https://github.com/supabase/supabase/blob/c670708244784d04f5dcb69595c15f17cf70c17a/apps/studio/data/service-status/postgres-service-status-query.ts#L25
+          and query not like 'select $1 -- source: dashboard%'
+          and query not like 'select 1 -- source: dashboard%'
+          -- pg-meta
+          and query not like '%join pg_namespace sch on sch.oid = tbl.relnamespace%'
+          and query not like '-- adapted from information_schema.%'
+          and query not like 'select p.oid :: int8 as id, p.pubname as name,%'
+          and query not like 'select t.oid::int8 as id, t.typname as name,%'
+          and query not like 'set idle_session_timeout%'
+          and query not like 'set statement_timeout%'
+          and query not like 'with f as ( -- cte with sane arg_modes,%'
+          and query not similar to '%select %.oid ?:: ?int8 as "?id"?, %.nspname as "?schema"?, c.relname as %'
+          -- pg_cron
+          and query not like 'update cron.job_run_details set %'
+          -- pg_net
+          and query not like '%net.http_request_queue%'
+          -- https://github.com/supabase/storage/blob/b548ed1245dca64dc73917a2b307bce1a32532af/src/internal/database/connection.ts#L238
+          and query not like 'select set_config(%'
+          -- https://github.com/supabase/platform/blob/develop/worker/src/lib/pg-api.ts
+          and query not like 'select name, setting from pg_settings %'
+          -- misc
+          and query not like '%left join (pg_collation co join pg_namespace nco on co.collnamespace = nco.oid)%'
+          and query not like 'select%pg_wal_lsn_diff(%restart_lsn)%from pg_replication_slots%'
+          and query not like 'set client_encoding%''unicode'''
+          and query not like 'set client_encoding%''utf8'''
+          and query not like 'set client_min_messages%notice'
+          and query not like 'set client_min_messages%warning';
+
+  - query_name: pg_stat_activity
+    query:
+      SELECT coalesce(extract(epoch from max(current_timestamp - xact_start))::float8, 'NaN') AS xact_runtime
+      FROM pg_stat_activity
+
+  - query_name: direct_connection_stats
+    query: |
+      SELECT 'direct' as username, count(*) as connection_count from pg_stat_activity
+      WHERE usename not in (
+      'supabase_admin',
+      'supa_monitoring',
+      'authenticator',
+      'supabase_auth_admin',
+      'supabase_storage_admin',
+      'supabase_replication_admin',
+      'supabase_read_only_user',
+      'pgbouncer'
+      )
+      AND application_name <> 'Supavisor'
+      AND client_addr not in ('127.0.0.1', '::1')
+      AND client_addr is not null
+      AND application_name not in ('supabase/dashboard-query-editor', 'supabase/dashboard')
+
+      UNION
+
+      SELECT 'pgbouncer' as username, count(*) as connection_count from pg_stat_activity
+      WHERE usename not in (
+      'supabase_admin',
+      'supa_monitoring',
+      'authenticator',
+      'supabase_auth_admin',
+      'supabase_storage_admin',
+      'supabase_replication_admin',
+      'supabase_read_only_user',
+      'pgbouncer'
+      )
+      AND client_addr in ('127.0.0.1', '::1')
+      AND application_name not in ('supabase/dashboard-query-editor', 'supabase/dashboard')
+
+      UNION
+
+      SELECT 'dashboard' as username, count(*) as connection_count from pg_stat_activity
+      WHERE application_name in ('supabase/dashboard-query-editor', 'supabase/dashboard')
+
+  - query_name: max_connections
+    query: SELECT setting::float8 as connection_count FROM pg_settings WHERE name = 'max_connections'
+
+  - query_name: pg_database_size_bytes
+    query: SELECT datname, pg_database_size(datname)::float8 AS size_bytes FROM pg_database
+
+  - query_name: pg_database_wraparound
+    query:
+      SELECT datname, age(datfrozenxid)::float8 AS age_datfrozenxid, mxid_age(datminmxid)::float8 AS age_datminmxid
+      FROM pg_catalog.pg_database WHERE datallowconn
+
+  - query_name: pg_up_status
+    query: SELECT 1 AS up
