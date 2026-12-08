@@ -25,3 +25,6 @@ venv/
 #nix related
 db/schema.sql
 result*
+
+# Work directories of the image builds, kept here only while the manifest commit is in the stack
+working/
