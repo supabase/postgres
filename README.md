@@ -179,7 +179,7 @@ This is the same PostgreSQL build that powers [Supabase](https://supabase.io), b
 
 ## Primary Features
 
-- ✅ Postgres 15, 17, and orioledb-17.
+- ✅ Postgres [15](https://www.postgresql.org/docs/15/index.html), [17](https://www.postgresql.org/docs/17/index.html), and [orioledb-17](https://github.com/orioledb/orioledb).
 - ✅ Ubuntu 24.04 (Noble Numbat).
 - ✅ [wal_level](https://www.postgresql.org/docs/current/runtime-config-wal.html) = logical and [max_replication_slots](https://www.postgresql.org/docs/current/runtime-config-replication.html) = 5. Ready for replication.
 - ✅ [Large Systems Extensions](https://github.com/aws/aws-graviton-getting-started#building-for-graviton-and-graviton2). Enabled for ARM images.
