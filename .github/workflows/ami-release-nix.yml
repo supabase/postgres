@@ -119,15 +119,9 @@ jobs:
           } >>"$GITHUB_ENV"
 
           if [ "${{ matrix.target.arch }}" = "amd64" ]; then
-            {
-              echo "ARCH_SUFFIX=-x86"
-              echo "RELEASE_TAG=${POSTGRES_SUPABASE_VERSION}-x86"
-            } >>"$GITHUB_ENV"
+            echo "ARCH_SUFFIX=-x86" >>"$GITHUB_ENV"
           else
-            {
-              echo "ARCH_SUFFIX="
-              echo "RELEASE_TAG=${POSTGRES_SUPABASE_VERSION}"
-            } >>"$GITHUB_ENV"
+            echo "ARCH_SUFFIX=" >>"$GITHUB_ENV"
           fi
 
       - name: Create nix flake revision tarball
@@ -215,13 +209,6 @@ jobs:
             aws s3 cp - "s3://${{ secrets.SHARED_AWS_ARTIFACTS_BUCKET }}/nix-catalog/latest/${SYSTEM}/${SITE_ENV_NAME}" <<< "$GIT_SHA"
           fi
 
-      - name: Create release
-        uses: softprops/action-gh-release@v3.0.4
-        with:
-          name: ${{ env.RELEASE_TAG }}
-          tag_name: ${{ env.RELEASE_TAG }}
-          target_commitish: ${{ github.sha }}
-
       - name: Trigger pg_upgrade_scripts workflow
         if: matrix.target.arch == 'arm64'
         env:
@@ -307,3 +294,21 @@ jobs:
         env:
           OK_TO_DESTROY: "false"
         run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.target.arch }}-${{ github.run_id }}"
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/heads/release/')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7.0.1
+
+      - name: Create releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while read -r version; do
+            gh release view "$version" >/dev/null 2>&1 ||
+              gh release create "$version" --title "$version" --target "${{ github.sha }}" --notes ""
+          done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
