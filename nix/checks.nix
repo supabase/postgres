@@ -1,4 +1,4 @@
-{ self, ... }:
+{ self, inputs, ... }:
 {
   perSystem =
     {
@@ -23,6 +23,13 @@
       };
 
       inherit (self'.packages) getkey-script;
+
+      collation = import ./tests/collation { inherit pkgs; };
+      reference =
+        assert lib.assertMsg (
+          inputs.nixpkgs-glibc-reference.narHash == "sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4="
+        ) "nixpkgs-glibc-reference must not change. It is the collation reference.";
+        import inputs.nixpkgs-glibc-reference { inherit (pkgs.stdenv.hostPlatform) system; };
     in
     {
       checks =
@@ -616,6 +623,17 @@
             assert check "postgresql_15" self'.packages.postgresql_15.stdenv.cc.libc.name;
             assert check "postgresql_17" self'.packages.postgresql_17.stdenv.cc.libc.name;
             pkgs.runCommand "collation-version-check" { } "touch $out";
+          glibc-collation = collation.compare reference pkgs;
+          ubuntu-24-04-collation = collation.compareUbuntu "24.04" reference pkgs;
+          ubuntu-20-04-collation = collation.compareUbuntu "20.04" reference pkgs;
+          icu-pin = collation.icuPin {
+            inherit reference;
+            postgresqls = with self'.packages; [
+              postgresql_15
+              postgresql_17
+              postgresql_orioledb-17
+            ];
+          };
         };
     };
 }
