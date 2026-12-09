@@ -89,14 +89,14 @@ mint_cli_artifacts:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/mint-cli/v{{ mint_cli_release }}/mint-cli-v{{ mint_cli_release }}-arm64.tar.xz
     checksum: sha256:13040280f8dfe1155b8460d7f35e6a1e04d0167fdf2867678dfb1b117485c581
 # renovate: datasource=github-releases packageName=supabase/postgrest depType=no-wait
-postgrest_release: "17.1" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
+postgrest_release: "17.2" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
 postgrest_artifacts:
   amd64:
     url: "https://github.com/supabase/postgrest/releases/download/v{{ postgrest_release }}/postgrest-v{{ postgrest_release }}-linux-static-x86-64.tar.xz"
-    checksum: sha256:8834b6a02bb9c9219ab695456daf1d2ac8b3498b97e8b16fdf984762f15371d4
+    checksum: sha256:e1b0a8cbe5e6dfa2d2bb6d5eeaa6e802a8df7ed8f6091e0df012cf6a42fd1081
   arm64:
     url: "https://github.com/supabase/postgrest/releases/download/v{{ postgrest_release }}/postgrest-v{{ postgrest_release }}-linux-static-aarch64.tar.xz"
-    checksum: sha256:28732ae16548a76f3145adb5779bd224718334cca9190fd3ee4a28bf20922273
+    checksum: sha256:398548a5053f379f0aa2a94cea32e73590800ac2af0ac7622a3ba1a41f65ca02
   signingkey:
     url: "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
     checksum: sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
