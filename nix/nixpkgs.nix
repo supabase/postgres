@@ -62,6 +62,35 @@
                   ];
                 }
               );
+              # nushell 0.111 turned pipefail on by default, so a failing command in the middle of a pipeline stops the script.
+              # Drop this override once the pinned nixpkgs ships nushell >= 0.111 (the assertion trips).
+              nushell =
+                let
+                  version = "0.111.0";
+                  src = final.fetchFromGitHub {
+                    owner = "nushell";
+                    repo = "nushell";
+                    tag = version;
+                    hash = "sha256-/jS75aVUCLWDq3zw8yv2pUjUneyYSngfELuKfDQtqqA=";
+                  };
+                in
+                assert final.lib.assertMsg (final.lib.versionOlder prev.nushell.version "0.111.0")
+                  "nixpkgs nushell ${prev.nushell.version} already has pipefail by default; remove the nushell override";
+                prev.nushell.overrideAttrs (old: {
+                  inherit version src;
+                  cargoDeps = final.rustPlatform.fetchCargoVendor {
+                    inherit src;
+                    name = "nushell-${version}-vendor";
+                    hash = "sha256-7hXmBNvNRdO4pXfF7RNcPrB7BmKL/BWqjQoz6pB4P2A=";
+                  };
+                  # 0.117 links libgit2 and sqlite on every platform
+                  buildInputs = old.buildInputs ++ [
+                    final.libgit2
+                    final.sqlite
+                  ];
+                  # The test suite changed between versions and some new tests fail in the sandbox
+                  doCheck = false;
+                });
               # pre-commit's test suite pulls in dotnet-sdk, which depends on tzdata.
               # dotnet-sdk fails to build with
               # > The specified version string '7.1.2.71102' does not conform to the recommended format - major.minor.build.revision
