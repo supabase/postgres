@@ -1,6 +1,6 @@
 # plan_filter is a shared-library-only module, not a CREATE EXTENSION type
 # extension. It's loaded via shared_preload_libraries and configured via GUC
-# parameters (plan_filter.statement_cost_limit, plan_filter.limit_select_only).
+# parameters (plan_filter.statement_cost_limit, plan_filter.filter_select_only).
 # See: https://github.com/pgexperts/pg_plan_filter
 { self, pkgs }:
 let
