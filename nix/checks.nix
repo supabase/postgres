@@ -584,9 +584,11 @@
           psql_orioledb-17_exts_orioledb_debug = self'.legacyPackages.psql_orioledb-17.exts.orioledb.debug;
           glibc-version-check =
             let
-              checkScript = pkgs.writers.writeNuBin "check-glibc-version" (
-                builtins.readFile ./tools/check-glibc-version.nu
-              );
+              checkScript = pkgs.writeNushellApplication {
+                name = "check-glibc-version";
+                runtimeInputs = [ pkgs.binutils ];
+                text = builtins.readFile ./tools/check-glibc-version.nu;
+              };
               # supautils is dlopened into already-running legacy pre-nix postgres, so it needs a lower floor than an AMI build.
               legacyPaths = [
                 self'.legacyPackages.psql_15.exts.supautils
@@ -598,7 +600,6 @@
             in
             pkgs.runCommand "glibc-version-check"
               {
-                nativeBuildInputs = [ pkgs.binutils ];
                 inherit legacyPaths pamPaths;
               }
               ''
