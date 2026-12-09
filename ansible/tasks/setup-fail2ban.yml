@@ -52,11 +52,11 @@
         state: present
       become: true
       loop:
-        - line: '              ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_admin".*$'
-        - line: '              ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_auth_admin".*$'
-        - line: '              ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_storage_admin".*$'
-        - line: '              ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""authenticator".*$'
-        - line: '              ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""pgbouncer".*$'
+        - line: '              %(_before_host)s<HOST>%(_after_host)ssupabase_admin""'
+        - line: '              %(_before_host)s<HOST>%(_after_host)ssupabase_auth_admin""'
+        - line: '              %(_before_host)s<HOST>%(_after_host)ssupabase_storage_admin""'
+        - line: '              %(_before_host)s<HOST>%(_after_host)sauthenticator""'
+        - line: '              %(_before_host)s<HOST>%(_after_host)spgbouncer""'
       loop_control:
         loop_var: "ignore_item"
       tags:
