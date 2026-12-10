@@ -11,6 +11,9 @@
 
 let
   pname = "index_advisor";
+
+  # renovate: datasource=github-tags depName=index_advisor packageName=supabase/index_advisor extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "0.2.1";
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
@@ -74,6 +77,9 @@ let
     };
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   # Add dependency on hypopg for the extension to work

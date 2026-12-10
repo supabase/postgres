@@ -11,6 +11,9 @@
 
 let
   pname = "pg_partman";
+
+  # renovate: datasource=github-tags depName=pg_partman packageName=pgpartman/pg_partman extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "5.3.1";
   libName = "pg_partman_bgw";
   build =
     version: hash:
@@ -70,6 +73,9 @@ let
   numberOfVersionsBuilt = builtins.length versionsBuilt;
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

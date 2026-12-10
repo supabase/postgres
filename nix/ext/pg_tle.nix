@@ -13,6 +13,9 @@
 }:
 let
   pname = "pg_tle";
+
+  # renovate: datasource=github-tags depName=pg_tle packageName=aws/pg_tle extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "1.4.0";
   build =
     version: hash:
     stdenv.mkDerivation rec {
@@ -90,6 +93,9 @@ let
   numberOfVersionsBuilt = builtins.length versionsBuilt;
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

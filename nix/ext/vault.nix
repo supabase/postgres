@@ -12,6 +12,9 @@
 let
   pname = "supabase_vault";
 
+  # renovate: datasource=github-tags depName=supabase_vault packageName=supabase/vault extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "0.3.2";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -91,6 +94,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

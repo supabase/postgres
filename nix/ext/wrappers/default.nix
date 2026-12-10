@@ -15,6 +15,9 @@
 }:
 let
   pname = "wrappers";
+
+  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "0.6.4";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -216,6 +219,9 @@ let
   }) versionsToUse;
   packages = builtins.attrValues packagesAttrSet;
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;
