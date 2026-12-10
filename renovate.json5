@@ -78,6 +78,16 @@
       matchDepNames: ["wal-g-3"],
     },
     {
+      allowedVersions: "/^1\\.7\\./",
+      description: "pgaudit 1.7.x is the release line for PostgreSQL 15.",
+      matchDepNames: ["pgaudit-pg15"],
+    },
+    {
+      allowedVersions: "/^17\\./",
+      description: "pgaudit 17.x is the release line for PostgreSQL 17.",
+      matchDepNames: ["pgaudit-pg17"],
+    },
+    {
       description: "Annotated dependencies in .nix files: allow regular updates. Source hashes are refreshed by the `renovate-rehash` workflow",
       enabled: true,
       matchFileNames: ["**/*.nix"],
