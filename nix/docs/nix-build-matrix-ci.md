@@ -18,12 +18,6 @@ IE. remove the following conditions:
 
 Note: the merge queue check will block the PR from getting merged to develop.
 
-### **Q:** A hosted runner is down, how to reschedule a job somewhere else?
-
-**A:** Edit the `BUILD_RUNNER_MAP` dictionary in the `github_matrix.py` script and change the `labels` entry to match one of the still functional GitHub runners.
-
-You can see the available runners and their associated labels on [this page](https://github.com/supabase/postgres/actions/runners?tab=self-hosted). Note: the blacksmith runners are considered as "self-hosted" by GitHub.
-
 ### **Q:** The eval step is OOM-ing, what should I do?
 
 **A:** The evaluation can be quite costly memory-wise. We use [nix-eval-jobs](https://github.com/NixOS/nix-eval-jobs) to spin up multiple nix evaluations in parallel to speed eval up. The tradeoff is an increased memory consumption compared to a single-process eval.

@@ -102,7 +102,7 @@ jobs:
   leaf-builds:
     name: ❄️🔨${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
     needs: eval
-    runs-on: ${{ matrix.attr != '' && matrix.runs_on.group && matrix.runs_on || matrix.runs_on.labels }}
+    runs-on: ${{ matrix.runs_on }}
     strategy:
       fail-fast: false
       max-parallel: 25
@@ -131,7 +131,7 @@ jobs:
     needs:
       - eval
       - leaf-builds
-    runs-on: ${{ matrix.attr != '' && matrix.runs_on.group && matrix.runs_on || matrix.runs_on.labels }}
+    runs-on: ${{ matrix.runs_on }}
     strategy:
       fail-fast: false
       max-parallel: 25
@@ -158,7 +158,7 @@ jobs:
     needs:
       - eval
       - builds
-    runs-on: ${{ matrix.attr != '' && matrix.runs_on.group && matrix.runs_on || matrix.runs_on.labels }}
+    runs-on: ${{ matrix.runs_on }}
     strategy:
       fail-fast: false
       max-parallel: 25
