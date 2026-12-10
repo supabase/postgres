@@ -11,6 +11,47 @@ Most extensions now use the new structure, which supports multiple versions via 
 
 ---
 
+## Renovate Updates
+
+Renovate opens a PR when upstream tags a new release of most extensions in `versions.json`.
+You don't need to add those versions by hand.
+
+Each of these extensions has an `upstreamLatestVersion` in its `.nix` file, with a `# renovate:` comment above it:
+
+```nix
+# renovate: datasource=github-tags depName=vector packageName=pgvector/pgvector extractVersion=^v(?<version>.+)$
+upstreamLatestVersion = "0.8.2";
+```
+
+Renovate bumps `upstreamLatestVersion`.
+Then the `renovate-rehash` workflow runs `nix run .#rehash`, which adds the new release to `versions.json`:
+
+- The new entry is a copy of the entry for the old release, so it keeps its PostgreSQL majors, patches, and `pgrx`/`rust` versions.
+- `rev` and `revision` get the new release in place of the old one.
+- The source hash is fetched, and for pgrx extensions `pgrx` is read from the release's `Cargo.lock`.
+- Some extensions key an entry by its SQL version, like `2.8`, and keep the release, like `2.8.11`, in `revision`.
+  A new release with the same SQL version updates that entry in place.
+
+To do the same locally, commit the `upstreamLatestVersion` change and run:
+
+```bash
+BASE_REF=develop nix run .#rehash -- nix/ext/pgvector.nix
+```
+
+Each extension asserts that `upstreamLatestVersion` matches the newest version in `versions.json` (see `nix/ext/check-upstream-version.nix`).
+If you add a version to `versions.json` by hand, bump `upstreamLatestVersion` too, or the extension won't evaluate.
+
+An extension's `pname` must be its key in `versions.json`.
+That is how `rehash` finds the entry for the `.nix` file Renovate changed.
+
+Not every extension is tracked.
+`pg_hashids`, `pgjwt`, and `pg_plan_filter` build a commit, not a release.
+`wal2json` tags look like `wal2json_2_6`, which Renovate can't turn into a version.
+`timescaledb` is only built for PostgreSQL 15.
+Update these by hand as described below.
+
+---
+
 ## Adding a Version to an Extension (New Structure - Recommended)
 
 The new structure uses `nix/ext/versions.json` to manage multiple versions of extensions. Extensions that use this structure typically load their versions dynamically using code like:
@@ -18,6 +59,11 @@ The new structure uses `nix/ext/versions.json` to manage multiple versions of ex
 ```nix
 allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 ```
+
+For most extensions, Renovate adds new versions for you (see [Renovate Updates](#renovate-updates)).
+If you add a version by hand and it is the newest one, also set `upstreamLatestVersion` in the extension's `.nix` file to it.
+For an extension keyed by its SQL version, set it to the release in `revision`.
+Otherwise the extension won't evaluate.
 
 ### For Typical Extensions (e.g., http, pg_net, pgsodium, postgis, vector)
 
