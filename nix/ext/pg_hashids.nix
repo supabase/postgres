@@ -68,7 +68,7 @@ let
         inherit (postgresql.meta) platforms;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).pg_hashids;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;

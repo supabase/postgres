@@ -190,7 +190,7 @@ let
     "0.1.1"
     "0.1.0"
   ];
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).wrappers;
+  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
