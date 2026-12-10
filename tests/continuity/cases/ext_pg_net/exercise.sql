@@ -16,6 +16,19 @@
 -- real 2xx behaviour through the worker. The server must be reachable from the
 -- database server, not from the psql client.
 
+-- Install the extension only when absent (fresh published images do not ship it).
+-- Concurrent copies may race on the catalog insert; the loser's error is ignored.
+select not exists (select 1 from pg_extension where extname = 'pg_net') as need \gset
+\if :need
+do $$
+begin
+  create extension if not exists pg_net;
+exception when duplicate_object or unique_violation then null;
+end $$;
+\endif
+
+
+
 -- 1. Configuration the platform ships: the worker must run as the unprivileged
 --    `postgres` role (see nix/tests/sql/pg_net_worker_privileges.sql).
 do $$
