@@ -15,7 +15,7 @@
 let
   pname = "pg_graphql";
 
-  # renovate: datasource=github-tags depName=pg_graphql packageName=supabase/pg_graphql extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=pg_graphql packageName=supabase/pg_graphql extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "1.6.3";
   build =
     version: hash: rustVersion: pgrxVersion:

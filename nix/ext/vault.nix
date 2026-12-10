@@ -12,7 +12,7 @@
 let
   pname = "supabase_vault";
 
-  # renovate: datasource=github-tags depName=supabase_vault packageName=supabase/vault extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=supabase_vault packageName=supabase/vault extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "0.3.2";
 
   # Load version configuration from external file

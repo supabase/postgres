@@ -12,7 +12,7 @@
 let
   pname = "index_advisor";
 
-  # renovate: datasource=github-tags depName=index_advisor packageName=supabase/index_advisor extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=index_advisor packageName=supabase/index_advisor extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "0.2.1";
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
