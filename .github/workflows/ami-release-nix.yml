@@ -41,12 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         postgres_version: ${{ fromJson(needs.prepare.outputs.postgres_versions) }}
-        target:
-          - arch: amd64
-            runner: blacksmith-2vcpu-ubuntu-2404
-          - arch: arm64
-            runner: blacksmith-2vcpu-ubuntu-2404-arm
-    runs-on: ${{ matrix.target.runner }}
+        arch: [amd64, arm64]
+    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
@@ -84,7 +80,7 @@ jobs:
 
       - name: Presign supa-tripwire archive
         env:
-          ARCH: ${{ matrix.target.arch }}
+          ARCH: ${{ matrix.arch }}
         run: |
           url=$(ci/presign-supa-tripwire.sh "$ARCH")
           echo "::add-mask::$url"
@@ -96,7 +92,7 @@ jobs:
           AWS_MAX_ATTEMPTS: 10
           AWS_RETRY_MODE: adaptive
           AMI_RELEASE: "true"
-          arch: ${{ matrix.target.arch }}
+          arch: ${{ matrix.arch }}
           git_sha: ${{ github.sha }}
           packages_git_sha: ${{ steps.resolve-git-sha.outputs.sha }}
           postgres_major_version: ${{ matrix.postgres_version }}
@@ -118,7 +114,7 @@ jobs:
             echo "POSTGRES_SUPABASE_VERSION=$POSTGRES_SUPABASE_VERSION"
           } >>"$GITHUB_ENV"
 
-          if [ "${{ matrix.target.arch }}" = "amd64" ]; then
+          if [ "${{ matrix.arch }}" = "amd64" ]; then
             echo "ARCH_SUFFIX=-x86" >>"$GITHUB_ENV"
           else
             echo "ARCH_SUFFIX=" >>"$GITHUB_ENV"
@@ -210,7 +206,7 @@ jobs:
           fi
 
       - name: Trigger pg_upgrade_scripts workflow
-        if: matrix.target.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -230,7 +226,7 @@ jobs:
           echo "PG_UPGRADE_SCRIPTS_RUN_ID=$run_id" >>"$GITHUB_ENV"
 
       - name: Trigger pg_upgrade_bin flake version workflow
-        if: matrix.target.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -250,7 +246,7 @@ jobs:
           echo "PG_UPGRADE_BIN_RUN_ID=$run_id" >>"$GITHUB_ENV"
 
       - name: Wait for pg_upgrade publish workflows
-        if: matrix.target.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         timeout-minutes: 30
         env:
           GH_TOKEN: ${{ github.token }}
@@ -293,7 +289,7 @@ jobs:
         if: always()
         env:
           OK_TO_DESTROY: "false"
-        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.target.arch }}-${{ github.run_id }}"
+        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
 
   release:
     needs: build

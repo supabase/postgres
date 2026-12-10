@@ -214,7 +214,7 @@ jobs:
       - builds
     # The diff is a PR comment, not a gate, so a failure here must not fail the system's CI.
     continue-on-error: true
-    runs-on: ${{ inputs.system == 'aarch64-linux' && 'blacksmith-4vcpu-ubuntu-2404-arm' || 'blacksmith-32vcpu-ubuntu-2404' }}
+    runs-on: blacksmith-4vcpu-ubuntu-2404${{ inputs.system == 'aarch64-linux' && '-arm' || '' }}
     steps:
       - name: Checkout PR head
         uses: actions/checkout@v7.0.1
