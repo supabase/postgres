@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Run one phase of the continuity suite against a database.
-#   run.sh <setup|populate|verify|touch|exercise|teardown> [case ...]
+#   run.sh <setup|populate|verify|touch|exercise|teardown|before-major-N> [case ...]
 #
 # Connection comes from libpq environment variables (PGHOST, PGPORT, PGUSER, ...).
 # Prints "ok" or "not ok" (plus the error) per file.
@@ -10,7 +10,7 @@
 set -u
 
 usage() {
-	echo "usage: $0 {setup|populate|verify|touch|exercise|teardown} [CASE ...]" >&2
+	echo "usage: $0 {setup|populate|verify|touch|exercise|teardown|before-major-N} [CASE ...]" >&2
 	exit 2
 }
 
@@ -26,6 +26,13 @@ export PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c plpgsql.check_asserts=on"
 
 case "$PHASE" in
 setup | populate | verify | touch | exercise | teardown) ;;
+before-major-*)
+	# N is the major being upgraded to, e.g. before-major-17
+	[[ $PHASE =~ ^before-major-[0-9]+$ ]] || {
+		echo "unknown phase: '$PHASE'" >&2
+		usage
+	}
+	;;
 *)
 	echo "unknown phase: '$PHASE'" >&2
 	usage

@@ -1,3 +1,20 @@
+-- Guard: Supabase refuses a major upgrade to 17 or later while pgjwt is
+-- installed, although 17 still ships it, so before-major-17.sql removes the
+-- extension. Where pgjwt is not installed and the case's own objects are absent,
+-- report that and exit successfully (conform.sh's n/a check runs setup.sql, which
+-- installs it, so this never hides a case conform.sh should check). If the case
+-- schema exists without the extension, the extension was lost: fail.
+select exists (select 1 from pg_extension where extname = 'pgjwt') as installed,
+       to_regnamespace('ts_ext_pgjwt') is not null as present \gset
+\if :installed
+\else
+  \if :present
+    do $$ begin raise exception 'continuity: ext_pgjwt: case objects exist but pgjwt is not installed'; end $$;
+  \endif
+  \echo continuity: ext_pgjwt not applicable: pgjwt is not installed (removed before a major upgrade)
+  \quit
+\endif
+
 -- ext_pgjwt exercise: sign/verify known answers and round trips; nothing
 -- stored. Expected tokens were cross-checked against an independent HMAC
 -- implementation (RFC 7519 / jwt.io example payload, secret "secret").
