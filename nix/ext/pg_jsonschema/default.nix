@@ -13,7 +13,7 @@
 let
   pname = "pg_jsonschema";
 
-  # renovate: datasource=github-tags depName=pg_jsonschema packageName=supabase/pg_jsonschema extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=pg_jsonschema packageName=supabase/pg_jsonschema extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "0.3.3";
   build =
     version: hash: rustVersion: pgrxVersion:

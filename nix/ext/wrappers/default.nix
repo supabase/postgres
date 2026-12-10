@@ -16,7 +16,7 @@
 let
   pname = "wrappers";
 
-  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "0.6.4";
   build =
     version: hash: rustVersion: pgrxVersion:

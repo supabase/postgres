@@ -14,7 +14,7 @@
 let
   pname = "pg_net";
 
-  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$
+  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$ depType=no-wait
   upstreamLatestVersion = "0.20.4";
   build =
     version: hash:
