@@ -31,4 +31,26 @@ begin
   assert pgmq.drop_queue(q), 'the queue can be dropped';
   assert not exists (select 1 from pgmq.list_queues() where queue_name = q), 'the dropped queue is not listed';
 end $$;
+
+-- drop_queue on a queue whose tables were detached from the extension, as the
+-- logical backup/restore process does. An ALTER EXTENSION UPDATE once lost the
+-- drop_queue override, and the upstream version fails on detached queues.
+-- If an assertion fails the transaction is never committed, so nothing leaks.
+do $$
+declare
+  q text := 'tsx_ext_pgmq_' || pg_backend_pid() || '_d';
+begin
+  perform pgmq.create(q);
+  perform pgmq.send(q, '{"detached": true}');
+  execute format('alter extension pgmq drop table pgmq.%I', 'q_' || q);
+  execute format('alter extension pgmq drop table pgmq.%I', 'a_' || q);
+  execute format('alter extension pgmq drop sequence pgmq.%I', 'q_' || q || '_msg_id_seq');
+
+  assert pgmq.drop_queue(q), 'drop_queue succeeds for a queue detached from the extension';
+  assert not exists (select 1 from pgmq.list_queues() where queue_name = q), 'the detached queue is no longer listed';
+  assert not exists (select 1 from pgmq.meta where queue_name = q), 'the detached queue is gone from pgmq.meta';
+  assert to_regclass(format('pgmq.%I', 'q_' || q)) is null, 'the detached queue table is dropped';
+  assert to_regclass(format('pgmq.%I', 'a_' || q)) is null, 'the detached archive table is dropped';
+  assert to_regclass(format('pgmq.%I', 'q_' || q || '_msg_id_seq')) is null, 'the detached msg_id sequence is dropped';
+end $$;
 rollback;
