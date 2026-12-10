@@ -1,0 +1,43 @@
+-- ext_pgmq verify: read-only; fails unless populate's queue is intact.
+-- Reads the queue tables directly: pgmq.read would move visibility timeouts.
+-- Visibility is judged relative to enqueued_at, so the answers do not change
+-- when the 30 day timeout on message 1 expires.
+begin transaction read only;
+
+do $$
+declare
+  ids bigint[];
+  m record;
+begin
+  select array_agg(msg_id order by msg_id) into ids from pgmq.q_ts_ext_pgmq_q;
+  assert ids = '{1,4,5}', format('queue should hold messages 1, 4, 5; got %s', ids);
+  assert (select jsonb_agg(message order by msg_id) from pgmq.q_ts_ext_pgmq_q)
+         = '[{"n": 1}, {"n": 4}, {"n": 5}]', 'message payloads are unchanged';
+
+  -- message 1: read once, hidden for about 30 days from when it was enqueued
+  assert (select read_ct from pgmq.q_ts_ext_pgmq_q where msg_id = 1) = 1, 'message 1 was read once';
+  assert (select vt - enqueued_at between interval '29 days' and interval '31 days'
+            from pgmq.q_ts_ext_pgmq_q where msg_id = 1),
+         format('message 1 has a 30 day visibility timeout; got %s',
+                (select vt - enqueued_at from pgmq.q_ts_ext_pgmq_q where msg_id = 1));
+
+  -- messages 4 and 5: never read, visible from the moment they were sent
+  assert (select count(*) from pgmq.q_ts_ext_pgmq_q
+           where msg_id in (4, 5) and read_ct = 0 and vt - enqueued_at < interval '1 hour') = 2,
+         'messages 4 and 5 are unread and visible';
+
+  -- the archive holds message 3 only, with its payload and read count
+  select array_agg(msg_id order by msg_id) into ids from pgmq.a_ts_ext_pgmq_q;
+  assert ids = '{3}', format('archive should hold message 3; got %s', ids);
+  select message, read_ct into m from pgmq.a_ts_ext_pgmq_q where msg_id = 3;
+  assert m.message = '{"n": 3}', format('archived payload; got %s', m.message);
+  assert m.read_ct = 0, format('archived message was never read; read_ct %s', m.read_ct);
+
+  -- the read-only API sees the queue
+  assert (select count(*) from pgmq.list_queues() where queue_name = 'ts_ext_pgmq_q') = 1, 'list_queues sees the queue';
+  select queue_length, total_messages into m from pgmq.metrics('ts_ext_pgmq_q');
+  assert m.queue_length = 3, format('metrics queue_length; got %s', m.queue_length);
+  assert m.total_messages >= 5, format('metrics total_messages; got %s', m.total_messages);
+end $$;
+
+commit;
