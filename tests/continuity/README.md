@@ -68,10 +68,11 @@ parallel (see `CONFORM_CONCURRENCY`).
 
 Every variable the suite reads:
 
-| Variable              | Meaning                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------- |
-| `PG*`                 | Standard libpq connection settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGSSLMODE`, ...) |
-| `CONFORM_CONCURRENCY` | Parallelism for `exercise`, only used by `conform.sh`.                                            |
+| Variable              | Meaning                                                                                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PG*`                 | Standard libpq connection settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGSSLMODE`, ...)                                                            |
+| `CONTINUITY_ECHO_URL` | Optional base URL (no trailing slash) of an httpbin-style echo server that the database can reach, used by the `ext_pg_net` case. See "Optional echo server" |
+| `CONFORM_CONCURRENCY` | Parallelism for `exercise`, only used by `conform.sh`.                                                                                                       |
 
 ## Detailed Rules
 
@@ -88,3 +89,26 @@ Specific rules for the phase files:
 - Each case's lasting objects live in schema `ts_<case>`. Objects `exercise` creates for one run are named
   `tsx_<case>_<pid>`, so concurrent copies don't collide. If the state outlives the backend (for example
   `pg_stat_statements` entries survive a restart while pids repeat), use a random per-run token instead.
+
+## Optional echo server
+
+The `ext_pg_net` case can additionally exercise real 2xx behaviour through the pg_net worker.
+Set `CONTINUITY_ECHO_URL` to the base URL of an HTTP echo server, with no trailing slash. The
+URL must be reachable from the database server. When it is unset or empty, those checks are
+skipped and the rest of the case runs as usual.
+
+Echo contract (reference implementation is `nix/tests/http-mock-server.py`):
+
+| Route                 | Response                                                                                                                                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /get`            | `{"args": {query params}, "headers": {request headers}, "url": "<request url>"}`                                                                                                                                                     |
+| `GET /headers`        | `{"headers": {request headers}}`                                                                                                                                                                                                     |
+| `GET /anything[/...]` | as `/get`, plus `"method"`, `"data"` and `"json"`                                                                                                                                                                                    |
+| `POST /post`          | as `/get`, plus `"data"` (raw body as a string) and `"json"` (the body parsed, when the request is `application/json`)                                                                                                               |
+| `GET /delay/<n>`      | waits `n` seconds, then answers `200` with a JSON object (the body is not checked). The case uses `/delay/1` and `/delay/2`, so supporting delays up to 5 s is enough; the reference mock caps `n` at 5 s and answers `{"delay": n}` |
+
+Every route answers `200` with `Content-Type: application/json` and a JSON object.
+Header-name casing is not guaranteed (the case compares names case-insensitively), and a query or header
+value may be a string or a one-element array. The case sends a per-backend `tsx_pid` query argument so
+concurrent copies stay apart. The server must handle concurrent requests (`conform.sh` runs copies of the case
+at once, and `/delay/<n>` must not block other requests).
