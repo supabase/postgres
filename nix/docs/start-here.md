@@ -52,7 +52,7 @@ We'll use the official Nix installer (see also [nix.dev](https://nix.dev/install
 
 ### Step 1: Create nix.conf
 
-First, create a file named `nix.conf.extra` with the following content:
+First, create a file named `nix.conf` with the following content:
 
 ```conf
 experimental-features = nix-command flakes
