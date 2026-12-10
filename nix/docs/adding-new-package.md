@@ -16,14 +16,14 @@ If you are creating a C/C++ extension, the pattern found in https://github.com/s
 { lib, stdenv, fetchFromGitHub, postgresql }:
 
 stdenv.mkDerivation rec {
-  pname = "pgvector";
+  pname = "vector";
   version = "0.7.4";
 
   buildInputs = [ postgresql ];
 
   src = fetchFromGitHub {
     owner = "pgvector";
-    repo = pname;
+    repo = "pgvector";
     rev = "refs/tags/v${version}";
     hash = "sha256-qwPaguQUdDHV8q6GDneLq5MuhVroPizpbqt7f08gKJI=";
   };
@@ -48,6 +48,9 @@ stdenv.mkDerivation rec {
 This uses `stdenv.mkDerivation` which is a general nix builder for C and C++ projects (and others). It can auto detect the Makefile, and attempt to use it. _**It's a good practice to not have steps in the Makefile of your project that try to deal with OS specific system paths, or make calls out to the internet, as Nix cannot use these steps to build your project.**_
 
 Your build should produce all of the sql and control files needed for the install phase.
+
+Set `pname` to the name Postgres knows the extension by: the name of its `.control` file, or of its library if it has no `.control` file.
+It is often not the repo name: pgvector builds `vector`, and pg_plan_filter builds `plan_filter`.
 
 1. Once you have created this file, you can add it to `nix/ext/<yourname>.nix` and edit `nix/packages/postgres.nix` and add it to the `ourExtensions` list.
 2. `git add .` as nix uses git to track changes
@@ -144,6 +147,38 @@ A few things about `buildPgrxExtension`:
 - It doesn't support `buildPhase`, `installPhase` and those are implemented directly in the builder already
 - It mostly just allows `cargo build` to do it's thing, but you may need to set env vars for the build process as seen above
 - It calculates a special `cargoHash` that will be generated after the first in `src` is generated, when running `nix build .#psql_15.exts.<yourname>` to build the extension
+
+## Multi-version extensions
+
+Most of our extensions build several versions side by side.
+Their versions and hashes live in `nix/ext/versions.json`, and `nix/ext/pgvector.nix` is a good file to copy.
+For such an extension:
+
+1. Use the extension's `pname` as its key in `versions.json`, and look it up with `.${pname}`:
+
+   ```nix
+   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
+   ```
+
+2. Add an `upstreamLatestVersion` with a `# renovate:` comment, so Renovate opens a PR when upstream tags a new release.
+   Set it to the newest version in `versions.json`.
+   Add `depType=no-wait` at the end of the comment if the extension is one of ours, so Renovate doesn't wait 7 days after a release.
+
+   ```nix
+   # renovate: datasource=github-tags depName=vector packageName=pgvector/pgvector extractVersion=^v(?<version>.+)$
+   upstreamLatestVersion = "0.8.2";
+   ```
+
+3. Check that the two agree, at the start of the file's final expression:
+
+   ```nix
+   in
+   assert import ./check-upstream-version.nix { inherit lib; } {
+     inherit pname upstreamLatestVersion;
+   };
+   ```
+
+See [Renovate Updates](./update-extension.md#renovate-updates) for how the Renovate PRs work.
 
 ## Post Nix derivation release steps
 
