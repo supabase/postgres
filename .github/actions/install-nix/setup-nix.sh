@@ -53,7 +53,9 @@ fi
 
 maybesudo NIXCONFDIR="$nixconfdir" ./setup-github-access.sh >>"$tmpdir/nix.conf"
 
-curl -L https://releases.nixos.org/nix/nix-$version/install | sh -s -- $daemon --yes --nix-extra-conf-file "$tmpdir/nix.conf"
+# --no-channel-add: CI evaluates the flake and never reads <nixpkgs>, so skip the
+# nixpkgs-unstable channel the installer otherwise downloads and unpacks every job.
+curl -L https://releases.nixos.org/nix/nix-$version/install | sh -s -- $daemon --yes --no-channel-add --nix-extra-conf-file "$tmpdir/nix.conf"
 cat "$nixconfdir/nix.conf"
 
 # Add nix to PATH for subsequent steps
