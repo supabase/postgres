@@ -13,6 +13,9 @@
 
 let
   pname = "pg_net";
+
+  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "0.20.4";
   build =
     version: hash:
     stdenv.mkDerivation rec {
@@ -117,6 +120,9 @@ let
   versionsBuilt = if latestOnly then [ latestVersion ] else versions;
   numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

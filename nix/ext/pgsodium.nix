@@ -12,6 +12,9 @@
 let
   pname = "pgsodium";
 
+  # renovate: datasource=github-tags depName=pgsodium packageName=michelp/pgsodium extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "3.1.8";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -90,6 +93,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;
