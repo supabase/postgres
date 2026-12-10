@@ -6,6 +6,7 @@
 # Connection comes from libpq environment variables (PGHOST, PGPORT, PGUSER, ...).
 # CONFORM_CONCURRENCY (default 3) controls exercise parallelism.
 # Checks all cases, if none are provided. Teardowns always run afterward.
+# A case whose extension is unavailable on the target reports "n/a" (see not_applicable).
 # Exit codes: 0 all conform, 1 some case failed, 2 unknown case or bad setting.
 
 set -u
@@ -89,6 +90,19 @@ concurrently() {
 	}
 }
 
+# A case whose phase files start with an availability guard (the extension is
+# not shipped on this target) prints "continuity: <case> not applicable: <why>"
+# and exits 0. run.sh hides output on success, so run setup.sql directly and
+# look for that line; the reason lands in NA_REASON. For an applicable case this
+# runs setup once; check_case's first step (teardown) cleans it up.
+not_applicable() {
+	local out
+	has_file "$1" setup || return 1
+	out=$(psql -X -q -At -v ON_ERROR_STOP=1 -f "$SCRIPT_DIR/cases/$1/setup.sql" 2>&1)
+	NA_REASON=$(printf '%s\n' "$out" | sed -n "s/^continuity: $1 not applicable: //p")
+	[ -n "$NA_REASON" ]
+}
+
 check_case() {
 	local c=$1
 
@@ -128,7 +142,13 @@ check_case() {
 ## Run
 
 case_failures=0
+not_applicable_count=0
 for c in "${CASES[@]}"; do
+	if not_applicable "$c"; then
+		echo "conform $c: n/a ($NA_REASON)"
+		not_applicable_count=$((not_applicable_count + 1))
+		continue
+	fi
 	if check_case "$c"; then
 		echo "conform $c: ok"
 	else
@@ -138,5 +158,5 @@ for c in "${CASES[@]}"; do
 	bash "$RUN_SH" teardown "$c" >/dev/null 2>&1 || echo "conform $c: final teardown failed" >&2
 done
 
-echo "conform: $((${#CASES[@]} - case_failures)) of ${#CASES[@]} case(s) conform"
+echo "conform: $((${#CASES[@]} - case_failures - not_applicable_count)) of ${#CASES[@]} case(s) conform, $not_applicable_count n/a"
 [ $case_failures -eq 0 ]

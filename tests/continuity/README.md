@@ -92,6 +92,48 @@ Specific rules for the phase files:
   `tsx_<case>_<pid>`, so concurrent copies don't collide. If the state outlives the backend (for example
   `pg_stat_statements` entries survive a restart while pids repeat), use a random per-run token instead.
 
+## Handling target, environment, and version differences
+
+To detect real regressions, the suite needs to pass cleanly across versions and platforms, with
+and without some environmental dependencies (e.g. the echo server). This means skipping some
+assertions, sometimes, and we should do so as locally and narrowly as appropriate.
+
+Here are some guidelines with examples in the suite:
+
+- **Something required is missing** (extension not shipped on this major, `PGPASSWORD`, the echo server): skip
+  gracefully. Make the whole case n/a if nothing can run (`ext_timescaledb`), otherwise skip only the dependent
+  checks (`ext_pg_net` without `CONTINUITY_ECHO_URL`).
+- **A known failure on one target** (point release regression, Darwin-only difference): skip as locally as
+  possible, keyed on what is broken (extension version, platform, or a behavioural probe such as
+  `lower('É') = 'é'`), so it is re-evaluated on the next release. Don't make a skip wider or longer-lived than
+  necessary (`ext_pg_net` on macOS with pg_net < 0.20.5, `core_database_defaults` on Darwin, `ext_citext` on a
+  `C` ctype database).
+- **Genuine differences between majors:** make the assertion portable first (SQLSTATE not message text, values not
+  text, lower bounds not exact counts), and branch only where the feature really differs (`ext_pg_walinspect`,
+  `core_queries`).
+- **Known bad inputs** that crash or wedge something: leave them out, with a short comment in `setup.sql` or
+  `exercise.sql` saying what and why (`ext_pg_net`, `core_json`).
+
+Suggested notice wording: `continuity: <case> not applicable: <reason>` for a whole case, and
+`continuity: <case> skipped: <what> (<reason>)` for part of one. `conform.sh` reads the first form
+from `setup.sql` and reports `<case>: n/a`. A whole-case guard starts every phase file. In `setup`, `populate` and `teardown`
+it exits successfully with the n/a notice. In `verify`, `touch` and `exercise` it fails instead if the
+case's schema already exists (objects were created but the extension or credential is gone), so a
+transition that loses an extension is a failure, not an `ok`:
+
+```sql
+select exists (select 1 from pg_available_extensions where name = 'timescaledb') as avail,
+       to_regnamespace('ts_ext_timescaledb') is not null as present \gset
+\if :avail
+\else
+  \if :present  -- verify, touch, exercise only
+    do $$ begin raise exception 'continuity: ext_timescaledb: case objects exist but timescaledb is not available on this server'; end $$;
+  \endif
+  \echo continuity: ext_timescaledb not applicable: timescaledb is not available on this server
+  \quit
+\endif
+```
+
 ## Optional echo server
 
 The `ext_pg_net` case can additionally exercise real 2xx behaviour through the pg_net worker.
