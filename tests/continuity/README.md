@@ -68,11 +68,13 @@ parallel (see `CONFORM_CONCURRENCY`).
 
 Every variable the suite reads:
 
-| Variable              | Meaning                                                                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PG*`                 | Standard libpq connection settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGSSLMODE`, ...)                                                            |
-| `CONTINUITY_ECHO_URL` | Optional base URL (no trailing slash) of an httpbin-style echo server that the database can reach, used by the `ext_pg_net` case. See "Optional echo server" |
-| `CONFORM_CONCURRENCY` | Parallelism for `exercise`, only used by `conform.sh`.                                                                                                       |
+| Variable                                               | Meaning                                                                                                                                                                                                                                    |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PG*`                                                  | Standard libpq connection settings (`PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`, `PGSSLMODE`, ...)                                                                                                                                          |
+| `PGPASSWORD`                                           | The password for `postgres`. `ext_dblink` and `ext_postgres_fdw` are n/a without it                                                                                                                                                        |
+| `CONTINUITY_LOOPBACK_HOST`, `CONTINUITY_LOOPBACK_PORT` | Host and port `dblink` and `postgres_fdw` connect back to. Default: the server's own address and port as seen by the connection. Drivers should pass a stable host, because it is stored in server options and must survive the transition |
+| `CONTINUITY_ECHO_URL`                                  | Optional base URL (no trailing slash) of an httpbin-style echo server that the database can reach, used by the `ext_pg_net` case. See "Optional echo server"                                                                               |
+| `CONFORM_CONCURRENCY`                                  | Parallelism for `exercise`, only used by `conform.sh`.                                                                                                                                                                                     |
 
 ## Detailed Rules
 
