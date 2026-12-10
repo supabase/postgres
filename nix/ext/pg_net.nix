@@ -96,7 +96,7 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).pg_net;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   # Filter out versions that don't work on current platform
   platformFilteredVersions = lib.filterAttrs (
     name: _:
