@@ -43,20 +43,13 @@ class NixEvalJobsOutput(TypedDict):
     requiredSystemFeatures: NotRequired[List[str]]
 
 
-class RunsOnConfig(TypedDict):
-    """GitHub Actions runs-on configuration."""
-
-    group: NotRequired[str]
-    labels: List[str]
-
-
 class GitHubActionPackage(TypedDict):
     """Final package output for GitHub Actions matrix."""
 
     attr: str
     name: str
     system: System
-    runs_on: RunsOnConfig
+    runs_on: str
     postgresql_version: NotRequired[str]
 
 
@@ -290,7 +283,7 @@ def is_virt_pkg(pkg: NixEvalJobsOutput) -> bool:
     return bool({"apple-virt", "kvm"} & set(pkg.get("requiredSystemFeatures", [])))
 
 
-def get_runner_for_package(pkg: NixEvalJobsOutput) -> RunsOnConfig | None:
+def get_runner_for_package(pkg: NixEvalJobsOutput) -> str | None:
     """Determine the appropriate GitHub Actions runner for a package.
 
     Priority order:
@@ -312,7 +305,7 @@ def get_runner_for_package(pkg: NixEvalJobsOutput) -> RunsOnConfig | None:
     if is_large_pkg(pkg):
         vcpu = 32 if os == "linux" else 12
 
-    return {"labels": [f"blacksmith-{vcpu}vcpu-{osv}"]}
+    return f"blacksmith-{vcpu}vcpu-{osv}"
 
 
 def main() -> None:
@@ -440,7 +433,7 @@ def main() -> None:
                         "attr": "",
                         "name": "no checks to build",
                         "system": system,
-                        "runs_on": {"labels": ["ubuntu-slim"]},
+                        "runs_on": "ubuntu-slim",
                     }
                 ]
             }
@@ -451,7 +444,7 @@ def main() -> None:
                         "attr": "",
                         "name": "no leaf packages to build",
                         "system": system,
-                        "runs_on": {"labels": ["ubuntu-slim"]},
+                        "runs_on": "ubuntu-slim",
                     }
                 ]
             }
@@ -462,7 +455,7 @@ def main() -> None:
                         "attr": "",
                         "name": "no packages to build",
                         "system": system,
-                        "runs_on": {"labels": ["ubuntu-slim"]},
+                        "runs_on": "ubuntu-slim",
                     }
                 ]
             }

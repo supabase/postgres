@@ -55,6 +55,7 @@ jobs:
           PACKAGES_GIT_SHA: ${{ steps.resolve-git-sha.outputs.sha }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
 
           # stamps describe this checkout's packages, so they can't vouch for AMIs built from another sha
           check_cache=true
@@ -63,39 +64,36 @@ jobs:
             check_cache=false
           fi
 
-          # plain assignments so set -e catches a failing substitution; an empty should_run would skip every AMI
           versions=$(nix run --inputs-from . nixpkgs#yq-go -- '.postgres_major[]' ansible/vars.yml)
-          include='[]'
-          for version in $versions; do
-            for target in amd64:x86_64-linux:blacksmith-2vcpu-ubuntu-2404 arm64:aarch64-linux:blacksmith-2vcpu-ubuntu-2404-arm; do
-              IFS=: read -r arch system runner <<<"$target"
-              if [[ -n $ONLY_SYSTEM && $system != "$ONLY_SYSTEM" ]]; then
-                continue
-              fi
-              stamp=$(nix eval --raw ".#packages.$system.ami-test-stamp-$version")
-              if [[ $check_cache == true ]] && nix path-info --store "$CACHE_URL" "$stamp" &>/dev/null; then
-                echo "::notice::$version-$arch: already passed testinfra ($stamp), skipping"
-                continue
-              fi
-              echo "$version-$arch: building ($stamp)"
-              include=$(jq -c --arg version "$version" --arg arch "$arch" --arg system "$system" --arg runner "$runner" \
-                '. + [{postgres_version: $version, arch: $arch, system: $system, runner: $runner}]' <<<"$include")
-            done
-          done
+          declare -A arch2system=([amd64]=x86_64 [arm64]=aarch64)
+          matrix=$(
+            for version in $versions; do
+              for arch in amd64 arm64; do
+                system=${arch2system[$arch]}-linux
+                if [[ -n $ONLY_SYSTEM && $system != "$ONLY_SYSTEM" ]]; then
+                  continue
+                fi
+                stamp=$(nix eval --raw ".#packages.$system.ami-test-stamp-$version")
+                if [[ $check_cache == true ]] && nix path-info --store "$CACHE_URL" "$stamp" &>/dev/null; then
+                  continue
+                fi
 
-          matrix=$(jq -c '{include: .}' <<<"$include")
-          should_run=$(jq 'length > 0' <<<"$include")
+                jq -nc --arg arch "$arch" --arg system "$system" --arg postgres_version "$version" '{$arch, $system, $postgres_version}'
+              done
+            done | jq --slurp -c '{include: .}')
+
+          should_run=$(jq '.include | length > 0' <<<"$matrix")
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
           echo "should_run=$should_run" >>"$GITHUB_OUTPUT"
 
   ami:
-    name: ☁️${{ matrix.postgres_version }} ${{ matrix.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
+    name: ☁️${{ matrix.postgres_version }} 🐧${{ matrix.system == 'aarch64-linux' && 'arm' || 'x86' }}
     needs: gen-matrix
     if: needs.gen-matrix.outputs.should_run == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.gen-matrix.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
