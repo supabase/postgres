@@ -18,15 +18,21 @@ expected_fail2ban_config = {
         "backend": "auto",
     },
     "filter": {
-        "failregex": r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user.*$',
-        "ignoreregex": r'^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$',
-        # Additional ignoreregex patterns added by Ansible (setup-fail2ban.yml lines 55-62)
+        # Shared pieces of the regexes; see filter-postgresql.conf.j2 (MPG-1677)
+        "definitions": [
+            r'_q = "(?:[^"]|"")*"',
+            r'_before_host = ^[^,]*,(?:%(_q)s)?,(?:%(_q)s)?,\d+,"',
+            r'_after_host = :\d+",[0-9a-f]+\.[0-9a-f]+,\d+,(?:%(_q)s)?,[^,]*,[^,]*,\d*,FATAL,28P01,"password authentication failed for user ""',
+        ],
+        "failregex": r"failregex = %(_before_host)s<HOST>%(_after_host)s",
+        "ignoreregex": r"ignoreregex = %(_before_host)s(?:127\.0\.0\.1|::1)%(_after_host)s",
+        # Additional ignoreregex patterns added by Ansible (setup-fail2ban.yml)
         "custom_ignoreregex": [
-            r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_admin".*$',
-            r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_auth_admin".*$',
-            r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_storage_admin".*$',
-            r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""authenticator".*$',
-            r'^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""pgbouncer".*$',
+            r'%(_before_host)s<HOST>%(_after_host)ssupabase_admin""',
+            r'%(_before_host)s<HOST>%(_after_host)ssupabase_auth_admin""',
+            r'%(_before_host)s<HOST>%(_after_host)ssupabase_storage_admin""',
+            r'%(_before_host)s<HOST>%(_after_host)sauthenticator""',
+            r'%(_before_host)s<HOST>%(_after_host)spgbouncer""',
         ],
     },
 }
@@ -159,6 +165,13 @@ def check_fail2ban_filter_config():
         filter_content = f.read()
 
     expected_filter = expected_fail2ban_config["filter"]
+
+    # Check shared definitions used by the regexes
+    for definition in expected_filter["definitions"]:
+        if definition not in filter_content:
+            print(f"Missing or incorrect definition in {filter_config_path}")
+            print(f"Expected: {definition}")
+            sys.exit(1)
 
     # Check failregex
     if expected_filter["failregex"] not in filter_content:

@@ -1,4 +1,18 @@
 [Definition]
-failregex = ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user.*$
+# A real inbound password failure, as csvlog columns 1-14:
+#   log_time,user_name,database_name,pid,"connection_from",session_id,
+#   session_line_num,command_tag,session_start_time,vxid,xid,
+#   FATAL,28P01,"password authentication failed for user ""<name>""",...
+# Pin <HOST> to connection_from (column 5) and require FATAL / 28P01. Matching
+# the text anywhere also caught outbound dblink/postgres_fdw failures
+# (ERROR 08001, remote server's message in DETAIL) and banned the local
+# session's client, e.g. Supavisor. See MPG-1677.
+#
+# _q is one CSV-quoted field; user and database names may contain , and ".
+_q = "(?:[^"]|"")*"
+_before_host = ^[^,]*,(?:%(_q)s)?,(?:%(_q)s)?,\d+,"
+_after_host = :\d+",[0-9a-f]+\.[0-9a-f]+,\d+,(?:%(_q)s)?,[^,]*,[^,]*,\d*,FATAL,28P01,"password authentication failed for user ""
+
+failregex = %(_before_host)s<HOST>%(_after_host)s
             ^.*no pg_hba\.conf entry for host "<HOST>",.*$
-ignoreregex = ^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$
+ignoreregex = %(_before_host)s(?:127\.0\.0\.1|::1)%(_after_host)s
