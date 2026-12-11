@@ -4,6 +4,11 @@ The purpose of this test is to validate the method of moving from Timescale Hype
 managed by pg_partman
 
 */
+set role postgres;
+create extension timescaledb with schema extensions;
+create schema partman;
+create extension pg_partman with schema partman;
+reset role;
 CREATE SCHEMA ts;
 -- Create a table for time-series data
 CREATE TABLE ts.readings (
@@ -15,7 +20,7 @@ CREATE TABLE ts.readings (
 SELECT create_hypertable('ts.readings',  by_range('time', INTERVAL '1 day'));
  create_hypertable 
 -------------------
- (2,t)
+ (1,t)
 (1 row)
 
 -- Convert default 7 day chunk interval
@@ -67,11 +72,16 @@ INSERT INTO ts.readings SELECT * FROM ts.ht_readings;
 DROP SCHEMA ts CASCADE;
 NOTICE:  drop cascades to 9 other objects
 DETAIL:  drop cascades to table ts.ht_readings
-drop cascades to table _timescaledb_internal._hyper_2_3_chunk
-drop cascades to table _timescaledb_internal._hyper_2_4_chunk
-drop cascades to table _timescaledb_internal._hyper_2_5_chunk
-drop cascades to table _timescaledb_internal._hyper_2_6_chunk
-drop cascades to table _timescaledb_internal._hyper_2_7_chunk
-drop cascades to table _timescaledb_internal._hyper_2_8_chunk
-drop cascades to table _timescaledb_internal._hyper_2_9_chunk
+drop cascades to table _timescaledb_internal._hyper_1_1_chunk
+drop cascades to table _timescaledb_internal._hyper_1_2_chunk
+drop cascades to table _timescaledb_internal._hyper_1_3_chunk
+drop cascades to table _timescaledb_internal._hyper_1_4_chunk
+drop cascades to table _timescaledb_internal._hyper_1_5_chunk
+drop cascades to table _timescaledb_internal._hyper_1_6_chunk
+drop cascades to table _timescaledb_internal._hyper_1_7_chunk
 drop cascades to table ts.readings
+-- create_parent made a template table in the partman schema; it is not part of ts.
+drop table partman.template_ts_readings;
+drop extension pg_partman;
+drop schema partman;
+drop extension timescaledb;

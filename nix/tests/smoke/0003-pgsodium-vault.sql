@@ -1,5 +1,10 @@
 BEGIN;
 
+set local role postgres;
+create extension pgtap with schema extensions;
+create extension pgsodium;
+reset role;
+
 select plan(4);
 
 select id as test_new_key_id from pgsodium.create_key(name:='test_new_key') \gset

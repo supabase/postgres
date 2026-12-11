@@ -16,6 +16,8 @@
 --   WHERE a.atttypid = 'bpchar'::regtype;
 --
 -- Upstream commits: de0d4f0b1 (PG 15.20), 74f26a193 (PG 17.12).
+-- pageinspect is superuser-only, so supabase_admin creates it.
+create extension pageinspect with schema extensions;
 BEGIN;
 CREATE TABLE bpchar_dedup (b bpchar, c char(10), t text) USING heap;
 CREATE INDEX bpchar_dedup_b ON bpchar_dedup (b);
@@ -34,3 +36,4 @@ UNION ALL SELECT 't', allequalimage FROM bt_metap('bpchar_dedup_t');
 (3 rows)
 
 ROLLBACK;
+drop extension pageinspect;

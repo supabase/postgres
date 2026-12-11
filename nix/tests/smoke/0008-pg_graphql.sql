@@ -4,13 +4,17 @@
 
 begin;
 
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
+
 select plan(8);
 
 select obj_description('public'::regnamespace, 'pg_namespace') as orig_public_comment \gset
 
 set session authorization postgres;
 
-create extension if not exists pg_graphql;
+create extension pg_graphql;
 
 select is(current_user::text, 'postgres', 'running as postgres');
 

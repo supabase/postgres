@@ -2,11 +2,15 @@
 
 begin;
 
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
+
 select plan(26);
 
 set session authorization postgres;
 
-create extension if not exists pgroonga;
+create extension pgroonga;
 
 create table docs (
   id int primary key,

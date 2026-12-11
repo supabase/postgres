@@ -14,9 +14,6 @@ show supautils.restrict_extension_versions;
 -- precondition: postgres is not a superuser, else it would be exempt
 select rolsuper from pg_roles where rolname = 'postgres';
 
--- drop the hstore created by prime.sql so the creates below are observable
-drop extension hstore;
-
 -- non-exempt role: the version clause is ignored with a warning and the
 -- default version is installed
 set role postgres;
@@ -33,6 +30,4 @@ drop extension hstore;
 create extension hstore version '1.4';
 select extversion from pg_extension where extname = 'hstore';
 
--- restore the state prime.sql created (hstore at default version)
 drop extension hstore;
-create extension hstore;

@@ -8,12 +8,6 @@
       ...
     }:
     let
-      # Minimal glibc locales for slim images - only en_US.UTF-8 (~3MB vs ~200MB)
-      glibcLocalesMinimal = pkgs.glibcLocales.override {
-        allLocales = false;
-        locales = [ "en_US.UTF-8/UTF-8" ];
-      };
-
       # Custom extensions that exist in our repository. These aren't upstream
       # either because nobody has done the work, maintaining them here is
       # easier and more expedient, or because they may not be suitable, or are
@@ -68,12 +62,6 @@
       orioledbExtensions = orioleFilteredExtensions ++ [ ../ext/orioledb.nix ];
       dbExtensions17 = orioleFilteredExtensions;
 
-      getPostgresqlPackage =
-        version: latestOnly:
-        let
-          base = self'.packages."postgresql_${version}";
-        in
-        if latestOnly then base.override { systemdSupport = false; } else base;
       # Create a 'receipt' file for a given postgresql package. This is a way
       # of adding a bit of metadata to the package, which can be used by other
       # tools to inspect what the contents of the install are: the PSQL
@@ -115,7 +103,7 @@
           latestOnly ? false,
         }:
         let
-          postgresql = getPostgresqlPackage version latestOnly;
+          postgresql = self'.packages."postgresql_${version}";
           extensionsToUse =
             if (builtins.elem version [ "orioledb-17" ]) then
               orioledbExtensions
@@ -172,7 +160,7 @@
           latestOnly ? false,
         }:
         let
-          postgresql = getPostgresqlPackage version latestOnly;
+          postgresql = self'.packages."postgresql_${version}";
           postgres-pkgs = makeOurPostgresPkgs version { inherit latestOnly; };
           ourExts = map (ext: {
             name = ext.name;
@@ -180,19 +168,13 @@
           }) postgres-pkgs;
 
           pgbin = postgresql.withPackages (_ps: postgres-pkgs);
-
-          # For slim packages, include minimal glibc locales for initdb locale support
-          extraPaths = lib.optionals (latestOnly && pkgs.stdenv.isLinux) [
-            glibcLocalesMinimal
-          ];
         in
         pkgs.symlinkJoin {
           inherit (pgbin) name version;
           paths = [
             pgbin
             (makeReceipt pgbin ourExts)
-          ]
-          ++ extraPaths;
+          ];
           passthru = {
             inherit version;
           };

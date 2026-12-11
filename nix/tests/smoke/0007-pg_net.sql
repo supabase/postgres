@@ -18,17 +18,25 @@ select
   as skip_pg_net \gset
 
 \if :skip_pg_net
+  begin;
+  set local role postgres;
+  create extension pgtap with schema extensions;
+  reset role;
   select plan(1);
   select skip('pg_net < 0.20.5 segfaults on macOS (supabase/pg_net#260, supabase/postgres#2676)', 1);
   select * from finish();
+  rollback;
   \quit
 \endif
 
-select plan(8);
-
 set session authorization postgres;
 
-create extension if not exists pg_net;
+-- Created as `postgres` too. This file does not use a transaction, so it drops pgtap again at the end.
+create extension pgtap with schema extensions;
+
+select plan(8);
+
+create extension pg_net;
 
 create temp table smoke_pg_net_req (name text primary key, id bigint);
 
@@ -108,6 +116,9 @@ select ok(
   'timed out request has no status code and an error message'
 );
 
-reset session authorization;
-
 select * from finish();
+
+-- Drop what this file committed, so the next test starts from a clean project.
+drop extension pg_net;
+drop extension pgtap;
+reset session authorization;

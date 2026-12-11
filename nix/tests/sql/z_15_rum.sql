@@ -1,6 +1,11 @@
 /*
 This extension is excluded from oriole-17 because it uses an unsupported index type
 */
+
+set role postgres;
+create extension rum with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.test_rum(
@@ -38,3 +43,4 @@ order by
 
 
 drop schema v cascade;
+drop extension rum;

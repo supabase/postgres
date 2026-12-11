@@ -189,7 +189,9 @@ let
       inherit (pkgs) lib;
 
       support_upgrade = true;
-      run_pg_regress = true;
+      # The SQL tests now create and drop their own extension, so they cannot run on an extension the earlier steps installed.
+      # Skip them here until the transition suite (jonsmock/transition-suite) replaces this.
+      run_pg_regress = false;
 
       installedExtension =
         postgresMajorVersion:
@@ -403,6 +405,7 @@ let
           }
           extension_name = "${pname}"
           support_upgrade = ${if support_upgrade then "True" else "False"}
+          run_pg_regress = ${if run_pg_regress then "True" else "False"}
           pg17_configuration = "${pg17-configuration}"
           ext_has_background_worker = ${
             if support_upgrade && (installedExtension "15") ? hasBackgroundWorker then "True" else "False"
@@ -459,8 +462,9 @@ let
                   with subtest("Test switch_${pname}_version"):
                     test.check_switch_extension_with_background_worker(Path(f"${psql_15}/lib/{lib_name}.so"), "15")
 
-                  with subtest("Check pg_regress with postgresql 15 after installing the last version"):
-                    test.check_pg_regress(Path("${psql_15}/lib/pgxs/src/test/regress/pg_regress"), "15", pg_regress_test_name)
+                  if run_pg_regress:
+                    with subtest("Check pg_regress with postgresql 15 after installing the last version"):
+                      test.check_pg_regress(Path("${psql_15}/lib/pgxs/src/test/regress/pg_regress"), "15", pg_regress_test_name)
               ''
             else
               ""
@@ -501,39 +505,35 @@ let
               ""
           }
 
-          ${
-            if run_pg_regress then
-              ''
-                with subtest("Check pg_regress with postgresql 17 after extension upgrade"):
-                  test.check_pg_regress(Path("${psql_17}/lib/pgxs/src/test/regress/pg_regress"), "17", pg_regress_test_name)
+          if run_pg_regress:
+            with subtest("Check pg_regress with postgresql 17 after extension upgrade"):
+              test.check_pg_regress(Path("${psql_17}/lib/pgxs/src/test/regress/pg_regress"), "17", pg_regress_test_name)
 
-                with subtest("Check the install of the last version of the extension"):
-                  test.check_install_last_version("17")
+          with subtest("Check the install of the last version of the extension"):
+            test.check_install_last_version("17")
 
-                with subtest("Check pg_regress with postgresql 17 after installing the last version"):
-                  test.check_pg_regress(Path("${psql_17}/lib/pgxs/src/test/regress/pg_regress"), "17", pg_regress_test_name)
+          if run_pg_regress:
+            with subtest("Check pg_regress with postgresql 17 after installing the last version"):
+              test.check_pg_regress(Path("${psql_17}/lib/pgxs/src/test/regress/pg_regress"), "17", pg_regress_test_name)
 
-                with subtest("switch to orioledb 17"):
-                  server.execute(
-                    "${orioledb17-configuration}/bin/switch-to-configuration test >&2"
-                  )
-                  installed_extensions=test.run_sql("""SELECT extname FROM pg_extension WHERE extname = 'orioledb';""")
-                  assert "orioledb" in installed_extensions
-                  test.create_schema()
+          with subtest("switch to orioledb 17"):
+            server.execute(
+              "${orioledb17-configuration}/bin/switch-to-configuration test >&2"
+            )
+            installed_extensions=test.run_sql("""SELECT extname FROM pg_extension WHERE extname = 'orioledb';""")
+            assert "orioledb" in installed_extensions
+            test.create_schema()
 
-                with subtest("Check upgrade path with orioledb 17"):
-                  test.check_upgrade_path("orioledb-17")
+          with subtest("Check upgrade path with orioledb 17"):
+            test.check_upgrade_path("orioledb-17")
 
-                if legacy_versions:
-                  with subtest("Check legacy extversion strings upgrade to latest with orioledb 17"):
-                    test.check_legacy_versions_upgrade_to_latest("orioledb-17", legacy_versions)
+          if legacy_versions:
+            with subtest("Check legacy extversion strings upgrade to latest with orioledb 17"):
+              test.check_legacy_versions_upgrade_to_latest("orioledb-17", legacy_versions)
 
-                with subtest("Check pg_regress with orioledb 17 after installing the last version"):
-                  test.check_pg_regress(Path("${orioledb_17}/lib/pgxs/src/test/regress/pg_regress"), "orioledb-17", pg_regress_test_name)
-              ''
-            else
-              ""
-          }
+          if run_pg_regress:
+            with subtest("Check pg_regress with orioledb 17 after installing the last version"):
+              test.check_pg_regress(Path("${orioledb_17}/lib/pgxs/src/test/regress/pg_regress"), "orioledb-17", pg_regress_test_name)
         '';
     };
 in

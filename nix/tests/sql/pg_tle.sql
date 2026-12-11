@@ -1,5 +1,9 @@
 set client_min_messages = warning;
 
+set role postgres;
+create extension pg_tle;
+reset role;
+
 select
   pgtle.install_extension(
     'pg_distance',
@@ -67,7 +71,6 @@ drop extension pg_distance;
 select
   pgtle.uninstall_extension('pg_distance');
 
--- Restore original state if any of the above fails
-drop extension pg_tle cascade;
-
-create extension pg_tle;
+drop extension pg_tle;
+-- Dropping the extension leaves its schema behind, so drop that too.
+drop schema pgtle;

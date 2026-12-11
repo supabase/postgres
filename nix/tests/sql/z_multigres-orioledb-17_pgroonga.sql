@@ -1,3 +1,7 @@
+set role postgres;
+create extension pgroonga with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.roon(
@@ -46,3 +50,4 @@ select * from v.roon where content &@~ 'supports';
 
 
 drop schema v cascade;
+drop extension pgroonga;

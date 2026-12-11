@@ -1,3 +1,8 @@
+set role postgres;
+create extension postgis with schema extensions;
+create extension pgrouting with schema extensions;
+reset role;
+
 create schema v;
 
 -- create the roads table
@@ -24,4 +29,5 @@ select * from pgr_dijkstra(
 );
 
 drop schema v cascade;
-
+drop extension pgrouting;
+drop extension postgis;

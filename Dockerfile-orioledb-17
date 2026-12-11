@@ -42,7 +42,7 @@ COPY . .
 # Build PostgreSQL with all extensions at all versions
 RUN nix profile add path:.#psql_orioledb-17/bin
 
-# Minimal glibc locales so initdb can find en_US.UTF-8 (full packages don't bundle them)
+# Minimal glibc locales so initdb can find en_US.UTF-8 (the postgres packages don't bundle them)
 RUN nix profile add --inputs-from path:. nixpkgs#glibcLocalesUtf8
 
 RUN nix store gc
@@ -144,11 +144,11 @@ RUN sed -i \
     echo "vault.getkey_script= '/usr/lib/postgresql/bin/pgsodium_getkey.sh'" >> /etc/postgresql/postgresql.conf && \
     chown -R postgres:postgres /etc/postgresql-custom
 
-# Remove timescaledb, plv8, postgis, pgrouting references (not available in orioledb build)
+# Remove timescaledb and plv8 (not in the orioledb build), as the AMI does in ansible/tasks/stage2-setup-postgres.yml.
 RUN sed -i 's/ timescaledb,//g;' "/etc/postgresql/postgresql.conf" && \
     sed -i 's/db_user_namespace = off/#db_user_namespace = off/g;' "/etc/postgresql/postgresql.conf" && \
     sed -i 's/^#summarize_wal = off/summarize_wal = on/' "/etc/postgresql/postgresql.conf" && \
-    sed -i 's/ timescaledb,//g; s/ plv8,//g; s/ postgis,//g; s/ pgrouting,//g' "/etc/postgresql-custom/supautils.conf"
+    sed -i 's/ timescaledb,//g; s/ plv8,//g' "/etc/postgresql-custom/supautils.conf"
 
 # OrioleDB configuration
 RUN sed -i /etc/postgresql/postgresql.conf \

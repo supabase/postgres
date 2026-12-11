@@ -7,20 +7,29 @@ select
 
 \if :has_timescaledb
 \else
+  begin;
+  set local role postgres;
+  create extension pgtap with schema extensions;
+  reset role;
   select plan(1);
   select skip('timescaledb is not available (it is only shipped for PostgreSQL 15)', 1);
   select * from finish();
+  rollback;
   \quit
 \endif
 
 begin;
+
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
 
 select plan(12);
 
 set session authorization postgres;
 set local timezone = 'UTC';
 
-create extension if not exists timescaledb;
+create extension timescaledb;
 
 create table sensor_data (
   recorded_at timestamptz not null,

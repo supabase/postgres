@@ -1,3 +1,6 @@
+set role postgres;
+create extension vector with schema extensions;
+reset role;
 create schema v;
 create table v.items(
   id serial primary key,
@@ -88,3 +91,4 @@ from
 -- Cleanup
 drop schema v cascade;
 NOTICE:  drop cascades to table v.items
+drop extension vector;
