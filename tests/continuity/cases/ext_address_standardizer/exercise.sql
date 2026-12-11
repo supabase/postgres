@@ -2,9 +2,6 @@
 -- parser driven by the us_lex/us_gaz/us_rules tables that
 -- address_standardizer_data_us ships, and this case does not modify those
 -- shared tables). Read-only; safe to run concurrently.
-create schema if not exists extensions;
-create extension if not exists address_standardizer with schema extensions;
-create extension if not exists address_standardizer_data_us with schema extensions;
 
 set search_path = extensions, public;
 

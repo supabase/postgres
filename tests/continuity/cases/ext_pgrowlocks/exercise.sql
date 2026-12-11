@@ -2,8 +2,6 @@
 -- with the right mode, and disappear when the transaction ends. One
 -- rolled-back transaction on a run-scoped table, so concurrent runs and other
 -- sessions are unaffected. (Locks held by other sessions are not asserted.)
-create schema if not exists extensions;
-create extension if not exists pgrowlocks with schema extensions;
 set search_path = public, extensions;
 
 begin;

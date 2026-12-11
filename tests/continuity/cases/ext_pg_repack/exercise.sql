@@ -4,14 +4,8 @@
 -- catalog objects, the effects of the after-create script (postgres can use
 -- the repack schema), and the helper functions the client calls, on a table of
 -- its own. Stateless: runs in a transaction that is rolled back.
--- Install only when absent: with supautils, even `create extension if not
--- exists` on an installed extension re-runs the after-create script (grants),
--- and 3 concurrent copies fail with "tuple concurrently updated".
-select not exists (select 1 from pg_extension where extname = 'pg_repack') as need_ext \gset
-\if :need_ext
-  create schema if not exists extensions;
-  create extension if not exists pg_repack with schema extensions;
-\endif
+-- The extension is installed by setup.sql (never created here: supautils re-runs
+-- the after-create script on every `create extension if not exists`).
 
 begin;
 select 'tsx_ext_pg_repack_' || pg_backend_pid() as sch \gset

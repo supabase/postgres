@@ -1,17 +1,5 @@
 -- ext_dict_int exercise: dict_int text search dictionary created in a private schema.
 -- Self-contained; rolled back; safe to run concurrently (schema name carries the backend pid).
--- Install the extension only when absent (fresh published images do not ship it).
--- Concurrent copies may race on the catalog insert; the loser's error is ignored.
-select not exists (select 1 from pg_extension where extname = 'dict_int') as need \gset
-\if :need
-do $$
-begin
-  create extension if not exists dict_int schema extensions;
-exception when duplicate_object or unique_violation then null;
-end $$;
-\endif
-
-
 begin;
 select 'tsx_ext_dict_int_' || pg_backend_pid() as sch \gset
 create schema :"sch";

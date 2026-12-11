@@ -2,8 +2,6 @@
 -- number of blocks loaded, for each mode that has no platform dependency
 -- ('prefetch' needs posix_fadvise and is left out), block ranges are honored,
 -- and bad arguments are rejected with invalid_parameter_value. Rolled back.
-create schema if not exists extensions;
-create extension if not exists pg_prewarm with schema extensions;
 set search_path = public, extensions;
 
 begin;

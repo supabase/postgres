@@ -2,8 +2,6 @@
 -- are deterministic (RFC 4122 appendix examples / well-known values); the
 -- time- and random-based generators are checked only by their version and
 -- variant bits and by never repeating, never by value.
-create schema if not exists extensions;
-create extension if not exists "uuid-ossp" with schema extensions;
 
 begin;
 set local search_path = public, extensions;

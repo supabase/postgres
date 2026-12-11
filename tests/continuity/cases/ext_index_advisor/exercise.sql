@@ -3,17 +3,7 @@
 -- the most plan-sensitive case in the suite; it only asserts cases with a huge
 -- margin (selective equality on an unindexed column of 20000 rows vs a pkey
 -- lookup) and compares costs relatively, never exactly.
--- index_advisor depends on hypopg; install both only when absent.
-select not exists (select 1 from pg_extension where extname = 'hypopg') as need_h,
-       not exists (select 1 from pg_extension where extname = 'index_advisor') as need_i \gset
-\if :need_h
-  create schema if not exists extensions;
-  create extension if not exists hypopg with schema extensions;
-\endif
-\if :need_i
-  create schema if not exists extensions;
-  create extension if not exists index_advisor with schema extensions;
-\endif
+-- index_advisor depends on hypopg; setup.sql installs both.
 select extnamespace::regnamespace::text as psch from pg_extension where extname = 'index_advisor' \gset
 
 begin;
