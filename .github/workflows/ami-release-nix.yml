@@ -35,6 +35,25 @@ jobs:
           VERSIONS=$(nix run --inputs-from . nixpkgs#yq-go -- -o=json -I=0 '.postgres_major' ansible/vars.yml)
           echo "postgres_versions=$VERSIONS" >> "$GITHUB_OUTPUT"
 
+      # Check the release tags before the build, so a version that is already tagged on another commit fails fast.
+      # The tag job creates the tags once the images are built.
+      - name: Check release tags
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rc=0
+          while read -r version; do
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
+              --jq ".[] | select(.ref == \"refs/tags/$version\") | .object.sha")
+            if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+              echo "::error::tag $version already points at $existing, not $GITHUB_SHA"
+              rc=1
+            fi
+          done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
+          exit "$rc"
+
   build:
     needs: prepare
     strategy:
@@ -211,10 +230,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # The publish workflows read the release versions from postgresVersion as a git rev.
+          # Pass this commit rather than the version, because branch builds have no release tag.
           out=$(
             gh workflow run publish-nix-pgupgrade-scripts.yml \
               --ref "${{ github.ref_name }}" \
-              -f postgresVersion="$POSTGRES_SUPABASE_VERSION" \
+              -f postgresVersion="${{ github.sha }}" \
               ;
           )
           echo "$out"
@@ -231,10 +252,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Pass this commit for the same reason as the pg_upgrade_scripts dispatch above.
           out=$(
             gh workflow run publish-nix-pgupgrade-bin-flake-version.yml \
               --ref "${{ github.ref_name }}" \
-              -f postgresVersion="$POSTGRES_SUPABASE_VERSION" \
+              -f postgresVersion="${{ github.sha }}" \
               ;
           )
           echo "$out"
@@ -291,20 +313,30 @@ jobs:
           OK_TO_DESTROY: "false"
         run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
 
-  release:
+  tag:
     needs: build
-    if: startsWith(github.ref, 'refs/heads/release/')
+    if: github.ref == 'refs/heads/develop'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
 
-      - name: Create releases
+      - name: Create release tags
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          rc=0
           while read -r version; do
-            gh release view "$version" >/dev/null 2>&1 ||
-              gh release create "$version" --title "$version" --target "${{ github.sha }}" --notes ""
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
+              --jq ".[] | select(.ref == \"refs/tags/$version\") | .object.sha")
+            if [[ -z "$existing" ]]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$version" -f sha="$GITHUB_SHA" >/dev/null
+              echo "Created tag $version at $GITHUB_SHA"
+            elif [[ "$existing" != "$GITHUB_SHA" ]]; then
+              # The prepare job checked this, but someone may have created the tag during the build.
+              echo "::error::tag $version already points at $existing, not $GITHUB_SHA"
+              rc=1
+            fi
           done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
+          exit "$rc"
