@@ -11,6 +11,9 @@
 let
   pname = "pg_stat_monitor";
 
+  # renovate: datasource=github-tags depName=pg_stat_monitor packageName=percona/pg_stat_monitor
+  upstreamLatestVersion = "2.1.0";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -83,6 +86,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

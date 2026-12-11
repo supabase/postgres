@@ -13,6 +13,13 @@
 #adapted from https://github.com/NixOS/nixpkgs/blob/master/pkgs/servers/sql/postgresql/ext/pgaudit.nix
 let
   pname = "pgaudit";
+
+  # pgaudit has one release line per PostgreSQL major, so each major gets its own variable.
+  # renovate: datasource=github-tags depName=pgaudit-pg15 packageName=pgaudit/pgaudit
+  upstreamLatestVersionPg15 = "1.7.1";
+  # renovate: datasource=github-tags depName=pgaudit-pg17 packageName=pgaudit/pgaudit
+  upstreamLatestVersionPg17 = "17.1";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -137,6 +144,16 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname;
+  upstreamLatestVersion = upstreamLatestVersionPg15;
+  postgresql = "15";
+};
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname;
+  upstreamLatestVersion = upstreamLatestVersionPg17;
+  postgresql = "17";
+};
 buildEnv {
   name = pname;
   paths = packages;

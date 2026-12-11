@@ -46,7 +46,7 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).pg_plan_filter;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;

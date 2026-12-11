@@ -140,7 +140,6 @@
             inherit (self'.packages) overlayfs-on-package;
           };
           sync-exts-versions = pkgs.callPackage ./sync-exts-versions.nix { inherit (inputs') nix-editor; };
-          check-ext-versions = pkgs.callPackage ./check-ext-versions { };
           trigger-nix-build = pkgs.callPackage ./trigger-nix-build.nix { };
           versions = pkgs.callPackage ./versions.nix {
             inherit (self.supabase) supportedPostgresVersions;

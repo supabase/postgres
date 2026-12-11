@@ -560,7 +560,7 @@
       "hash": "sha256-Nmb7XLqQflYZfqj0yrewfb1Hl5YgEB5wfjBunPwIuOU="
     }
   },
-  "pg_plan_filter": {
+  "plan_filter": {
     "0.1": {
       "postgresql": ["15", "17"],
       "rev": "5081a7b5cb890876e67d8e7486b6a64c38c9a492",

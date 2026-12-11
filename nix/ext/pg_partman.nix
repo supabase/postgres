@@ -11,6 +11,9 @@
 
 let
   pname = "pg_partman";
+
+  # renovate: datasource=github-tags depName=pg_partman packageName=pgpartman/pg_partman extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "5.3.1";
   libName = "pg_partman_bgw";
   build =
     version: hash:
@@ -55,7 +58,7 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).pg_partman;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -70,6 +73,9 @@ let
   numberOfVersionsBuilt = builtins.length versionsBuilt;
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

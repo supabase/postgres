@@ -12,6 +12,9 @@
 let
   pname = "http";
 
+  # renovate: datasource=github-tags depName=http packageName=pramsey/pgsql-http extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "1.6.1";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -88,6 +91,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

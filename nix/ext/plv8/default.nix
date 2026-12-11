@@ -20,6 +20,9 @@
 let
   pname = "plv8";
 
+  # renovate: datasource=github-tags depName=plv8 packageName=plv8/plv8 extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "3.1.10";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
 
@@ -216,6 +219,9 @@ let
       };
     });
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

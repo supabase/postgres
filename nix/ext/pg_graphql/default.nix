@@ -14,6 +14,9 @@
 
 let
   pname = "pg_graphql";
+
+  # renovate: datasource=github-tags depName=pg_graphql packageName=supabase/pg_graphql extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "1.6.3";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -113,7 +116,7 @@ let
         };
       }
     );
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).pg_graphql;
+  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -130,6 +133,9 @@ let
     lib.mapAttrs (name: value: build name value.hash value.rust value.pgrx) versionsToUse
   );
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

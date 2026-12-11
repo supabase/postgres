@@ -11,6 +11,9 @@
 
 let
   pname = "safeupdate";
+
+  # renovate: datasource=github-tags depName=safeupdate packageName=eradman/pg-safeupdate
+  upstreamLatestVersion = "1.4";
   build =
     version: hash:
     stdenv.mkDerivation rec {
@@ -45,7 +48,7 @@ let
         broken = versionOlder postgresql.version "14";
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).safeupdate;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -60,6 +63,9 @@ let
   numberOfVersionsBuilt = builtins.length versionsBuilt;
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

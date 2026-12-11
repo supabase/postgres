@@ -12,6 +12,9 @@
 }:
 let
   pname = "pg_jsonschema";
+
+  # renovate: datasource=github-tags depName=pg_jsonschema packageName=supabase/pg_jsonschema extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.3.3";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -128,7 +131,7 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).pg_jsonschema;
+  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -145,6 +148,9 @@ let
   versionsBuilt = if latestOnly then [ latestVersion ] else versions;
   numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

@@ -12,6 +12,9 @@
 let
   pname = "plpgsql_check";
 
+  # renovate: datasource=github-tags depName=plpgsql_check packageName=okbob/plpgsql_check extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "2.8.11";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -96,6 +99,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;
