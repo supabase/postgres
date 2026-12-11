@@ -9,7 +9,7 @@ Add this to your system configuration:
 ```nix
 {
   nix.settings.extra-substituters = [
-    "https://nix-postgres-artifacts.s3.amazonaws.com"
+    "https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com"
   ];
   nix.settings.extra-trusted-public-keys = [
     "nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI="
@@ -38,7 +38,7 @@ Edit this file:
 Extend it with this:
 
 ```conf
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 ```
 

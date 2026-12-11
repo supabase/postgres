@@ -83,7 +83,7 @@ jobs:
       - name: Check for a passing stamp
         id: stamp
         env:
-          CACHE_URL: https://nix-postgres-artifacts.s3.amazonaws.com
+          CACHE_URL: https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
           GIT_SHA: ${{ github.sha }}
           PACKAGES_GIT_SHA: ${{ steps.resolve-git-sha.outputs.sha }}
           PUBLISH: ${{ inputs.publish }}

@@ -18,7 +18,7 @@ Extend the following configuration in `/etc/nix/nix.conf`:
 
 ```conf
 experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 ```
 
@@ -56,7 +56,7 @@ First, create a file named `nix.conf.extra` with the following content:
 
 ```conf
 experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 ```
 

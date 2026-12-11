@@ -49,7 +49,7 @@ jobs:
       - name: Generate matrix
         id: gen-matrix
         env:
-          CACHE_URL: https://nix-postgres-artifacts.s3.amazonaws.com
+          CACHE_URL: https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
           GIT_SHA: ${{ github.sha }}
           ONLY_SYSTEM: ${{ inputs.system }}
           PACKAGES_GIT_SHA: ${{ steps.resolve-git-sha.outputs.sha }}

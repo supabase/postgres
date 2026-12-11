@@ -50,11 +50,11 @@ writeShellApplication {
     echo "2. Checking nix configuration..."
     NIX_CONFIG=$(nix config show 2>/dev/null || true)
     if [[ -n "$NIX_CONFIG" ]]; then
-      if echo "$NIX_CONFIG" | grep -q "nix-postgres-artifacts.s3.amazonaws.com"; then
+      if echo "$NIX_CONFIG" | grep -q "nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com"; then
         check_pass "Substituter configured for nix-postgres-artifacts"
       else
         check_fail "Missing substituter for nix-postgres-artifacts" \
-          "Expected: nix-postgres-artifacts.s3.amazonaws.com in substituters"
+          "Expected: nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com in substituters"
       fi
 
       if echo "$NIX_CONFIG" | grep -q "nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI="; then
