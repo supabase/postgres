@@ -1,0 +1,16 @@
+collector_name: sb_global_queries_orioledb
+min_interval: 60s
+
+metrics:
+  - metric_name: orioledb_undo_size_mb
+    static_labels:
+      server: localhost:5432
+    type: gauge
+    help: Disk space used by OrioleDB undo log files
+    values:
+      - size_mb
+    query_ref: orioledb_undo
+
+queries:
+  - query_name: orioledb_undo
+    query: SELECT COALESCE(SUM(undo_size), 0) / (1024 * 1024) as size_mb FROM extensions.orioledb_undo_size()

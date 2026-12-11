@@ -18,8 +18,6 @@ adminapi_extra_env: []
 
 gotrue_reloading_notify_enabled: true
 
-postgres_exporter_extra_flags: []
-
 supabase_admin_agent_salt:
   args: salt --apply --store-result
   user: supabase-admin-agent
