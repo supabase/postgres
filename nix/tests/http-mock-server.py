@@ -4,7 +4,7 @@ Simple HTTP mock server for testing pg_http extension offline.
 Mimics basic endpoints similar to httpbingo/postman-echo services.
 """
 
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import json
 import urllib.parse
 import time
@@ -229,7 +229,7 @@ def run_server(port=None):
         port = find_free_port()
 
     try:
-        server = HTTPServer(("0.0.0.0", port), MockHTTPHandler)
+        server = ThreadingHTTPServer(("0.0.0.0", port), MockHTTPHandler)
         print(f"Mock HTTP server running on port {port}")
 
         # Write port to a file that can be read by the test environment
