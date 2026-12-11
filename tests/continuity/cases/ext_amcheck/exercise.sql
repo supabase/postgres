@@ -2,13 +2,7 @@
 -- table. Per nix/tests/sql/amcheck.sql the extension lives in pg_catalog
 -- (supautils pin), never public, because amcheck does no permission checks
 -- of its own and public would be granted to the API roles by default
--- privileges. The extension is created only when absent: supautils re-runs
--- the after-create script on `create extension if not exists`, which fails
--- with "tuple concurrently updated" when copies run concurrently.
-select not exists (select 1 from pg_extension where extname = 'amcheck') as need_create \gset
-\if :need_create
-create extension if not exists amcheck;
-\endif
+-- privileges. The extension is installed by setup.sql.
 
 do $$
 declare

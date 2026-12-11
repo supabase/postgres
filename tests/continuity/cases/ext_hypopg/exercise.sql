@@ -2,11 +2,6 @@
 -- only checks the catalog-style API (create / list / indexdef / size / hide /
 -- drop / reset); no EXPLAIN plan is asserted (plan choice is cost based).
 -- Table lives in a per-backend schema inside a rolled-back transaction.
-select not exists (select 1 from pg_extension where extname = 'hypopg') as need_ext \gset
-\if :need_ext
-  create schema if not exists extensions;
-  create extension if not exists hypopg with schema extensions;
-\endif
 select extnamespace::regnamespace::text as psch from pg_extension where extname = 'hypopg' \gset
 
 begin;
