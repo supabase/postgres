@@ -903,6 +903,5 @@ if [ -z "$IS_CI" ] && [ -z "$IS_LOCAL_UPGRADE" ]; then
 	log "initiate.sh started"
 	initiate_upgrade &
 else
-	rm -f /tmp/pg-upgrade-status
 	initiate_upgrade
 fi
