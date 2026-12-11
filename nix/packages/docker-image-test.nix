@@ -784,25 +784,6 @@ writeShellApplication {
         PATCHED_TESTS_DIR="$OUTPUT_DIR/tests"
         cp -r "$TESTS_DIR" "$PATCHED_TESTS_DIR"
 
-        for f in dblink.out pg_tle_dependencies.out pgmq.out vault.out; do
-            if [[ -f "$PATCHED_TESTS_DIR/expected/$f" ]]; then
-                # shellcheck disable=SC2016
-                sed -i.bak \
-                    -e 's/ "\$user"/ "\\$user"/g' \
-                    -e 's/search_path            $/search_path             /' \
-                    -e 's/^-----------------------------------$/------------------------------------/' \
-                    "$PATCHED_TESTS_DIR/expected/$f"
-                rm -f "$PATCHED_TESTS_DIR/expected/$f.bak"
-            fi
-        done
-        if [[ -f "$PATCHED_TESTS_DIR/expected/roles.out" ]]; then
-            # shellcheck disable=SC2016
-            sed -i.bak \
-                -e 's/\\"\$user\\"/\\"\\\\$user\\"/g' \
-                "$PATCHED_TESTS_DIR/expected/roles.out"
-            rm -f "$PATCHED_TESTS_DIR/expected/roles.out.bak"
-        fi
-
         # Patch http.sql and http.out to use http_mock_host instead of localhost
         # This is needed because localhost inside container doesn't reach host's mock server
         if [[ -f "$PATCHED_TESTS_DIR/sql/http.sql" ]]; then

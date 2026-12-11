@@ -134,11 +134,7 @@ This script complements `nix flake check` which tests the Nix-built PostgreSQL p
 
 ## Known Differences (Auto-Patched)
 
-The script automatically patches expected outputs at runtime to handle Docker-specific differences:
-
-| Difference                        | Affected Tests     | Cause                                                 |
-| --------------------------------- | ------------------ | ----------------------------------------------------- |
-| `$user` → `\$user` in search_path | pgmq, vault, roles | Docker image configuration escapes `$` in search_path |
+The `http` test is patched to use `http_mock_host` instead of `localhost`, because the container cannot reach the host's mock server.
 
 These patches are applied to a temporary copy of the test files - the original files are never modified.
 
