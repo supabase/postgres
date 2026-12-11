@@ -8,9 +8,9 @@ trap 'rm -rf "$TEST_ROOT"' EXIT
 
 SCRIPTS_DIR="$REPO_ROOT/ansible/files/admin_api_scripts/pg_upgrade_scripts"
 
-# cleanup and on_exit are part of initiate.sh itself, which cannot be sourced.
+# cleanup, on_exit and the link helpers are part of initiate.sh itself, which cannot be sourced.
 eval "$(awk -v status_file="$TEST_ROOT/pg-upgrade-status" '
-	/^(cleanup|on_exit)\(\) \{/ { printing = 1 }
+	/^(cleanup|on_exit|revert_link|restore_old_cluster)\(\) \{/ { printing = 1 }
 	printing { gsub("/tmp/pg-upgrade-status", status_file); print }
 	printing && /^}/ { printing = 0 }
 ' "$SCRIPTS_DIR/initiate.sh")"
@@ -94,7 +94,8 @@ setup() {
 	PGVERSION="guard-test-$$"
 	PGDATAOLD="$test_dir/old"
 	PGDATANEW="$test_dir/new"
-	MOUNT_POINT="$test_dir/mount"
+	DATA_ROOT="$test_dir/data"
+	LINK_STARTED=""
 	PG_UPGRADE_LOCK_DROPIN_DIR="$test_dir/postgresql.service.d"
 	PG_UPGRADE_LOCK_DROPIN="$PG_UPGRADE_LOCK_DROPIN_DIR/pg-upgrade-lock.conf"
 	PG_UPGRADE_PID_LOCK_MARKER="$test_dir/pg-upgrade-source.pid"
@@ -107,7 +108,7 @@ setup() {
 	POST_UPGRADE_EXTENSION_SCRIPT="$test_dir/extensions.sql"
 	POST_UPGRADE_POSTGRES_PERMS_SCRIPT="$test_dir/perms.sql"
 	LOG_FILE="$test_dir/upgrade.log"
-	export IS_LOCAL_UPGRADE PGVERSION PGDATAOLD PGDATANEW MOUNT_POINT LOG_FILE
+	export IS_LOCAL_UPGRADE PGVERSION PGDATAOLD PGDATANEW DATA_ROOT LINK_STARTED LOG_FILE
 	export POSTGRES_SHARE_DIR POST_UPGRADE_EXTENSION_SCRIPT POST_UPGRADE_POSTGRES_PERMS_SCRIPT
 	export PG_UPGRADE_LOCK_DROPIN_DIR PG_UPGRADE_LOCK_DROPIN PG_UPGRADE_PID_LOCK_MARKER
 	export PG_UPGRADE_INITIATE_PID_FILE PG_UPGRADE_START_GUARD PG_UPGRADE_PID_LOCK_TMP_NAME
@@ -410,8 +411,49 @@ test_exit_cleanup() {
 	done
 }
 
-export -f log retry assert block_postgres_start unblock_postgres_start assert_source_stayed_down cleanup on_exit
-for test_name in test_dropin test_no_block_reset test_block_reload_failure test_unblock_reload_retry test_owned_pid test_foreign_pid test_watcher_existing_pid test_watcher_no_pg_upgrade test_watcher_still_polling test_unblock_removes_lock_tmp test_watcher_abandoned test_active_source test_start_guard test_dropin_expiry test_exit_cleanup; do
+# pg_upgrade --link ran: a failure puts the old cluster back (directory swap and pg_control.old undone)
+# before the start block is lifted and restarts it; a success leaves Postgres stopped.
+test_link_cleanup() {
+	local status exit_code
+	for status in failed complete; do
+		setup
+		PGDATAOLD="$DATA_ROOT/pgdata"
+		PGDATAOLD_REAL="$PGDATAOLD"
+		PGDATANEW="$DATA_ROOT/pgdata_new"
+		LINK_STARTED=true
+		export PGDATAOLD PGDATAOLD_REAL PGDATANEW LINK_STARTED
+		mkdir -p "$DATA_ROOT/pgdata_old/global" "$PGDATAOLD"
+		: >"$DATA_ROOT/pgdata_old/global/pg_control.old"
+		: >"$PGDATAOLD/new-cluster"
+		exit_code=0
+		"$BASH" -s "$status" <<-'LINK_TEST' || exit_code=$?
+			set -eEuo pipefail
+			block_postgres_start
+			cleanup "$1"
+		LINK_TEST
+		assert test ! -e "$PG_UPGRADE_LOCK_DROPIN"
+		case "$status" in
+		failed)
+			assert test "$exit_code" -eq 1
+			assert test -e "$PGDATAOLD/global/pg_control"
+			assert test ! -e "$PGDATAOLD/global/pg_control.old"
+			assert test ! -e "$DATA_ROOT/pgdata_old"
+			assert test -e "$PGDATANEW/new-cluster"
+			assert test "$(grep -c '^cleanup-abort$' "$SYSTEMCTL_LOG")" -eq 1
+			;;
+		complete)
+			assert test "$exit_code" -eq 0
+			assert test -e "$DATA_ROOT/pgdata_old/global/pg_control.old"
+			assert test -e "$PGDATAOLD/new-cluster"
+			if grep -q '^cleanup-abort$' "$SYSTEMCTL_LOG"; then exit 1; fi
+			assert grep -qx 'enable postgresql' "$SYSTEMCTL_LOG"
+			;;
+		esac
+	done
+}
+
+export -f log retry assert block_postgres_start unblock_postgres_start assert_source_stayed_down cleanup on_exit revert_link restore_old_cluster
+for test_name in test_link_cleanup test_dropin test_no_block_reset test_block_reload_failure test_unblock_reload_retry test_owned_pid test_foreign_pid test_watcher_existing_pid test_watcher_no_pg_upgrade test_watcher_still_polling test_unblock_removes_lock_tmp test_watcher_abandoned test_active_source test_start_guard test_dropin_expiry test_exit_cleanup; do
 	case_output="$TEST_ROOT/$test_name.log"
 	trap 'exit_code=$?; cat "$case_output"; exit "$exit_code"' ERR
 	(
