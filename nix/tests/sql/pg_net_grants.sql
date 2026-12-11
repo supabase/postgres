@@ -134,8 +134,9 @@ begin
 end;
 $$;
 
--- 8. PUBLIC loses TRIGGER, REFERENCES and TRUNCATE on the tables, postgres gets TRIGGER and TRUNCATE.
---    The rest of what pg_net grants PUBLIC is still there
+-- 8. the tables and the sequence. pg_net 1.0.0 grants PUBLIC nothing on them, so every role
+--    reaches them through its own grants: postgres holds the tables with grant option, each API
+--    role holds what a caller of the http functions needs
 select relname, grantee, string_agg(privilege_type, ', ' order by privilege_type) as privileges
 from (
     select c.relname,
@@ -172,3 +173,64 @@ from (
       and p.proname = 'worker_restart'
 ) x
 order by grantee collate "C";
+
+-- 11. who granted the table and sequence privileges of the API roles. anon, authenticated and
+--     service_role hold them from postgres, so the customer can revoke them.
+--     supabase_functions_admin holds them from supabase_admin. The queue is readable by column:
+--     a caller gets the id of its request back and nothing else
+select relname, grantee, grantor, string_agg(privilege_type, ', ' order by privilege_type) as privileges
+from (
+    select c.relname, a.grantee::regrole::text as grantee, a.grantor::regrole::text as grantor, a.privilege_type
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(c.relacl) a
+    where n.nspname = 'net'
+      and c.relkind in ('r', 'S')
+    union all
+    select c.relname || '.' || att.attname, a.grantee::regrole::text, a.grantor::regrole::text, a.privilege_type
+    from pg_attribute att
+    join pg_class c on c.oid = att.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(att.attacl) a
+    where n.nspname = 'net'
+) x
+where grantee in ('anon', 'authenticated', 'service_role', 'supabase_functions_admin')
+group by relname, grantee, grantor
+order by relname, grantee collate "C";
+
+-- 12. the customer revokes anon by taking USAGE on the schema away. With nothing left on PUBLIC
+--     anon is locked out, and a later run of the routine does not bring it back
+set role postgres;
+revoke usage on schema net from anon;
+reset role;
+select extensions.apply_pg_net_grants();
+select r.rolname, has_schema_privilege(r.rolname, 'net', 'USAGE') as schema_usage
+from pg_roles r
+where r.rolname in ('anon', 'authenticated', 'service_role')
+order by r.rolname collate "C";
+set role anon;
+select net.http_get('http://localhost/');
+reset role;
+
+-- 13. authenticated still queues a request and reads the response of it
+set role authenticated;
+select net.http_get('http://localhost:' || :'port' || '/get') as request_id \gset
+reset role;
+select set_config('pg_net_grants.request_id', :'request_id', false) is not null as request_queued;
+do $$
+begin
+    for i in 1..40 loop
+        exit when exists (select from net._http_response where id = current_setting('pg_net_grants.request_id')::bigint);
+        perform pg_sleep(0.25);
+    end loop;
+end;
+$$;
+set role authenticated;
+-- only that the row is there: whether the request itself succeeded depends on the network
+select count(*) = 1 as response_visible from net._http_response where id = :request_id;
+reset role;
+
+-- give anon its USAGE back, the tests that run after this one expect the three roles to hold it
+set role postgres;
+grant usage on schema net to anon;
+reset role;

@@ -66,7 +66,6 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | anon                     | postgres       | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
@@ -74,7 +73,7 @@ select * from net_acl;
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(29 rows)
+(28 rows)
 
 select * from net_access;
          rolname          | schema_usage | http_execute 
@@ -117,7 +116,6 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | anon                     | postgres       | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
@@ -125,7 +123,7 @@ select * from net_acl;
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(29 rows)
+(28 rows)
 
 -- 3. existing project: the old event trigger granted the three roles as supabase_admin, and
 --    support revoked anon by hand. authenticated and service_role keep their access, now granted
@@ -163,14 +161,13 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
  schema   | net         | USAGE          | service_role             | postgres       | f
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(25 rows)
+(24 rows)
 
 -- 4. the customer revokes authenticated. A later run does not bring it back
 set role postgres;
@@ -201,13 +198,12 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
  schema   | net         | USAGE          | service_role             | postgres       | f
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(21 rows)
+(20 rows)
 
 -- 5. upgraded project: the upgrade scripts used to make http_get and http_post SECURITY DEFINER
 --    with search_path = net, revoke PUBLIC on them and grant the five roles as supabase_admin. The
@@ -251,7 +247,6 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | anon                     | postgres       | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
@@ -259,7 +254,7 @@ select * from net_acl;
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(27 rows)
+(26 rows)
 
 select * from net_access;
          rolname          | schema_usage | http_execute 
@@ -314,7 +309,6 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | anon                     | postgres       | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
@@ -322,7 +316,7 @@ select * from net_acl;
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(29 rows)
+(28 rows)
 
 -- 6.1 a helper the customer replaced is not what runs. The routine drops and recreates it before
 --     the call, so the body planted here never raises
@@ -367,8 +361,9 @@ begin
     end loop;
 end;
 $$;
--- 8. PUBLIC loses TRIGGER, REFERENCES and TRUNCATE on the tables, postgres gets TRIGGER and TRUNCATE.
---    The rest of what pg_net grants PUBLIC is still there
+-- 8. the tables and the sequence. pg_net 1.0.0 grants PUBLIC nothing on them, so every role
+--    reaches them through its own grants: postgres holds the tables with grant option, each API
+--    role holds what a caller of the http functions needs
 select relname, grantee, string_agg(privilege_type, ', ' order by privilege_type) as privileges
 from (
     select c.relname,
@@ -383,17 +378,27 @@ from (
 ) x
 group by relname, grantee
 order by relname, grantee collate "C";
-          relname          |    grantee     |                          privileges                           
----------------------------+----------------+---------------------------------------------------------------
- _http_response            | PUBLIC         | DELETE, INSERT, SELECT, UPDATE
- _http_response            | postgres       | TRIGGER, TRUNCATE
- _http_response            | supabase_admin | DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE
- http_request_queue        | PUBLIC         | DELETE, INSERT, SELECT, UPDATE
- http_request_queue        | postgres       | TRIGGER, TRUNCATE
- http_request_queue        | supabase_admin | DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE
- http_request_queue_id_seq | PUBLIC         | SELECT, UPDATE, USAGE
- http_request_queue_id_seq | supabase_admin | SELECT, UPDATE, USAGE
-(8 rows)
+          relname          |         grantee          |                          privileges                           
+---------------------------+--------------------------+---------------------------------------------------------------
+ _http_response            | anon                     | SELECT
+ _http_response            | authenticated            | SELECT
+ _http_response            | postgres                 | DELETE, INSERT, SELECT, TRIGGER, TRUNCATE, UPDATE
+ _http_response            | service_role             | SELECT
+ _http_response            | supabase_admin           | DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE
+ _http_response            | supabase_functions_admin | SELECT
+ http_request_queue        | anon                     | INSERT
+ http_request_queue        | authenticated            | INSERT
+ http_request_queue        | postgres                 | DELETE, INSERT, SELECT, TRIGGER, TRUNCATE, UPDATE
+ http_request_queue        | service_role             | INSERT
+ http_request_queue        | supabase_admin           | DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE
+ http_request_queue        | supabase_functions_admin | INSERT
+ http_request_queue_id_seq | anon                     | USAGE
+ http_request_queue_id_seq | authenticated            | USAGE
+ http_request_queue_id_seq | postgres                 | USAGE
+ http_request_queue_id_seq | service_role             | USAGE
+ http_request_queue_id_seq | supabase_admin           | SELECT, UPDATE, USAGE
+ http_request_queue_id_seq | supabase_functions_admin | USAGE
+(18 rows)
 
 -- 9. postgres is still a superuser, as it is during an upgrade until complete.sh demotes it. The
 --    routine warns and changes nothing: a grant made now would be recorded as made by supabase_admin
@@ -430,7 +435,6 @@ select * from net_acl;
  function | http_post   | EXECUTE        | service_role             | postgres       | f
  function | http_post   | EXECUTE        | supabase_admin           | supabase_admin | f
  function | http_post   | EXECUTE        | supabase_functions_admin | supabase_admin | f
- schema   | net         | USAGE          | PUBLIC                   | supabase_admin | f
  schema   | net         | USAGE          | anon                     | postgres       | f
  schema   | net         | USAGE          | authenticated            | postgres       | f
  schema   | net         | USAGE          | postgres                 | supabase_admin | t
@@ -438,7 +442,7 @@ select * from net_acl;
  schema   | net         | CREATE         | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_admin           | supabase_admin | f
  schema   | net         | USAGE          | supabase_functions_admin | supabase_admin | f
-(29 rows)
+(28 rows)
 
 -- 10. postgres can restart the worker and grant that onward. pg_net 1.0.0 stops granting it to
 --     PUBLIC, and the customer administers pg_net as postgres
@@ -456,8 +460,109 @@ from (
 order by grantee collate "C";
     grantee     |    grantor     | is_grantable 
 ----------------+----------------+--------------
- PUBLIC         | supabase_admin | f
  postgres       | supabase_admin | t
  supabase_admin | supabase_admin | f
+(2 rows)
+
+-- 11. who granted the table and sequence privileges of the API roles. anon, authenticated and
+--     service_role hold them from postgres, so the customer can revoke them.
+--     supabase_functions_admin holds them from supabase_admin. The queue is readable by column:
+--     a caller gets the id of its request back and nothing else
+select relname, grantee, grantor, string_agg(privilege_type, ', ' order by privilege_type) as privileges
+from (
+    select c.relname, a.grantee::regrole::text as grantee, a.grantor::regrole::text as grantor, a.privilege_type
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(c.relacl) a
+    where n.nspname = 'net'
+      and c.relkind in ('r', 'S')
+    union all
+    select c.relname || '.' || att.attname, a.grantee::regrole::text, a.grantor::regrole::text, a.privilege_type
+    from pg_attribute att
+    join pg_class c on c.oid = att.attrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(att.attacl) a
+    where n.nspname = 'net'
+) x
+where grantee in ('anon', 'authenticated', 'service_role', 'supabase_functions_admin')
+group by relname, grantee, grantor
+order by relname, grantee collate "C";
+          relname          |         grantee          |    grantor     | privileges 
+---------------------------+--------------------------+----------------+------------
+ _http_response            | anon                     | postgres       | SELECT
+ _http_response            | authenticated            | postgres       | SELECT
+ _http_response            | service_role             | postgres       | SELECT
+ _http_response            | supabase_functions_admin | supabase_admin | SELECT
+ http_request_queue        | anon                     | postgres       | INSERT
+ http_request_queue        | authenticated            | postgres       | INSERT
+ http_request_queue        | service_role             | postgres       | INSERT
+ http_request_queue        | supabase_functions_admin | supabase_admin | INSERT
+ http_request_queue.id     | anon                     | postgres       | SELECT
+ http_request_queue.id     | authenticated            | postgres       | SELECT
+ http_request_queue.id     | service_role             | postgres       | SELECT
+ http_request_queue.id     | supabase_functions_admin | supabase_admin | SELECT
+ http_request_queue_id_seq | anon                     | postgres       | USAGE
+ http_request_queue_id_seq | authenticated            | postgres       | USAGE
+ http_request_queue_id_seq | service_role             | postgres       | USAGE
+ http_request_queue_id_seq | supabase_functions_admin | supabase_admin | USAGE
+(16 rows)
+
+-- 12. the customer revokes anon by taking USAGE on the schema away. With nothing left on PUBLIC
+--     anon is locked out, and a later run of the routine does not bring it back
+set role postgres;
+revoke usage on schema net from anon;
+reset role;
+select extensions.apply_pg_net_grants();
+ apply_pg_net_grants 
+---------------------
+ 
+(1 row)
+
+select r.rolname, has_schema_privilege(r.rolname, 'net', 'USAGE') as schema_usage
+from pg_roles r
+where r.rolname in ('anon', 'authenticated', 'service_role')
+order by r.rolname collate "C";
+    rolname    | schema_usage 
+---------------+--------------
+ anon          | f
+ authenticated | t
+ service_role  | t
 (3 rows)
 
+set role anon;
+select net.http_get('http://localhost/');
+ERROR:  permission denied for schema net
+LINE 1: select net.http_get('http://localhost/');
+               ^
+reset role;
+-- 13. authenticated still queues a request and reads the response of it
+set role authenticated;
+select net.http_get('http://localhost:' || :'port' || '/get') as request_id \gset
+reset role;
+select set_config('pg_net_grants.request_id', :'request_id', false) is not null as request_queued;
+ request_queued 
+----------------
+ t
+(1 row)
+
+do $$
+begin
+    for i in 1..40 loop
+        exit when exists (select from net._http_response where id = current_setting('pg_net_grants.request_id')::bigint);
+        perform pg_sleep(0.25);
+    end loop;
+end;
+$$;
+set role authenticated;
+-- only that the row is there: whether the request itself succeeded depends on the network
+select count(*) = 1 as response_visible from net._http_response where id = :request_id;
+ response_visible 
+------------------
+ t
+(1 row)
+
+reset role;
+-- give anon its USAGE back, the tests that run after this one expect the three roles to hold it
+set role postgres;
+grant usage on schema net to anon;
+reset role;
