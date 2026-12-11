@@ -15,8 +15,8 @@ stdenv.mkDerivation rec {
   src = fetchFromGitHub {
     owner = "orioledb";
     repo = "orioledb";
-    rev = "v1.10.3";
-    sha256 = "sha256-fqIOSJqq/u2XdXgELtB27F5v+T5dpzVR3LL+zM9EXiY=";
+    rev = "ceee81ea4d3e8d28e2964a1f9a2e1feeedce3e24";
+    sha256 = "sha256-gxu5MFs9w4vfYJsIpkrEtpFL1fG6ka4arAXWoDciD9E=";
   };
   version = "v1.10.3";
   buildInputs = [
@@ -27,7 +27,7 @@ stdenv.mkDerivation rec {
     openssl
   ];
   buildPhase = ''
-    make USE_PGXS=1 ORIOLEDB_PATCHSET_VERSION=23
+    make USE_PGXS=1 ORIOLEDB_PATCHSET_VERSION=${postgresql.patchset}
   '';
   separateDebugInfo = true;
   installPhase = ''

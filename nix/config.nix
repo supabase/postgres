@@ -57,7 +57,8 @@ in
         orioledb = {
           "17" = {
             version = "17_23";
-            hash = "sha256-0qCbMD0aKreinaOH6epwPDIMSfJU2rs2oCnXVng3WUM=";
+            revision = "bea4de54648866670a59ae8179796343b48a51f7";
+            hash = "sha256-Q5RHqWIvLC6FksB9c00e2su8LotltVtPR/v3JbFTN5w=";
           };
         };
       };

@@ -79,7 +79,9 @@ let
           export PATH="$PGRX_HOME/$PG_VERSION/bin:$PATH"
           ${lib.getExe rsync} --chmod=ugo+w -a ${postgresql}/ ${postgresql.lib}/ "$PGRX_HOME/$PG_VERSION/"
           cargo ${pgrxBinaryName} init "--pg$PG_VERSION" "$PGRX_HOME/$PG_VERSION/bin/pg_config"
-          cargo ${pgrxBinaryName} install --release --features "pg$PG_VERSION"
+          cargo ${pgrxBinaryName} install --release --features "pg$PG_VERSION${
+            lib.optionalString (postgresql.isOrioleDB or false) " pgrx/unsafe-postgres"
+          }"
         '';
 
         doCheck = true;
