@@ -4,27 +4,14 @@
 
 Something broke the CI, you need a quick and dirty fix to unblock you as fast as possible, follow these guides.
 
-### **Q:** A test is failing; how to ignore it and generate an AMI image anyway?
-
-You can adopt the nuclear approach and generate the AMI image regardless of the test outcome. To do that, remove the three conditions checking the `nix-build-checks` result in the if clause of the `run-testinfra` step in the `.github/workflows/nix-build.yml` file.
-
-IE. remove the following conditions:
-
-```yaml
-(needs.nix-build-checks-aarch64-linux.result == 'skipped' || needs.nix-build-checks-aarch64-linux.result == 'success')
-(needs.nix-build-checks-aarch64-darwin.result == 'skipped' || needs.nix-build-checks-aarch64-darwin.result == 'success')
-(needs.nix-build-checks-x86_64-linux.result == 'skipped' || needs.nix-build-checks-x86_64-linux.result == 'success')
-```
-
-Note: the merge queue check will block the PR from getting merged to develop.
-
 ### **Q:** The eval step is OOM-ing, what should I do?
 
 **A:** The evaluation can be quite costly memory-wise. We use [nix-eval-jobs](https://github.com/NixOS/nix-eval-jobs) to spin up multiple nix evaluations in parallel to speed eval up. The tradeoff is an increased memory consumption compared to a single-process eval.
 
-There are two ways to reduce memory consumption, both configurable from the `github_matrix` call in `.github/workflows/nix-build.yml`.
+There are two ways to reduce memory consumption.
+Both are flags of the first `github-matrix` call in the `Generate Build Matrix` step of `.github/workflows/nix-ci-per-system.yml`, the one with `--eval-output`.
 
-**Reduce the number of parallel workers** by overriding `--nb-eval-jobs-workers`. By default, `github_matrix.py` spins up one eval instance per CPU. For a `blacksmith-32vcpu-ubuntu-2404` worker, that means 32 nix eval instances.
+**Reduce the number of parallel workers** by overriding `--nb-eval-jobs-workers`. By default, `github_matrix.py` spins up one eval instance per CPU. The eval job runs on `blacksmith-32vcpu-ubuntu-2404`, so that means 32 nix eval instances.
 
 ```shell
 nix run .#github-matrix -- --nb-eval-jobs-workers 16 checks legacyPackages
@@ -40,41 +27,62 @@ Both flags can be combined for tighter control over total memory consumption.
 
 ## Walkthrough the CI
 
-The Nix artifacts are built from the `CI` workflow defined in the `.github/workflows/nix-build.yml` file.
+The `CI` workflow in `.github/workflows/nix-build.yml` builds the Nix artifacts.
+It calls `.github/workflows/nix-ci-per-system.yml` once for each system: `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`.
+Each system runs on its own, so its builds start as soon as its own eval finishes.
+The `CI ✅` job fails unless every system succeeded.
 
-It's performed in 4 steps. Each step depending on the previous one.
+Each system's run has these steps:
+
+1. Eval
+2. Leaf builds, then the rest of the builds
+3. Checks
+4. AMIs, container images and the QEMU image
+5. Version diff, on pull requests only
 
 ### Step 1: Eval
 
-Conceptually, this workflow evaluates the `legacyPackages` and `checks` flake outputs using [nix-eval-jobs](https://github.com/NixOS/nix-eval-jobs). This step produces a json map containing the jobs to build/check for each architecture. That json map is later consumed by the subsequent build and check steps.
+This job evaluates the system's `legacyPackages` and `checks` flake outputs with [nix-eval-jobs](https://github.com/NixOS/nix-eval-jobs).
+It keeps only the jobs that are not in the binary cache yet, and splits them into three matrices for the jobs that follow:
 
-Implementation-wise, most of the code lives in the `/nix/packages/github-matrix/github_matrix.py` python script. The script starts an instance of `nix-eval-jobs` and parses its output. Each parsed job is associated with a builder tag using the following order:
+- **Leaf packages**: packages that don't need any other package from this run.
+- **Packages**: packages that need another package from this run.
+- **Checks**: everything under `checks`.
 
-1. KVM packages on Linux -> 16vcpu ephemeral runners (arm-native-runner on aarch64)
-2. Large packages -> 12vcpu (Darwin) / 32vcpu (Linux) ephemeral runners
-3. Default -> 6vcpu (Darwin) / 8vcpu (Linux) ephemeral runners
+Most of the code lives in the `nix/packages/github-matrix/github_matrix.py` script.
+The `Generate Build Matrix` step runs it through `nix run .#github-matrix`, and the job outputs hold the three matrices.
 
-KVM packages and large packages are determined respectively by the `kvm` and `big-parallel` Nix attributes.
+The script also picks a runner for each job in `get_runner_for_package`:
 
-GHA-wise, `github_matrix.py` is instantiated in the `Generate Build Matrix` step of `.github/workflows/nix-build.yml` through a `nix run` call. The resulting json map is stored in the workflow output and later used by the subsequent steps.
+| Package         | Linux                           | Darwin                       |
+| --------------- | ------------------------------- | ---------------------------- |
+| Large           | `blacksmith-32vcpu-ubuntu-2404` | `blacksmith-12vcpu-macos-26` |
+| Everything else | `blacksmith-8vcpu-ubuntu-2404`  | `blacksmith-6vcpu-macos-26`  |
 
-### Step 2: Build
+A package is large when it requires the `big-parallel` system feature.
 
-This step is in charge of building the various Nix packages. Build matrices are instantiated for each system architecture.
+### Step 2: Leaf builds, then the rest of the builds
 
-Implementation-wise, this step is less complex than the eval one. Most of the magic lies in the machine selection. The previous step attached an instance label to each job on which kind of GitHub runner it should be executed.
+These jobs run `nix build` on each package in their matrix and push the result to the Nix binary cache.
+The leaf packages build first.
+The rest of the packages wait for them, so they get those dependencies from the cache instead of building them again.
 
-The actual build step is a simple `nix build ${job}` invocation. The result of this build is pushed to the `nix-postgres-artifacts` s3 cache. This step is instantiated 3 times, once for each of the supported architectures: aarch64 darwin, aarch64 linux and x86_64 linux.
+### Step 3: Checks
 
-### Step 3: Check
+This job builds each check in the checks matrix, in the same way as the builds.
+It runs after the builds, so the checks can use the packages from the cache.
 
-This step uses again the JSON generated by the evaluation step to run various automated tests. Some of those require virtualization and are run on the self hosted runners able to perform KVM virtualization.
+### Step 4: AMIs, container images and the QEMU image
 
-Implementation-wise, this step is very similar to the previous one. A matrix job instantiated once per target architecture. It's "just" running on a different set of Nix jobs. These tests do assume the various plugins have been built and are part of the Nix cache.
+Once the builds are done, three more workflows start:
 
-### Step 4: Images Build
+- `testinfra-ami-build.yml` builds an AMI for each PostgreSQL major in `ansible/vars.yml` and runs testinfra on it. It runs on both Linux systems.
+- `docker-image-test.yml` builds and tests the container images. It runs on `aarch64-linux` only.
+- `qemu-image-build.yml` builds the QEMU image. It runs on `aarch64-linux` only.
 
-The last step builds AMI images using the artifacts generated during step 2 and uses the `nix/packages/build-ami/build-ami.sh` script to generate a AMI image based on ubuntu noble. The image is built in two stages, and a single `build-ami` call builds both, wrapping each stage in its own GitHub Actions log group.
+The AMIs don't wait for the checks.
+
+The AMI build uses the `nix/packages/build-ami/build-ami.sh` script to make an AMI based on Ubuntu Noble. The image is built in two stages, and a single `build-ami` call builds both, wrapping each stage in its own GitHub Actions log group.
 
 `build-ami` takes build inputs through its CLI, with `AWS_REGION` and standard AWS credentials supplied through the environment. It reads the release version from its packaged `ansible/postgres_release.yml` and constructs the Packer arguments for both stages:
 
@@ -88,3 +96,9 @@ With `CI=true`, `GITHUB_RUN_ID` is required and the execution ID is `<postgres-m
 Architecture-specific Packer var files supply the instance type. The script builds the AMI name itself as `supabase-postgres-<AWS arch>-<postgres-version>`, where `<postgres-version>` is the release version from `ansible/postgres_release.yml`. Unless `AMI_RELEASE=true` is set, as the release AMI workflow does, the version gets a `-g<short source SHA>` suffix (the first 12 characters of `--git-sha`), which marks the build as a non-release build. The stage 1 name also gets a `-stage-1` suffix. The input hash is not part of the name; it is stored in the `inputHash` tag. The `postgresVersion` tag carries the same suffixed version, with a `-stage1` suffix on stage 1 AMIs.
 
 See [`build-ami.sh`](../packages/build-ami/build-ami.sh) for the CLI options. `RUNNER_DEBUG=1` enables Packer debug logging. On error Packer cleans up its resources (instance, volumes, snapshots), both in CI and in non-interactive local runs. Only a local run with stdin attached to a terminal prompts for what to do instead. Outputs are written to $GITHUB_OUTPUT when it is set.
+
+### Step 5: Version diff
+
+On pull requests, this job compares the package versions in the PR with those in its base commit.
+The `📦Post version diff comment` job in `nix-build.yml` posts the result as a PR comment.
+A failure here doesn't fail CI.
