@@ -53,6 +53,23 @@ function cleanup {
 	exit "$EXIT_CODE"
 }
 
+# EXIT trap: an exit that did not go through cleanup() (an explicit exit, a
+# set -u abort, TERM/INT) must not leave the status file at "running". A stale
+# "running" makes check.sh report a live upgrade, and complete_pg_upgrade bails
+# on the next run.
+function on_exit {
+	local exit_code=$?
+	trap - ERR EXIT
+	set +e
+	if [ "$(cat /tmp/pg-upgrade-status 2>/dev/null)" = "running" ]; then
+		(cleanup failed)
+		if [ "$exit_code" -eq 0 ]; then
+			exit_code=1
+		fi
+	fi
+	exit "$exit_code"
+}
+
 # Callers invoke this as the left operand of `||`, which suppresses set -e for the
 # whole function body — and re-enabling it in a subshell does not restore it (verified
 # on bash 5.3). So failures are tracked explicitly in rc, the same idiom as
@@ -270,6 +287,10 @@ function complete_pg_upgrade {
 	fi
 
 	echo "running" >/tmp/pg-upgrade-status
+	# This runs in a background subshell, where the parent's traps do not apply.
+	trap on_exit EXIT
+	trap 'exit 143' TERM
+	trap 'exit 130' INT
 
 	# Set (including from called functions, via dynamic scoping) whenever a fail-soft step failed; ships the log for visibility at the end
 	local warnings=0
