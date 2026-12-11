@@ -160,7 +160,7 @@ This ensures a clean environment but requires re-downloading cached build artifa
 ### Slow first build
 
 The first NixOS test run may download significant data.
-Subsequent runs benefit from the Nix store cache and the project's binary cache at `nix-postgres-artifacts.s3.amazonaws.com`.
+Subsequent runs benefit from the Nix store cache and the project's binary cache at `nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com`.
 
 ## How it works
 

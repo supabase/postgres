@@ -476,7 +476,7 @@ function initiate_upgrade {
 						tar -xzf "$NIX_INSTALLER_PACKAGE_PATH" -C /tmp/persistent/
 						chmod +x "$NIX_INSTALLER_PATH"
 						"$NIX_INSTALLER_PATH" install --no-confirm \
-							--extra-conf "substituters = https://cache.nixos.org https://nix-postgres-artifacts.s3.amazonaws.com" \
+							--extra-conf "substituters = https://cache.nixos.org https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com" \
 							--extra-conf "trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
 					else
 						log "1.1.1. Installing Nix using the official installer"
@@ -485,7 +485,7 @@ function initiate_upgrade {
 						echo "${NIX_OFFICIAL_INSTALLER_SHA256}  ${NIX_OFFICIAL_INSTALLER}" | sha256sum -c -
 						sh "$NIX_OFFICIAL_INSTALLER" --yes --daemon --nix-extra-conf-file /dev/stdin <<EXTRA_NIX_CONF
 extra-experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 EXTRA_NIX_CONF
 						rm -f "$NIX_OFFICIAL_INSTALLER"

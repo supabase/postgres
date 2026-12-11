@@ -77,7 +77,7 @@ Add a job that fails if images exceed a size threshold:
         uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: |
-            extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+            extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
             extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 
       - name: Check image sizes
@@ -116,7 +116,7 @@ Compare against a baseline to catch size regressions:
         uses: cachix/install-nix-action@v27
         with:
           extra_nix_config: |
-            extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+            extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
             extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 
       - name: Analyze PR branch
