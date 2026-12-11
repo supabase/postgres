@@ -180,7 +180,11 @@ let
       cargo ${pgrxBinaryName} package \
         --pg-config ${lib.getDev postgresql}/bin/pg_config \
         ${maybeDebugFlag} \
-        --features "${builtins.concatStringsSep " " buildFeatures}" \
+        --features "${
+          builtins.concatStringsSep " " (
+            buildFeatures ++ lib.optional (postgresql.isOrioleDB or false) "pgrx/unsafe-postgres"
+          )
+        }" \
         --out-dir "$out"
 
       ${maybeLeaveBuildAndTestSubdir}
