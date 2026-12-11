@@ -8,9 +8,6 @@
 -- today; if the privileges are ever granted it also builds and validates a
 -- small topology (rolled back). As postgres on the images, only the
 -- read-only part runs.
-create schema if not exists extensions;
-create extension if not exists postgis with schema extensions;
-create extension if not exists postgis_topology;
 
 begin;
 set local search_path = topology, extensions, public;
@@ -37,7 +34,7 @@ begin
   can_write := has_table_privilege('topology.topology', 'insert') and has_table_privilege('topology.layer', 'insert')
            and has_sequence_privilege('topology.topology_id_seq', 'usage') and has_database_privilege(current_database(), 'create');
   if not can_write then
-    raise notice 'ext_postgis_topology: postgres cannot write to the topology catalog on this image; read-only checks only';
+    raise notice 'continuity: ext_postgis_topology skipped: write-path checks (postgres cannot write to the topology catalog on this image)';
     return;
   end if;
 

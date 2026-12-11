@@ -7,27 +7,17 @@
 -- Part 1 and 2 never let the worker see a request (rolled back / rejected at
 -- enqueue). Part 3 commits requests and polls (up to 30 s) for the worker.
 -- Each run only reads and deletes its own response ids, so it is safe to run
--- concurrently. Deliberately NOT done: bad timeout/headers values (these wedge
--- the worker, see the report), net.worker_restart() (would disturb concurrent
--- runs), asserting on the contents of net.http_request_queue after commit.
+-- concurrently. Deliberately NOT done: bad inputs known to break pg_net:
+-- http_get with a negative timeout or non-object headers is accepted, then the
+-- background worker dies and net.worker_restart() does not recover it while the
+-- bad row is queued (any API role can trigger this); net.http_collect_response
+-- always errors on the shipped version (missing PERFORM). Also not done:
+-- net.worker_restart() (would disturb concurrent runs), asserting on the contents of net.http_request_queue after commit.
 --
 -- Part 5 is OPTIONAL: it runs only when CONTINUITY_ECHO_URL names an HTTP echo
 -- server (see "Optional echo server" in tests/continuity/README.md) and checks
 -- real 2xx behaviour through the worker. The server must be reachable from the
 -- database server, not from the psql client.
-
--- Install the extension only when absent (fresh published images do not ship it).
--- Concurrent copies may race on the catalog insert; the loser's error is ignored.
-select not exists (select 1 from pg_extension where extname = 'pg_net') as need \gset
-\if :need
-do $$
-begin
-  create extension if not exists pg_net;
-exception when duplicate_object or unique_violation then null;
-end $$;
-\endif
-
-
 
 -- 1. Configuration the platform ships: the worker must run as the unprivileged
 --    `postgres` role (see nix/tests/sql/pg_net_worker_privileges.sql).
@@ -190,9 +180,9 @@ select version() like '%darwin%'
                   (select default_version from pg_available_extensions where name = 'pg_net')),
          '.')::int[] < array[0, 20, 5] as echo_unsafe \gset
 \if :echo_skip
-  \echo continuity: ext_pg_net echo-server checks skipped (CONTINUITY_ECHO_URL not set)
+  \echo continuity: ext_pg_net skipped: echo-server checks (CONTINUITY_ECHO_URL not set)
 \elif :echo_unsafe
-  \echo continuity: ext_pg_net echo-server checks skipped (pg_net < 0.20.5 crashes on macOS)
+  \echo continuity: ext_pg_net skipped: echo-server checks (pg_net < 0.20.5 crashes on macOS)
 \else
 create temp table tsx_ext_pg_net_echo (id bigint primary key, label text not null);
 

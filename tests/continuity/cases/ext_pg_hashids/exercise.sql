@@ -1,17 +1,5 @@
 -- ext_pg_hashids exercise: hashids encode/decode round trips and known answers.
 -- Self-contained; rolled back; safe to run concurrently (schema name carries the backend pid).
--- Install the extension only when absent (fresh published images do not ship it).
--- Concurrent copies may race on the catalog insert; the loser's error is ignored.
-select not exists (select 1 from pg_extension where extname = 'pg_hashids') as need \gset
-\if :need
-do $$
-begin
-  create extension if not exists pg_hashids schema extensions;
-exception when duplicate_object or unique_violation then null;
-end $$;
-\endif
-
-
 begin;
 select 'tsx_ext_pg_hashids_' || pg_backend_pid() as sch \gset
 create schema :"sch";

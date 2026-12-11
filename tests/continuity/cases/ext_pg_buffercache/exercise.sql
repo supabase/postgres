@@ -2,8 +2,6 @@
 -- shared buffer view, a freshly written run-scoped table shows up in it, and
 -- (where the installed version has them) the summary views are consistent
 -- with shared_buffers. Nothing is evicted or flushed; the table is rolled back.
-create schema if not exists extensions;
-create extension if not exists pg_buffercache with schema extensions;
 set search_path = public, extensions;
 
 begin;

@@ -1,11 +1,6 @@
 -- ext_plpgsql_check exercise: self-contained checks in a per-backend schema
 -- (rolled back): a trigger function checked against a table, a function with
 -- a default argument, and the column layout of plpgsql_check_function_tb.
-select not exists (select 1 from pg_extension where extname = 'plpgsql_check') as need_ext \gset
-\if :need_ext
-  create schema if not exists extensions;
-  create extension if not exists plpgsql_check with schema extensions;
-\endif
 select extnamespace::regnamespace::text as psch from pg_extension where extname = 'plpgsql_check' \gset
 
 begin;
