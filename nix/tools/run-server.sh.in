@@ -200,8 +200,8 @@ echo "NOTE: using port $PORTNO for server"
 echo "NOTE: using temporary directory $DATDIR for data"
 echo "NOTE: you are free to re-use this data directory at will"
 
-# Initialize database
-if [ "$VERSION" = "orioledb-17" ]; then
+# Initialize database (PG17+ uses the ICU provider, like the AMI and docker images)
+if [ "$VERSION" = "orioledb-17" ] || [ "$VERSION" = "17" ]; then
     initdb -D "$DATDIR" \
         --allow-group-access \
         --username="$PGSQL_SUPERUSER" \
