@@ -262,6 +262,39 @@ def upload_file_via_sftp(ssh, local_path, remote_path):
         sftp.close()
 
 
+def capture_manifest(ssh):
+    """Save a manifest of the instance's files, units, users and sysctls to MANIFEST_PATH.
+
+    Temporary: this is only here so we can compare AMIs built before and after a change.
+    """
+    manifest_path = os.environ.get("MANIFEST_PATH")
+    if not manifest_path:
+        return
+
+    logger.info("Capturing the AMI manifest...")
+    upload_file_via_sftp(
+        ssh,
+        str(Path(__file__).parent / "manifest-snapshot.sh"),
+        "/tmp/manifest-snapshot.sh",
+    )
+    # The manifest is too big to read from stdout, so the script writes a file and we download it
+    result = run_ssh_command(
+        ssh,
+        "sudo sh /tmp/manifest-snapshot.sh > /tmp/manifest.txt",
+        timeout=1800,
+    )
+    if not result["succeeded"]:
+        logger.warning(f"Failed to capture the manifest: {result['stderr']}")
+        return
+
+    sftp = ssh.open_sftp()
+    try:
+        sftp.get("/tmp/manifest.txt", manifest_path)
+    finally:
+        sftp.close()
+    logger.info(f"Saved the AMI manifest to {manifest_path}")
+
+
 # scope='session' uses the same container for all the tests;
 # scope='function' uses a new container per test function.
 @pytest.fixture(scope="session")
@@ -460,6 +493,8 @@ users:
         if is_healthy(ssh):
             break
         sleep(1)
+
+    capture_manifest(ssh)
 
     # Return both the SSH connection and instance IP for use in tests
     yield {"ssh": ssh, "ip": instance.public_ip_address}
