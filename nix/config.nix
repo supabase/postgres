@@ -19,8 +19,8 @@ let
   postgresqlVersion = lib.types.submodule {
     options = {
       version = lib.mkOption { type = lib.types.str; };
-      hash = lib.mkOption { type = lib.types.str; };
-      revision = lib.mkOption {
+      # Not used by orioledb, whose source is a flake input.
+      hash = lib.mkOption {
         type = lib.types.nullOr lib.types.str;
         default = null;
       };
@@ -56,9 +56,9 @@ in
         };
         orioledb = {
           "17" = {
+            # Names the build (major version, package names, versions.json). The
+            # source is the orioledb-postgres-src flake input, not this value.
             version = "17_23";
-            revision = "bea4de54648866670a59ae8179796343b48a51f7";
-            hash = "sha256-Q5RHqWIvLC6FksB9c00e2su8LotltVtPR/v3JbFTN5w=";
           };
         };
       };
