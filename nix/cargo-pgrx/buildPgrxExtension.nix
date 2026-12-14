@@ -149,6 +149,8 @@ let
   # we forgot parentheses
   finalArgs = argsForBuildRustPackage // {
     buildInputs = (args.buildInputs or [ ]);
+    separateDebugInfo = true;
+    stripAllList = args.stripAllList or [ "lib" ];
 
     nativeBuildInputs =
       (args.nativeBuildInputs or [ ])
@@ -207,6 +209,8 @@ let
 
       runHook postInstall
     '';
+
+    requiredSystemFeatures = (args.requiredSystemFeatures or [ ]) ++ [ "big-parallel" ];
 
     PGRX_PG_SYS_SKIP_BINDING_REWRITE = "1";
     CARGO_BUILD_INCREMENTAL = "false";

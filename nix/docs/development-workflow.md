@@ -33,19 +33,16 @@ If you're on a feature different branch, you'll be prompted to confirm before pr
 
 ### 2. Build AMI
 
-After the build is complete and cached, build the AMI. The usual path is the CI workflow below. To build one locally with `nix run .#build-ami`, see [`testinfra/README.md`](../../testinfra/README.md).
-
-Run the `Testinfra Integration Tests Nix` workflow (`.github/workflows/testinfra-ami-build.yml`) from the GitHub Actions tab, or with the `gh` CLI:
-
-```bash
-gh workflow run testinfra-ami-build.yml --ref <your-branch>
-```
+The CI run from step 1 also builds the AMIs: once the packages are built, its `amis` job runs the `Testinfra Integration Tests` workflow (`.github/workflows/testinfra-ami-build.yml`). Opening or updating a pull request runs it too. To build one locally with `nix run .#build-ami`, see [`testinfra/README.md`](../../testinfra/README.md).
 
 For each PostgreSQL major version and architecture, the workflow will:
 
 - Build both AMI stages with `nix run .#build-ami`
 - Run `testinfra/test_ami_nix.py` against the new AMI
 - Clean up the temporary instances and AMIs, even if the tests fail
+- Push an `ami-test-stamp-<major>` package to the binary cache if the tests pass
+
+The workflow skips any AMI whose stamp is already in the binary cache. The stamp changes whenever the AMI sources (`build-ami`), the packages installed on the AMI (`nix-store-paths-<major>`), or the tests change, so an AMI is only rebuilt when something that affects it changed.
 
 Because the workflow runs the tests and cleans up after itself, you only need steps 3 and 4 below to test an AMI you already have.
 
@@ -117,21 +114,19 @@ The following environment variables are used:
 ## Best Practices
 
 1. **Branch Management**
-
-    - Use feature branches for development
-    - Merge to develop for testing
-    - Use release branches for version-specific changes
+   - Use feature branches for development
+   - Merge to develop for testing
+   - Use release branches for version-specific changes
 
 2. **Resource Cleanup**
-
-    - Always run the cleanup step after testing
-    - Monitor AWS console for any lingering resources
-    - Use the cleanup-ami command when done with an AMI
+   - Always run the cleanup step after testing
+   - Monitor AWS console for any lingering resources
+   - Use the cleanup-ami command when done with an AMI
 
 3. **Testing**
-    - Run tests locally before pushing changes
-    - Verify AMI builds before running testinfra
-    - Check test output for any warnings or errors
+   - Run tests locally before pushing changes
+   - Verify AMI builds before running testinfra
+   - Check test output for any warnings or errors
 
 ## Additional Commands
 
@@ -139,6 +134,6 @@ The following environment variables are used:
 # Show available commands
 nix run .#show-commands
 
-# Update README with latest command information
-nix run .#update-readme
+# Print current Postgres and extension versions as JSON
+cat "$(nix build .#versions --no-link --print-out-paths)"
 ```

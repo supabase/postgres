@@ -1,17 +1,13 @@
 {
-  lib,
-  writers,
   gh,
   nix,
+  writeNushellApplication,
 }:
-writers.writeNuBin "check-ext-versions" {
-  makeWrapperArgs = [
-    "--prefix"
-    "PATH"
-    ":"
-    (lib.makeBinPath [
-      gh
-      nix
-    ])
+writeNushellApplication {
+  name = "check-ext-versions";
+  runtimeInputs = [
+    gh
+    nix
   ];
-} (builtins.readFile ./check-ext-versions.nu)
+  text = builtins.readFile ./check-ext-versions.nu;
+}

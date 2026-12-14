@@ -1,3 +1,8 @@
+variable "supa_tripwire_url" {
+  type    = string
+  default = env("SUPA_TRIPWIRE_URL")
+}
+
 variable "ami_name" {
   type = string
 }
@@ -185,6 +190,11 @@ build {
   }
 
   provisioner "file" {
+    source      = "packer/scripts/provision-common.sh"
+    destination = "/tmp/provision-common.sh"
+  }
+
+  provisioner "file" {
     source      = "packer/scripts/chroot-bootstrap-nix.sh"
     destination = "/tmp/chroot-bootstrap-nix.sh"
   }
@@ -202,11 +212,6 @@ build {
   provisioner "file" {
     source      = "packer/files/vector.timer"
     destination = "/tmp/vector.timer"
-  }
-
-  provisioner "file" {
-    source      = "packer/files/apparmor_profiles"
-    destination = "/tmp"
   }
 
   provisioner "file" {
@@ -228,6 +233,7 @@ build {
     environment_vars = [
       "POSTGRES_MAJOR_VERSION=${var.postgres_major_version}",
       "POSTGRES_SUPABASE_VERSION=${var.postgres-version}",
+      "SUPA_TRIPWIRE_URL=${var.supa_tripwire_url}",
     ]
     use_env_var_file    = true
     script              = "packer/scripts/surrogate-bootstrap-nix.sh"

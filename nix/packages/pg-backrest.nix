@@ -2,19 +2,33 @@
   fetchFromGitHub,
   lib,
   pgbackrest,
+  python3,
   stdenv,
   systemdLibs,
 }:
 pgbackrest.overrideAttrs (
   finalAttrs: prevAttrs: {
-    version = "2.59.1";
+    # renovate: datasource=github-tags depName=pgbackrest packageName=pgbackrest/pgbackrest extractVersion=^release/(?<version>.+)$
+    version = "2.60.1";
 
     src = fetchFromGitHub {
       owner = "pgbackrest";
       repo = "pgbackrest";
       rev = "release/${finalAttrs.version}";
-      hash = "sha256-bCHjIQ0WIlvjGg1b4jNwWKzxLg+YIDswKx/Jt6EwAdQ=";
+      hash = "sha256-F/BAvdmUhXavvj75IY7lN+WhK4o4WwSH5wrDOsYHQcw=";
     };
+
+    # 2.60.0 generates code at build time with build/build.py, which needs PyYAML
+    # (only the meson dist tarball ships pre-generated files). Put it ahead of the
+    # base python3 so meson and patchShebangs pick it up.
+    nativeBuildInputs = [
+      (python3.withPackages (ps: [ ps.pyyaml ]))
+    ]
+    ++ (prevAttrs.nativeBuildInputs or [ ]);
+
+    postPatch = (prevAttrs.postPatch or "") + ''
+      patchShebangs build/build.py
+    '';
 
     # 2.59.0 adds an optional libsystemd dependency for systemd notify support.
     # Nonexistent on darwin.

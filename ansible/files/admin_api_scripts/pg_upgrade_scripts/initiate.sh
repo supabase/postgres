@@ -29,18 +29,47 @@ PG13_EXTENSIONS_TO_DISABLE=(
 set -eEuo pipefail
 
 SCRIPT_DIR=$(dirname -- "$0")
-# shellcheck disable=SC1091
-source "$SCRIPT_DIR/common.sh"
+
+# Each attempt overwrites the log. Failed attempts are shipped before the retry.
+LOG_FILE="/var/log/pg-upgrade-initiate.log"
+touch "$LOG_FILE"
+chmod 640 "$LOG_FILE"
 
 IS_CI=${IS_CI:-}
 IS_LOCAL_UPGRADE=${IS_LOCAL_UPGRADE:-}
+
+# Truncate once (each attempt overwrites the log), then always append so the
+# foreground and the background job never fight over file offsets.
+: >"$LOG_FILE"
+
+# From here on, everything written to stdout/stderr (log messages, but also
+# errors from systemctl, install, sync, etc.) is written to the log file.
+if [ -z "$IS_CI" ] && [ -z "$IS_LOCAL_UPGRADE" ]; then
+	# Background (production) mode: nobody reads the console.
+	exec >>"$LOG_FILE" 2>&1
+else
+	# Foreground CI / local mode: keep diagnostics on the console as well.
+	exec > >(tee -a "$LOG_FILE") 2>&1
+fi
+
+# Minimal fallback so that "log" exists even if common.sh cannot be sourced.
+# common.sh redefines it with the real implementation.
+# shellcheck disable=SC2329
+log() { echo "$(date -u '+%Y-%m-%d %H:%M:%S UTC') $*"; }
+
+# Source the shared helpers (log and ship_logs functions)
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/common.sh" || {
+	log "cannot source $SCRIPT_DIR/common.sh"
+	exit 1
+}
+
 IS_NIX_UPGRADE=${IS_NIX_UPGRADE:-}
 IS_NIX_BASED_SYSTEM="false"
 
 PGVERSION=$1
 POSTGRES_SHARE_DIR="/usr/share/postgresql/${PGVERSION}"
 MOUNT_POINT="/data_migration"
-LOG_FILE="/var/log/pg-upgrade-initiate.log"
 
 POST_UPGRADE_EXTENSION_SCRIPT="/tmp/pg_upgrade/pg_upgrade_extensions.sql"
 POST_UPGRADE_POSTGRES_PERMS_SCRIPT="/tmp/pg_upgrade/pg_upgrade_postgres_perms.sql"
@@ -135,12 +164,86 @@ cleanup() {
 
 	if [ -d "${MOUNT_POINT}/pgdata/pg_upgrade_output.d/" ]; then
 		log "Copying pg_upgrade output to /var/log"
+
+		# Previous (failed) attempts may have left their timestamped directories in
+		# /var/log: archive them in pg_upgrade_output.d.previous/<timestamp>/ (never
+		# deleted) so that only this attempt's output is read below.
+		PG_UPGRADE_OUTPUT_DIR="/var/log/pg_upgrade_output.d"
+		PG_UPGRADE_PREVIOUS_DIR="${PG_UPGRADE_OUTPUT_DIR}.previous"
+		LAST_ARCHIVED_DIR=""
+
+		if [ -d "$PG_UPGRADE_OUTPUT_DIR" ]; then
+			mkdir -p "$PG_UPGRADE_PREVIOUS_DIR" || true
+
+			# The glob is sorted and the names are timestamps: the last directory
+			# archived is the most recent previous attempt.
+			for dir in "$PG_UPGRADE_OUTPUT_DIR"/*/; do
+				if [ -d "$dir" ]; then
+					dir="${dir%/}"
+					dest="$PG_UPGRADE_PREVIOUS_DIR/${dir##*/}"
+					# never nest into / overwrite an already archived directory
+					if [ -e "$dest" ]; then
+						dest="${dest}.$(date +%s)"
+					fi
+					# fall back to copy + remove if a plain mv fails
+					if mv "$dir" "$dest" 2>/dev/null || { cp -a "$dir" "$dest" && rm -rf "$dir"; }; then
+						LAST_ARCHIVED_DIR="$dest"
+					else
+						log "WARNING: failed to archive $dir to $dest"
+					fi
+				fi
+			done
+
+			# *.txt files at the root of pg_upgrade_output.d come from a previous
+			# attempt: attach them to the most recent archived timestamp directory
+			# (or to a dedicated dated directory if there is none, never to the
+			# root of the archive).
+			if [ -z "$LAST_ARCHIVED_DIR" ]; then
+				LAST_ARCHIVED_DIR="$PG_UPGRADE_PREVIOUS_DIR/unknown-$(date +%s)"
+				mkdir -p "$LAST_ARCHIVED_DIR" || true
+			fi
+			for file in "$PG_UPGRADE_OUTPUT_DIR"/*.txt; do
+				if [ -f "$file" ]; then
+					mv "$file" "$LAST_ARCHIVED_DIR/" || log "WARNING: failed to archive $file"
+				fi
+			done
+		fi
+
+		# Names of this attempt's timestamp directories: only these are read below,
+		# even if an older directory could not be archived and is still in place.
+		CURRENT_ATTEMPT_DIRS=()
+		for dir in "${MOUNT_POINT}"/pgdata/pg_upgrade_output.d/*/; do
+			if [ -d "$dir" ]; then
+				dir="${dir%/}"
+				CURRENT_ATTEMPT_DIRS+=("${dir##*/}")
+			fi
+		done
+
 		cp -R "${MOUNT_POINT}/pgdata/pg_upgrade_output.d/" /var/log/ || true
-		chown -R postgres:postgres /var/log/pg_upgrade_output.d/
-		chmod -R 0750 /var/log/pg_upgrade_output.d/
-		ship_logs "$LOG_FILE" || true
-		tail -n +1 /var/log/pg_upgrade_output.d/*/* >/var/log/pg_upgrade_output.d/pg_upgrade.log || true
-		ship_logs "/var/log/pg_upgrade_output.d/pg_upgrade.log" || true
+		chown -R postgres:postgres /var/log/pg_upgrade_output.d/ || true
+		chmod -R 0750 /var/log/pg_upgrade_output.d/ || true
+
+		# Layout: pg_upgrade_output.d/<timestamp>/{log,dump}/<files>. Only log/ is
+		# appended (dump/ holds the schema dumps: large and not useful in the log).
+
+		for name in "${CURRENT_ATTEMPT_DIRS[@]}"; do
+			for file in "/var/log/pg_upgrade_output.d/$name"/log/*; do
+				append_output_file "pg_upgrade_output log file" "$file" "$LOG_FILE"
+			done
+		done
+
+		# Layout: pg_upgrade_output.d/<timestamp>/*txt. Special checks during
+		# pg_upgrade will create special TXT files at the root of this directory
+		# adding them since this is useful for debugging too
+
+		for name in "${CURRENT_ATTEMPT_DIRS[@]}"; do
+			for file in "/var/log/pg_upgrade_output.d/$name"/*.txt; do
+				append_output_file "pg_upgrade_output report filename" "$file" "$LOG_FILE"
+			done
+		done
+
+		log "end of pg_upgrade outputs"
+
 	fi
 
 	log "Restarting postgresql"
@@ -199,7 +302,7 @@ EOF
 }
 
 # EXIT trap: any exit that did not go through cleanup() (set -u abort, TERM/INT)
-# still restores the source, since step 10 left it stopped and disabled. If
+# still restores the source, since step 9 left it stopped and disabled. If
 # cleanup() already ran (or died part way under set -e), only make sure the
 # start block is gone.
 on_exit() {
@@ -217,6 +320,10 @@ on_exit() {
 		fi
 	fi
 	unblock_postgres_start || log "WARNING: failed to lift the postgres start block; check /run/systemd/system/postgresql.service.d"
+
+	# ship $LOG_FILE content to reporting project (see common.sh)
+	ship_logs "$LOG_FILE" || true
+
 	exit "$exit_code"
 }
 
@@ -369,7 +476,7 @@ function initiate_upgrade {
 						tar -xzf "$NIX_INSTALLER_PACKAGE_PATH" -C /tmp/persistent/
 						chmod +x "$NIX_INSTALLER_PATH"
 						"$NIX_INSTALLER_PATH" install --no-confirm \
-							--extra-conf "substituters = https://cache.nixos.org https://nix-postgres-artifacts.s3.amazonaws.com" \
+							--extra-conf "substituters = https://cache.nixos.org https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com" \
 							--extra-conf "trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI= cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
 					else
 						log "1.1.1. Installing Nix using the official installer"
@@ -378,7 +485,7 @@ function initiate_upgrade {
 						echo "${NIX_OFFICIAL_INSTALLER_SHA256}  ${NIX_OFFICIAL_INSTALLER}" | sha256sum -c -
 						sh "$NIX_OFFICIAL_INSTALLER" --yes --daemon --nix-extra-conf-file /dev/stdin <<EXTRA_NIX_CONF
 extra-experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 EXTRA_NIX_CONF
 						rm -f "$NIX_OFFICIAL_INSTALLER"
@@ -433,13 +540,6 @@ EXTRA_NIX_CONF
 		# Realize the closure from the binary cache and root it in the pg-upgrade
 		# profile, so a GC can't remove it mid-upgrade.
 		#
-		# The fetch can stall indefinitely on a dropped S3 connection without
-		# erroring out (its own download timeout doesn't reliably fire), so guard each
-		# attempt with a timeout and retry. Each path downloads atomically: already-
-		# registered paths are skipped on retry but an in-flight NAR restarts from
-		# 0%. Failing as a normal command (not exit 1) lets the ERR trap run cleanup
-		# and record "failed" instead of hanging.
-		#
 		# Re-check free space here: the earlier check at the top of initiate_upgrade
 		# only guarantees headroom at entry, and the tarball extraction / nix install
 		# / catalog download above can already have eaten into that reserve before
@@ -448,12 +548,12 @@ EXTRA_NIX_CONF
 
 		nix_store_ok="false"
 		for attempt in 1 2 3; do
-			if timeout -k 10s 120s nix-env --option stalled-download-timeout 60 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
+			if nix-env --option stalled-download-timeout 60 --profile /nix/var/nix/profiles/pg-upgrade --set "$STORE_PATH"; then
 				nix_store_ok="true"
 				break
 			fi
 			if [ "$attempt" -lt 3 ]; then
-				log "WARNING: nix-env --set attempt ${attempt}/3 for $STORE_PATH failed or stalled (>=120s + up to 10s kill grace); retrying"
+				log "WARNING: nix-env --set attempt ${attempt}/3 for $STORE_PATH failed; retrying"
 			else
 				log "ERROR: nix-env --set failed after 3 attempts for $STORE_PATH"
 			fi
@@ -557,10 +657,45 @@ EXTRA_NIX_CONF
 		mkdir -p "$MOUNT_POINT"
 	fi
 
+	# in prepare.sh script we copy 2 files in the /data of the TARGET
+	# to somehow 'ship them' here on the SOURCE
+	# pgsodium_root.key to be used with the pgsodium extension
+	# upgrade-reporting-credentials is the ANON jwt key used to ship_logs
+
+	# get the pgsodium_root.key from the TARGET
+	# and copy it on the SOURCE (local)
+
 	if [ -f "$MOUNT_POINT/pgsodium_root.key" ]; then
 		cp "$MOUNT_POINT/pgsodium_root.key" /etc/postgresql-custom/pgsodium_root.key
 		chown postgres:postgres /etc/postgresql-custom/pgsodium_root.key
-		chmod 600 /etc/postgresql-custom/pgsodium_root.key
+		chmod 640 /etc/postgresql-custom/pgsodium_root.key
+	fi
+
+	# get the upgrade-reporting-credentials.target from the TARGET
+	# and move it on the SOURCE (local) only if one is existing prior
+	# if not, delete it from the MOUNT_POINT
+
+	if [ -f "$MOUNT_POINT/upgrade-reporting-credentials.target" ]; then
+		if [ -f /root/upgrade-reporting-credentials ]; then
+			# the fresh ANON key will replace a potentially old and unvalid one
+			# preventing the logs to be shipped (curl post would then fail).
+			# Optional feature: never fail the upgrade because of it.
+			if mv -f /root/upgrade-reporting-credentials /root/upgrade-reporting-credentials.bkp &&
+				mv "$MOUNT_POINT/upgrade-reporting-credentials.target" /root/upgrade-reporting-credentials; then
+				chown root:root /root/upgrade-reporting-credentials || true
+				chmod 600 /root/upgrade-reporting-credentials || true
+				# shellcheck disable=SC2034
+				REPORTING_ANON_KEY=$(cat /root/upgrade-reporting-credentials) || true
+			else
+				log "WARNING: could not install the new reporting credentials; keeping the previous ones"
+				# restore the old key if the first mv succeeded but the second failed
+				if [ ! -f /root/upgrade-reporting-credentials ] && [ -f /root/upgrade-reporting-credentials.bkp ]; then
+					mv /root/upgrade-reporting-credentials.bkp /root/upgrade-reporting-credentials || true
+				fi
+			fi
+		else
+			rm -f "$MOUNT_POINT/upgrade-reporting-credentials.target" || true
+		fi
 	fi
 
 	log "7. Disabling extensions and generating post-upgrade script"
@@ -586,21 +721,6 @@ EXTRA_NIX_CONF
 		export LD_LIBRARY_PATH="${PGLIBNEW}"
 	fi
 
-	log "9. Creating new data directory, initializing database"
-	chown -R postgres:postgres "$MOUNT_POINT/"
-	rm -rf "${PGDATANEW:?}/"
-
-	if [ "$IS_NIX_UPGRADE" = "true" ]; then
-		if [[ ${PGVERSION%%.*} -ge 16 ]]; then
-			LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 LC_COLLATE=en_US.UTF-8 LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -c ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh && $PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG --encoding=$SERVER_ENCODING --locale-provider=icu --icu-locale=en_US.UTF-8 -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
-		else
-			LC_ALL=en_US.UTF-8 LC_CTYPE=$SERVER_LC_CTYPE LC_COLLATE=$SERVER_LC_COLLATE LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -c ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh && $PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG --encoding=$SERVER_ENCODING --lc-collate=$SERVER_LC_COLLATE --lc-ctype=$SERVER_LC_CTYPE -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
-		fi
-	else
-		su -c "$PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
-
-	fi
-
 	# This line avoids the need to supply the supabase_admin password on the old
 	# instance, since pg_upgrade connects to the db as supabase_admin using unix
 	# sockets, which is gated behind scram-sha-256 per pg_hba.conf.j2. The new
@@ -622,6 +742,10 @@ $(cat /etc/postgresql/pg_hba.conf)" >/etc/postgresql/pg_hba.conf
 	if [[ ${OLD_PGVERSION%%.*} -le 15 && ${PGVERSION%%.*} -ge 16 ]]; then
 		sed -i '/^db_user_namespace/d' "$TMP_CONFIG"
 	fi
+
+	# The site profile link (/nix/var/nix/profiles/site/lib/postgresql) holds extensions (supautils) built for the old major version, which the new cluster can't load.
+	# Without this config both clusters load the copies bundled with their own postgres package from $libdir.
+	sed -i '/^dynamic_library_path/d' "$TMP_CONFIG"
 
 	chown postgres:postgres "$TMP_CONFIG"
 
@@ -646,13 +770,7 @@ EOF
 		UPGRADE_COMMAND=". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh && $UPGRADE_COMMAND"
 	fi
 
-	if [[ ${PGVERSION%%.*} -ge 16 ]]; then
-		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND --check" -s "$SHELL" postgres
-	else
-		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LC_CTYPE=$SERVER_LC_CTYPE LC_COLLATE=$SERVER_LC_COLLATE LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND --check" -s "$SHELL" postgres
-	fi
-
-	log "10. Stopping postgres; running pg_upgrade"
+	log "9. Stopping SOURCE postgres and ensuring it says stopped"
 	# Extra work to ensure postgres is actually stopped
 	#  Mostly needed for PG12 projects with odd systemd unit behavior
 	if [ -z "$IS_CI" ]; then
@@ -668,9 +786,85 @@ EOF
 		CI_stop_postgres
 	fi
 
+	#CHECKSUM_FLAG="--data-checksums" if the SOURCE cluster has checksums
+	#CHECKSUM_FLAG=""                 if the SOURCE doesn't have them (yet)
+	#                                 in this case the following code adds them
+
+	if [[ $CHECKSUM_FLAG == "" ]]; then
+
+		# old db hasn't got checksum, we will enable it its overall size
+		# (${PGDATAOLD}) is <= 20 Gb
+
+		# 20 gb = 20 x 1024 x 1024 = 20971520
+		MAX_SIZE=$((20 * 1024 * 1024))
+
+		PGDATAOLD_SIZE=$(du -skL "${PGDATAOLD}" | cut -f1)
+
+		if [[ $PGDATAOLD_SIZE -le $MAX_SIZE ]]; then
+
+			log "9.1. adding checksums to SOURCE PG (<20 Gb)"
+
+			# pg_checksums -e does not verify existing pages. A run over
+			# MAX_DURATION won't fail the upgrade, and let the database without
+			# checksums enabled
+
+			MAX_DURATION="10m"
+			KILL_AFTER="15s"
+			STATUS=0
+			timeout -k "${KILL_AFTER}" "${MAX_DURATION}" "${PGBINOLD}"/pg_checksums -e "${PGDATAOLD}" || STATUS=$?
+
+			case $STATUS in
+			0)
+				log "adding checksums SUCCEEDED."
+				CHECKSUM_FLAG="--data-checksums"
+				;;
+			124 | 137)
+				log "adding checksums FAILED. Max time (${MAX_DURATION}) reached!"
+				CHECKSUM_FLAG=""
+				;;
+			*)
+				log "adding checksums FAILED with error code ${STATUS}!"
+				CHECKSUM_FLAG=""
+				;;
+			esac
+
+		else
+
+			log "9.1. did *not* add checksums to SOURCE PG: size $PGDATAOLD_SIZE > 20 Gb!"
+
+		fi
+
+	else
+
+		log "9.1. checksums already present on SOURCE"
+
+	fi
+
+	log "10. Creating new data directory, initializing database"
+	chown -R postgres:postgres "$MOUNT_POINT/"
+	rm -rf "${PGDATANEW:?}/"
+
+	if [ "$IS_NIX_UPGRADE" = "true" ]; then
+		if [[ ${PGVERSION%%.*} -ge 16 ]]; then
+			LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 LC_COLLATE=en_US.UTF-8 LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -c ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh && $PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG --encoding=$SERVER_ENCODING --locale-provider=icu --icu-locale=en_US.UTF-8 -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
+		else
+			LC_ALL=en_US.UTF-8 LC_CTYPE=$SERVER_LC_CTYPE LC_COLLATE=$SERVER_LC_COLLATE LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -c ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh && $PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG --encoding=$SERVER_ENCODING --lc-collate=$SERVER_LC_COLLATE --lc-ctype=$SERVER_LC_CTYPE -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
+		fi
+	else
+		su -c "$PGBINNEW/initdb --allow-group-access $CHECKSUM_FLAG -L $PGSHARENEW -D $PGDATANEW/ --username=supabase_admin" -s "$SHELL" postgres
+	fi
+
+	log "11. pg_upgrade --check(ing) compatibility of old/new clusters"
+	if [[ ${PGVERSION%%.*} -ge 16 ]]; then
+		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND --check" -s "$SHELL" postgres
+	else
+		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LC_CTYPE=$SERVER_LC_CTYPE LC_COLLATE=$SERVER_LC_COLLATE LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND --check" -s "$SHELL" postgres
+	fi
+
 	start_pid_lock_watcher
 
-	# Start the old PostgreSQL instance with version-specific options
+	# Start the pg_upgrade from PGDATAOLD to PGDATANEW..
+	log "12. pg_upgrade PGDATAOLD to PGDATANEW"
 	if [[ ${PGVERSION%%.*} -ge 16 ]]; then
 		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND" -s "$SHELL" postgres
 	else
@@ -682,7 +876,7 @@ EOF
 	fi
 
 	# copying custom configurations
-	log "11. Copying custom configurations"
+	log "13. Copying custom configurations"
 	mkdir -p "$MOUNT_POINT/conf"
 	cp -R /etc/postgresql-custom/* "$MOUNT_POINT/conf/"
 	# removing supautils config as to allow the latest one provided by the latest image to be used
@@ -693,12 +887,12 @@ EOF
 	rm -f "$MOUNT_POINT/conf/wal-g.conf"
 
 	# copy sql files generated by pg_upgrade
-	log "12. Copying sql files generated by pg_upgrade"
+	log "14. Copying sql files generated by pg_upgrade"
 	mkdir -p "$MOUNT_POINT/sql"
 	cp /tmp/pg_upgrade/*.sql "$MOUNT_POINT/sql/" || true
 	chown -R postgres:postgres "$MOUNT_POINT/sql/"
 
-	log "13. Cleaning up"
+	log "15. Cleaning up"
 	cleanup "complete"
 }
 
@@ -706,8 +900,8 @@ trap cleanup ERR
 
 echo "running" >/tmp/pg-upgrade-status
 if [ -z "$IS_CI" ] && [ -z "$IS_LOCAL_UPGRADE" ]; then
-	initiate_upgrade >>"$LOG_FILE" 2>&1 &
-	log "Upgrade initiate job completed"
+	log "initiate.sh started"
+	initiate_upgrade &
 else
 	rm -f /tmp/pg-upgrade-status
 	initiate_upgrade

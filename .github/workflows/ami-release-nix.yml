@@ -1,4 +1,4 @@
-name: Release AMI Nix
+name: Release AMI
 
 on:
   push:
@@ -32,8 +32,27 @@ jobs:
       - name: Set PostgreSQL versions
         id: set-versions
         run: |
-          VERSIONS=$(nix run nixpkgs#yq-go -- -o=json -I=0 '.postgres_major' ansible/vars.yml)
+          VERSIONS=$(nix run --inputs-from . nixpkgs#yq-go -- -o=json -I=0 '.postgres_major' ansible/vars.yml)
           echo "postgres_versions=$VERSIONS" >> "$GITHUB_OUTPUT"
+
+      # Check the release tags before the build, so a version that is already tagged on another commit fails fast.
+      # The tag job creates the tags once the images are built.
+      - name: Check release tags
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rc=0
+          while read -r version; do
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
+              --jq ".[] | select(.ref == \"refs/tags/$version\") | .object.sha")
+            if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+              echo "::error::tag $version already points at $existing, not $GITHUB_SHA"
+              rc=1
+            fi
+          done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
+          exit "$rc"
 
   build:
     needs: prepare
@@ -41,12 +60,8 @@ jobs:
       fail-fast: false
       matrix:
         postgres_version: ${{ fromJson(needs.prepare.outputs.postgres_versions) }}
-        target:
-          - arch: amd64
-            runner: blacksmith-2vcpu-ubuntu-2404
-          - arch: arm64
-            runner: blacksmith-2vcpu-ubuntu-2404-arm
-    runs-on: ${{ matrix.target.runner }}
+        arch: [amd64, arm64]
+    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
@@ -63,7 +78,7 @@ jobs:
           fi
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.DEV_AWS_ROLE }}
           output-credentials: true
@@ -82,13 +97,21 @@ jobs:
         with:
           flake_input: ${{ vars.GIT_SHA_FROM_FLAKE_INPUT }}
 
+      - name: Presign supa-tripwire archive
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          url=$(ci/presign-supa-tripwire.sh "$ARCH")
+          echo "::add-mask::$url"
+          echo "SUPA_TRIPWIRE_URL=$url" >>"$GITHUB_ENV"
+
       - name: Build AMI
         id: build-ami
         env:
           AWS_MAX_ATTEMPTS: 10
           AWS_RETRY_MODE: adaptive
           AMI_RELEASE: "true"
-          arch: ${{ matrix.target.arch }}
+          arch: ${{ matrix.arch }}
           git_sha: ${{ github.sha }}
           packages_git_sha: ${{ steps.resolve-git-sha.outputs.sha }}
           postgres_major_version: ${{ matrix.postgres_version }}
@@ -110,16 +133,10 @@ jobs:
             echo "POSTGRES_SUPABASE_VERSION=$POSTGRES_SUPABASE_VERSION"
           } >>"$GITHUB_ENV"
 
-          if [ "${{ matrix.target.arch }}" = "amd64" ]; then
-            {
-              echo "ARCH_SUFFIX=-x86"
-              echo "RELEASE_TAG=${POSTGRES_SUPABASE_VERSION}-x86"
-            } >>"$GITHUB_ENV"
+          if [ "${{ matrix.arch }}" = "amd64" ]; then
+            echo "ARCH_SUFFIX=-x86" >>"$GITHUB_ENV"
           else
-            {
-              echo "ARCH_SUFFIX="
-              echo "RELEASE_TAG=${POSTGRES_SUPABASE_VERSION}"
-            } >>"$GITHUB_ENV"
+            echo "ARCH_SUFFIX=" >>"$GITHUB_ENV"
           fi
 
       - name: Create nix flake revision tarball
@@ -131,7 +148,7 @@ jobs:
           tar -czf "/tmp/pg_binaries.tar.gz" -C "/tmp/pg_upgrade_bin" .
 
       - name: configure aws credentials - staging
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.DEV_AWS_ROLE }}
 
@@ -142,7 +159,7 @@ jobs:
           aws s3 cp /tmp/pg_binaries.tar.gz "s3://${{ secrets.ARTIFACTS_BUCKET }}/upgrades$ARCH_SUFFIX/postgres/supabase-postgres-$POSTGRES_SUPABASE_VERSION/upgrade_bundle.tar.gz"
 
       - name: configure aws credentials - prod
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.PROD_AWS_ROLE }}
 
@@ -153,13 +170,13 @@ jobs:
           aws s3 cp /tmp/pg_binaries.tar.gz "s3://${{ secrets.PROD_ARTIFACTS_BUCKET }}/upgrades$ARCH_SUFFIX/postgres/supabase-postgres-$POSTGRES_SUPABASE_VERSION/upgrade_bundle.tar.gz"
 
       - name: GitHub OIDC Auth
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: arn:aws:iam::279559813984:role/supabase-github-oidc-role
           role-session-name: shared-services-jump
 
       - name: Assume destination role
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: arn:aws:iam::279559813984:role/supabase-nix-catalog-artifacts-role-6387512
           role-skip-session-tagging: true
@@ -207,49 +224,69 @@ jobs:
             aws s3 cp - "s3://${{ secrets.SHARED_AWS_ARTIFACTS_BUCKET }}/nix-catalog/latest/${SYSTEM}/${SITE_ENV_NAME}" <<< "$GIT_SHA"
           fi
 
-      - name: Create release
-        uses: softprops/action-gh-release@v3.0.3
-        with:
-          name: ${{ env.RELEASE_TAG }}
-          tag_name: ${{ env.RELEASE_TAG }}
-          target_commitish: ${{ github.sha }}
-
-      - name: Create CLI tag for PG 17 & Trigger Release
-        if: matrix.postgres_version == '17' && matrix.target.arch == 'arm64' && github.event_name != 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          CLI_TAG="v${POSTGRES_SUPABASE_VERSION}-cli"
-          echo "Creating CLI tag: ${CLI_TAG}"
-          git tag "${CLI_TAG}" "${{ github.sha }}"
-          git push origin "${CLI_TAG}"
-
-          echo "Triggering Release Workflow: ${CLI_TAG}"
-          gh workflow run cli-release.yml \
-            --ref "${CLI_TAG}" \
-            -f version="${CLI_TAG}"
-
       - name: Trigger pg_upgrade_scripts workflow
-        if: matrix.target.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run publish-nix-pgupgrade-scripts.yml \
-            --ref "${{ github.ref_name }}" \
-            -f postgresVersion="$POSTGRES_SUPABASE_VERSION"
+          set -euo pipefail
+          # The publish workflows read the release versions from postgresVersion as a git rev.
+          # Pass this commit rather than the version, because branch builds have no release tag.
+          out=$(
+            gh workflow run publish-nix-pgupgrade-scripts.yml \
+              --ref "${{ github.ref_name }}" \
+              -f postgresVersion="${{ github.sha }}" \
+              ;
+          )
+          echo "$out"
+          run_id=$(grep -oE 'actions/runs/[0-9]+' <<<"$out" | tail -n1 | cut -d/ -f3 || true)
+          if [[ -z "$run_id" ]]; then
+            echo "::error::could not determine run id of dispatched pg_upgrade_scripts workflow"
+            exit 1
+          fi
+          echo "PG_UPGRADE_SCRIPTS_RUN_ID=$run_id" >>"$GITHUB_ENV"
 
       - name: Trigger pg_upgrade_bin flake version workflow
-        if: matrix.target.arch == 'arm64'
+        if: matrix.arch == 'arm64'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run publish-nix-pgupgrade-bin-flake-version.yml \
-            --ref "${{ github.ref_name }}" \
-            -f postgresVersion="$POSTGRES_SUPABASE_VERSION"
+          set -euo pipefail
+          # Pass this commit for the same reason as the pg_upgrade_scripts dispatch above.
+          out=$(
+            gh workflow run publish-nix-pgupgrade-bin-flake-version.yml \
+              --ref "${{ github.ref_name }}" \
+              -f postgresVersion="${{ github.sha }}" \
+              ;
+          )
+          echo "$out"
+          run_id=$(grep -oE 'actions/runs/[0-9]+' <<<"$out" | tail -n1 | cut -d/ -f3 || true)
+          if [[ -z "$run_id" ]]; then
+            echo "::error::could not determine run id of dispatched pg_upgrade_bin flake version workflow"
+            exit 1
+          fi
+          echo "PG_UPGRADE_BIN_RUN_ID=$run_id" >>"$GITHUB_ENV"
+
+      - name: Wait for pg_upgrade publish workflows
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          rc=0
+          for run_id in "$PG_UPGRADE_SCRIPTS_RUN_ID" "$PG_UPGRADE_BIN_RUN_ID"; do
+            echo "Waiting for ${{ github.server_url }}/${{ github.repository }}/actions/runs/$run_id"
+            if ! gh run watch "$run_id" --exit-status --interval 30 >/dev/null; then
+              echo "::error::dispatched workflow run $run_id failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/$run_id"
+              rc=1
+            fi
+          done
+          exit "$rc"
 
       - name: Slack Notification on Failure
         if: ${{ failure() }}
-        uses: slackapi/slack-github-action@v4.0.0
+        uses: slackapi/slack-github-action@v4.1.0
         with:
           webhook: ${{ secrets.SLACK_NOTIFICATIONS_WEBHOOK }}
           webhook-type: incoming-webhook
@@ -266,7 +303,7 @@ jobs:
 
       - name: Configure AWS credentials for cleanup
         if: always()
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.DEV_AWS_ROLE }}
 
@@ -274,4 +311,32 @@ jobs:
         if: always()
         env:
           OK_TO_DESTROY: "false"
-        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.target.arch }}-${{ github.run_id }}"
+        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
+
+  tag:
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7.0.1
+
+      - name: Create release tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rc=0
+          while read -r version; do
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
+              --jq ".[] | select(.ref == \"refs/tags/$version\") | .object.sha")
+            if [[ -z "$existing" ]]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$version" -f sha="$GITHUB_SHA" >/dev/null
+              echo "Created tag $version at $GITHUB_SHA"
+            elif [[ "$existing" != "$GITHUB_SHA" ]]; then
+              # The prepare job checked this, but someone may have created the tag during the build.
+              echo "::error::tag $version already points at $existing, not $GITHUB_SHA"
+              rc=1
+            fi
+          done < <(awk '/^  postgres/ {gsub(/"/, "", $2); print $2}' ansible/postgres_release.yml)
+          exit "$rc"

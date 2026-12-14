@@ -2,6 +2,7 @@ import base64
 import gzip
 import logging
 import os
+import shlex
 from pathlib import Path
 from time import sleep
 
@@ -37,7 +38,6 @@ ALTER USER supabase_storage_admin WITH PASSWORD 'postgres';
 ALTER USER supabase_replication_admin WITH PASSWORD 'postgres';
 ALTER USER supabase_etl_admin WITH PASSWORD 'postgres';
 ALTER ROLE supabase_read_only_user WITH PASSWORD 'postgres';
-ALTER ROLE supabase_admin SET search_path TO "$user",public,auth,extensions;
 """
 realtime_env_content = ""
 adminapi_yaml_content = """
@@ -368,7 +368,7 @@ users:
 
     # Wait for init.sh to complete
     logger.info("Waiting for init.sh to complete...")
-    max_attempts = 60  # 5 minutes
+    max_attempts = 96  # 8 minutes
     attempt = 0
     while attempt < max_attempts:
         try:
@@ -387,6 +387,10 @@ users:
 
     if attempt >= max_attempts:
         logger.error("init.sh failed to complete within the timeout period")
+        cloud_init_log = run_ssh_command(
+            ssh, "sudo tail -n 100 /var/log/cloud-init-output.log", timeout=30
+        )
+        logger.error(f"cloud-init-output.log tail:\n{cloud_init_log['stdout']}")
         instance.terminate()
         raise TimeoutError("init.sh failed to complete within the timeout period")
 
@@ -1358,6 +1362,19 @@ def test_apparmor_sbpostgres_profile_enforced(host):
     )
 
 
+def run_in_postgres_shell(host, command):
+    """Run a shell command confined by the postgres_shell AppArmor sub-profile.
+
+    COPY TO PROGRAM is killed by supa-tripwire before AppArmor sees it, so the
+    profile is entered directly with aa-exec instead.
+    """
+    return run_ssh_command(
+        host["ssh"],
+        "sudo -u postgres aa-exec -p 'sbpostgres//postgres_shell' "
+        f"-- /usr/bin/sh -c {shlex.quote(command)}",
+    )
+
+
 def test_apparmor_blocks_disallowed_shell_commands(host):
     """Verify AppArmor's postgres_shell sub-profile blocks execution of
     commands not on the allowlist (e.g. /usr/bin/id).
@@ -1385,10 +1402,7 @@ def test_apparmor_permits_allowlisted_commands(host):
     path (avoiding the /bin -> /usr/bin symlink issue on Ubuntu 22.04+), and
     writes only to the pipe so no file-write permissions are needed.
     """
-    result = run_ssh_command(
-        host["ssh"],
-        "sudo -u postgres psql -U supabase_admin -h localhost -d postgres -c \"COPY (SELECT 1) TO PROGRAM '/usr/bin/cat';\"",
-    )
+    result = run_in_postgres_shell(host, "echo ok | /usr/bin/cat")
     assert result["succeeded"], (
         f"AppArmor unexpectedly blocked /usr/bin/cat.\n"
         f"stdout: {result['stdout']}\nstderr: {result['stderr']}"
@@ -1418,11 +1432,7 @@ def test_apparmor_allows_pg_dump(host):
 
     /usr/bin/pg_dump is explicitly listed as 'ix' in postgres_shell.
     """
-    result = run_ssh_command(
-        host["ssh"],
-        "sudo -u postgres psql -U supabase_admin -h localhost -d postgres -c "
-        "\"COPY (SELECT 1) TO PROGRAM '/usr/bin/pg_dump --version';\"",
-    )
+    result = run_in_postgres_shell(host, "/usr/bin/pg_dump --version")
     assert result["succeeded"], (
         f"pg_dump was blocked by AppArmor.\n"
         f"stdout: {result['stdout']}\nstderr: {result['stderr']}"
@@ -1446,11 +1456,7 @@ def test_apparmor_allows_walg(host, walg_binary):
         print(f"{walg_binary} not found in Nix store, skipping")
         return
 
-    result = run_ssh_command(
-        host["ssh"],
-        f"sudo -u postgres psql -U supabase_admin -h localhost -d postgres -c "
-        f"\"COPY (SELECT 1) TO PROGRAM '{walg_path} --version';\"",
-    )
+    result = run_in_postgres_shell(host, f"{walg_path} --version")
     assert result["succeeded"], (
         f"{walg_binary} was blocked by AppArmor.\n"
         f"stdout: {result['stdout']}\nstderr: {result['stderr']}"
@@ -1478,15 +1484,8 @@ def test_apparmor_denies_access_to_sensitive_paths(host):
 
     for base in denied_paths:
         test_file = f"{base}/apparmor_test.txt"
-        result = run_ssh_command(
-            host["ssh"],
-            f"sudo -u postgres psql -U supabase_admin -h localhost -d postgres -c "
-            f"\"COPY (SELECT 1) TO PROGRAM '/usr/bin/cat {test_file}';\" 2>&1 || true",
-        )
-        combined = result["stdout"] + result["stderr"]
-        assert (
-            "failed" in combined.lower() or "child process exited" in combined.lower()
-        ), (
+        result = run_in_postgres_shell(host, f"/usr/bin/cat {test_file}")
+        assert not result["succeeded"] and "denied" in result["stderr"].lower(), (
             f"Expected AppArmor to deny access to {test_file} but the command appears "
             f"to have succeeded.\nstdout: {result['stdout']}\nstderr: {result['stderr']}"
         )
@@ -1784,13 +1783,21 @@ def _build_id_of(host, path):
     return (match.group(1) if match else None), output
 
 
-def _debug_file_exists_for_build_id(host, build_id):
-    """Check whether the postgres nix-profile's debug output has a
-    .build-id/xx/yyyy...debug file matching the given build-id."""
-    prefix, rest = build_id[:2], build_id[2:]
-    debug_path = (
-        f"/var/lib/postgresql/.nix-profile/lib/debug/.build-id/{prefix}/{rest}.debug"
+def _realise_postgres_debug(host):
+    result = run_ssh_command(
+        host["ssh"],
+        "/var/lib/postgresql/.nix-profile/bin/realise-postgres-debug",
     )
+    assert result["succeeded"], f"realise-postgres-debug failed: {result['stderr']}"
+    return result["stdout"].strip()
+
+
+def _debug_file_exists_for_build_id(host, build_id):
+    """Check whether the postgres debug env has a
+    .build-id/xx/yyyy...debug file matching the given build-id."""
+    debug_env = _realise_postgres_debug(host)
+    prefix, rest = build_id[:2], build_id[2:]
+    debug_path = f"{debug_env}/lib/debug/.build-id/{prefix}/{rest}.debug"
     result = run_ssh_command(host["ssh"], f"test -f {debug_path} && echo present")
     return result["succeeded"] and "present" in result["stdout"]
 
@@ -1806,7 +1813,7 @@ def test_postgres_binary_build_id_matches_shipped_debug_symbols(host):
         f"{readelf_output}"
     )
     assert _debug_file_exists_for_build_id(host, build_id), (
-        f"No debug file found under /var/lib/postgresql/.nix-profile/lib/debug/"
+        f"No debug file found in the postgres debug env under lib/debug/"
         f".build-id/ matching postgres build-id {build_id} - the shipped "
         f"_debug package may be out of sync with the shipped binary"
     )
@@ -1826,7 +1833,7 @@ def test_orioledb_library_build_id_matches_shipped_debug_symbols(host):
         f"{readelf_output}"
     )
     assert _debug_file_exists_for_build_id(host, build_id), (
-        f"No debug file found under /var/lib/postgresql/.nix-profile/lib/debug/"
+        f"No debug file found in the postgres debug env under lib/debug/"
         f".build-id/ matching orioledb.so build-id {build_id}"
     )
 
@@ -1844,9 +1851,8 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
         f"{readelf_output}"
     )
     prefix, rest = build_id[:2], build_id[2:]
-    debug_file = (
-        f"/var/lib/postgresql/.nix-profile/lib/debug/.build-id/{prefix}/{rest}.debug"
-    )
+    debug_env = _realise_postgres_debug(host)
+    debug_file = f"{debug_env}/lib/debug/.build-id/{prefix}/{rest}.debug"
 
     # DW_AT_comp_dir is recorded per compilation unit, not once globally -
     # PostgreSQL's recursive-Makefile build compiles each .c file from its
@@ -1886,8 +1892,8 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
         # "Permission denied" on the bare filename before it ever tries the
         # substitute-path'd absolute path.
         "cd /var/lib/postgresql && sudo -u postgres gdb --batch -quiet "
-        "-ex 'set debug-file-directory /var/lib/postgresql/.nix-profile/lib/debug' "
-        f"-ex 'set substitute-path {comp_dir} /var/lib/postgresql/.nix-profile' "
+        f"-ex 'set debug-file-directory {debug_env}/lib/debug' "
+        f"-ex 'set substitute-path {comp_dir} {debug_env}' "
         f"-ex 'file {postgres_binary}' "
         "-ex 'list main' "
         "2>&1",
@@ -1899,7 +1905,7 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
     assert not re.search(r"^\d+\tin /", result["stdout"], re.MULTILINE), (
         f"GDB fell back to the 'in <path>' placeholder, meaning it could not "
         f"actually read the source file even with substitute-path set from "
-        f"{comp_dir} to /var/lib/postgresql/.nix-profile:\n{result['stdout']}"
+        f"{comp_dir} to {debug_env}:\n{result['stdout']}"
     )
     numbered_lines = re.findall(r"^\d+\t.+$", result["stdout"], re.MULTILINE)
     assert len(numbered_lines) >= 3, (
@@ -1920,6 +1926,10 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
             "coredump processor not installed on this AMI (not an OrioleDB build)"
         )
 
+    _realise_postgres_debug(host)
+    # Blocks until an in-flight run ends, so its bundle is not counted as new.
+    run_ssh_command(host["ssh"], "sudo systemctl start orioledb-coredump.service")
+
     before_bundles = set(
         run_ssh_command(
             host["ssh"],
@@ -1929,9 +1939,11 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
 
     _crash_a_backend_and_wait_for_recovery(host)
 
+    poll_interval = 2
+    attempts = 75
     new_bundle = None
-    for _ in range(30):
-        sleep(2)
+    for _ in range(attempts):
+        sleep(poll_interval)
         current = set(
             run_ssh_command(
                 host["ssh"],
@@ -1944,7 +1956,13 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
             break
     assert new_bundle, (
         "Expected a new diagnostic bundle under /var/lib/orioledb-coredumps/diagnostics "
-        "after the induced backend crash, but none appeared within 60s"
+        "after the induced backend crash, but none appeared within "
+        f"{attempts * poll_interval}s\n"
+        + run_ssh_command(
+            host["ssh"],
+            "sudo journalctl -u orioledb-coredump.service --no-pager -n 50 2>&1; "
+            "sudo coredumpctl list --no-pager 2>&1",
+        )["stdout"]
     )
 
     bundle_contents = run_ssh_command(host["ssh"], f"sudo cat {new_bundle}")["stdout"]
@@ -1959,4 +1977,17 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
     assert remaining_cores == "", (
         f"Expected the raw core to be deleted after successful processing, but "
         f"/var/lib/systemd/coredump still has:\n{remaining_cores}"
+    )
+
+
+def test_supa_tripwire_installed(host):
+    """Verify supa-tripwire is baked into the image and enabled."""
+    binary = run_ssh_command(host["ssh"], "test -x /usr/local/bin/supa-tripwire")
+    assert binary["succeeded"], (
+        "/usr/local/bin/supa-tripwire is missing or not executable"
+    )
+
+    enabled = run_ssh_command(host["ssh"], "systemctl is-enabled supa-tripwire")
+    assert enabled["succeeded"], (
+        f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
     )

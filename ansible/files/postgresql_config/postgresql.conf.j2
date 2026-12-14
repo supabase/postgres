@@ -697,7 +697,7 @@ jit_provider = 'llvmjit'		# JIT library to use
 
 # - Other Defaults -
 
-dynamic_library_path = '/nix/var/nix/profiles/site/lib/postgresql:$libdir'
+#dynamic_library_path = '$libdir'
 #gin_fuzzy_search_limit = 0
 
 #------------------------------------------------------------------------------
@@ -756,6 +756,9 @@ dynamic_library_path = '/nix/var/nix/profiles/site/lib/postgresql:$libdir'
 
 #include_if_exists = '...'		# include file only if it exists
 #include = '...'			# include file
+
+# Supabase Platform Defaults
+include_if_exists = '/etc/postgresql-custom/platform-defaults.conf'
 
 # Automatically generated optimizations
 #include = '/etc/postgresql-custom/generated-optimizations.conf'

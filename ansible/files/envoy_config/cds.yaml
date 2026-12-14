@@ -1,5 +1,5 @@
 resources:
-  - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
+  - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
     name: admin_api
     load_assignment:
       cluster_name: admin_api
@@ -20,7 +20,12 @@ resources:
             budget_percent:
               value: 100
             min_retry_concurrency: 100
-  - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
+    transport_socket:
+      name: envoy.transport_sockets.tls
+      typed_config:
+        "@type": >-
+          type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+  - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
     name: gotrue
     load_assignment:
       cluster_name: gotrue
@@ -41,7 +46,7 @@ resources:
             budget_percent:
               value: 100
             min_retry_concurrency: 100
-  - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
+  - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
     name: postgrest
     load_assignment:
       cluster_name: postgrest
@@ -62,7 +67,7 @@ resources:
             budget_percent:
               value: 100
             min_retry_concurrency: 100
-  - '@type': type.googleapis.com/envoy.config.cluster.v3.Cluster
+  - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
     name: postgrest_admin
     load_assignment:
       cluster_name: postgrest_admin
@@ -83,4 +88,24 @@ resources:
             budget_percent:
               value: 100
             min_retry_concurrency: 100
-
+  - "@type": type.googleapis.com/envoy.config.cluster.v3.Cluster
+    name: db_integrity_agent
+    load_assignment:
+      cluster_name: db_integrity_agent
+      endpoints:
+        - lb_endpoints:
+            - endpoint:
+                address:
+                  socket_address:
+                    address: 127.0.0.1
+                    port_value: 8095
+    circuit_breakers:
+      thresholds:
+        - priority: DEFAULT
+          max_connections: 10000
+          max_pending_requests: 10000
+          max_requests: 10000
+          retry_budget:
+            budget_percent:
+              value: 100
+            min_retry_concurrency: 100

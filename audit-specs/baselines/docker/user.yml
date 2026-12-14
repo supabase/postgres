@@ -1,0 +1,12 @@
+# User baseline for Docker images
+# Exact IDs are checked only for accounts pinned during build
+user:
+  # PostgreSQL ecosystem
+  postgres:
+    exists: true
+    uid: 100
+    gid: 101
+  wal-g:
+    exists: true
+    uid: 101
+    gid: 102
