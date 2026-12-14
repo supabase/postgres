@@ -11,7 +11,7 @@ buildGo126Module (finalAttrs: {
     owner = "multigres";
     repo = "multigres";
     rev = finalAttrs.version;
-    hash = "sha256-3ZVuuuFwUGQRfOGSnPirVXoq+MiHeBRAZ+yCgVosVeY=";
+    hash = "sha256-lkB/7TbC2WnienWdBTKmH++8QhAR0T7pSZ7lgAyIZfY=";
   };
   subPackages = [ "go/cmd/pgctld" ];
   env.CGO_ENABLED = "0";
