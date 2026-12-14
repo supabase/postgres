@@ -130,6 +130,7 @@
               inherit (self'.packages) supabase-groonga mecab-naist-jdic;
               rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
               switch-ext-version = extCallPackage ./switch-ext-version.nix { };
+              mkMultiVersionExtension = extCallPackage ../ext/mk-multi-version-extension.nix { };
               overlayfs-on-package = extCallPackage ./overlayfs-on-package.nix { };
             }
           );
