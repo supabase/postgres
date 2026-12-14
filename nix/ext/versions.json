@@ -30,14 +30,6 @@
     }
   },
   "pg_jsonschema": {
-    "0.1.0": {
-      "postgresql": ["12", "13", "14"],
-      "hash": "sha256-wd05ARaV88BhKxsKkdrEE7yEadOKlCCdmhK3F6tNmsM="
-    },
-    "0.1.1": {
-      "postgresql": ["12", "13", "14"],
-      "hash": "sha256-9jdOReqfObjEG/Gxb9fI9v/5XtqCF8WErsDL+WlOl0g="
-    },
     "0.2.0": {
       "postgresql": ["15"],
       "hash": "sha256-57gZbUVi8P4EB8T0P19JBVXcetQcr6IxuIx96NNFA/0=",
@@ -560,7 +552,7 @@
       "hash": "sha256-Nmb7XLqQflYZfqj0yrewfb1Hl5YgEB5wfjBunPwIuOU="
     }
   },
-  "pg_plan_filter": {
+  "plan_filter": {
     "0.1": {
       "postgresql": ["15", "17"],
       "rev": "5081a7b5cb890876e67d8e7486b6a64c38c9a492",

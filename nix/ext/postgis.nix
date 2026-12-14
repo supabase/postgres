@@ -46,6 +46,9 @@ let
   gdal = callPackage ./gdal.nix { inherit postgresql; };
   pname = "postgis";
 
+  # renovate: datasource=github-tags depName=postgis packageName=postgis/postgis
+  upstreamLatestVersion = "3.3.7";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -241,6 +244,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 (buildEnv {
   name = pname;
   paths = packages;

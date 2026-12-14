@@ -134,6 +134,6 @@ The following environment variables are used:
 # Show available commands
 nix run .#show-commands
 
-# Update README with latest command information
-nix run .#update-readme
+# Print current Postgres and extension versions as JSON
+cat "$(nix build .#versions --no-link --print-out-paths)"
 ```

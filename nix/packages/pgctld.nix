@@ -1,12 +1,18 @@
 {
   lib,
   buildGo126Module,
-  multigres-src,
+  fetchFromGitHub,
 }:
-buildGo126Module {
+buildGo126Module (finalAttrs: {
   pname = "pgctld";
-  version = multigres-src.rev;
-  src = multigres-src;
+  # renovate: datasource=git-refs depName=multigres packageName=https://github.com/multigres/multigres currentValue=main depType=no-wait
+  version = "ae9c2df44eb2fa426ae57871292e46fdeb154233";
+  src = fetchFromGitHub {
+    owner = "multigres";
+    repo = "multigres";
+    rev = finalAttrs.version;
+    hash = "sha256-lkB/7TbC2WnienWdBTKmH++8QhAR0T7pSZ7lgAyIZfY=";
+  };
   subPackages = [ "go/cmd/pgctld" ];
   env.CGO_ENABLED = "0";
   ldflags = [ ];
@@ -28,4 +34,4 @@ buildGo126Module {
     license = lib.licenses.asl20;
     platforms = lib.platforms.unix;
   };
-}
+})

@@ -108,9 +108,7 @@
           packer = pkgs.callPackage ./packer.nix { inherit inputs; };
           pg-activity = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.pg_activity;
           pg-backrest = pkgs.callPackage ./pg-backrest.nix { };
-          pgctld = pkgs.callPackage ./pgctld.nix {
-            multigres-src = inputs.multigres;
-          };
+          pgctld = pkgs.callPackage ./pgctld.nix { };
           pg-restore = pkgs.callPackage ./pg-restore.nix { psql_15 = self'.packages."psql_15/bin"; };
           pg_prove = pkgs.perlPackages.TAPParserSourceHandlerpgTAP;
           pg_regress = makePgRegress activeVersion;
@@ -142,9 +140,13 @@
             inherit (self'.packages) overlayfs-on-package;
           };
           sync-exts-versions = pkgs.callPackage ./sync-exts-versions.nix { inherit (inputs') nix-editor; };
-          check-ext-versions = pkgs.callPackage ./check-ext-versions { };
           trigger-nix-build = pkgs.callPackage ./trigger-nix-build.nix { };
-          update-readme = pkgs.callPackage ./update-readme.nix { };
+          versions = pkgs.callPackage ./versions.nix {
+            inherit (self.supabase) supportedPostgresVersions;
+            extsByFlavor = lib.genAttrs [ "15" "17" "orioledb-17" ] (
+              major: self'.legacyPackages."psql_${major}".exts
+            );
+          };
           supabase-cli = pkgs.callPackage ./supabase-cli.nix { };
           docker-image-test = pkgs.callPackage ./docker-image-test.nix {
             psql_15 = self'.packages."psql_15/bin";

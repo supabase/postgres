@@ -1,4 +1,4 @@
-{ self, ... }:
+{ self, inputs, ... }:
 {
   perSystem =
     {
@@ -15,12 +15,21 @@
         inherit (self'.packages) supabase-groonga;
         inherit (self.supabase) defaults;
       };
-      bashlog = builtins.fetchurl {
-        url = "https://raw.githubusercontent.com/Zordrak/bashlog/master/log.sh";
-        sha256 = "1vrjcbzls0ba2qkg7ffddz2gxqn2rlj3wyvril2gz0mfi89y9vk9";
+      bashlog = pkgs.fetchFromGitHub {
+        owner = "Zordrak";
+        repo = "bashlog";
+        rev = "74833c9ea547d9d6d3707e316055a3233da59cee";
+        hash = "sha256-g9/caZTQaOSrVrNyUMe+0xLXPJYNnIj0H9oKfHYL7V8=";
       };
 
       inherit (self'.packages) getkey-script;
+
+      collation = import ./tests/collation { inherit pkgs; };
+      reference =
+        assert lib.assertMsg (
+          inputs.nixpkgs-glibc-reference.narHash == "sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4="
+        ) "nixpkgs-glibc-reference must not change. It is the collation reference.";
+        import inputs.nixpkgs-glibc-reference { inherit (pkgs.stdenv.hostPlatform) system; };
     in
     {
       checks =
@@ -204,7 +213,7 @@
 
               text = ''
                 #shellcheck disable=SC1091
-                source ${bashlog}
+                source ${bashlog}/log.sh
                 #shellcheck disable=SC1091
                 source ${pkgs.stdenv}/setup
                 export PATH="${lib.makeBinPath runtimeInputs}:$PATH"
@@ -569,15 +578,18 @@
             postgresql_15_src
             postgresql_orioledb-17_debug
             postgresql_orioledb-17_src
+            postgres-env-orioledb-17-debug
             postgresql_17_debug
             postgresql_17_src
             ;
           psql_orioledb-17_exts_orioledb_debug = self'.legacyPackages.psql_orioledb-17.exts.orioledb.debug;
           glibc-version-check =
             let
-              checkScript = pkgs.writers.writeNuBin "check-glibc-version" (
-                builtins.readFile ./tools/check-glibc-version.nu
-              );
+              checkScript = pkgs.writeNushellApplication {
+                name = "check-glibc-version";
+                runtimeInputs = [ pkgs.binutils ];
+                text = builtins.readFile ./tools/check-glibc-version.nu;
+              };
               # supautils is dlopened into already-running legacy pre-nix postgres, so it needs a lower floor than an AMI build.
               legacyPaths = [
                 self'.legacyPackages.psql_15.exts.supautils
@@ -589,7 +601,6 @@
             in
             pkgs.runCommand "glibc-version-check"
               {
-                nativeBuildInputs = [ pkgs.binutils ];
                 inherit legacyPaths pamPaths;
               }
               ''
@@ -614,6 +625,17 @@
             assert check "postgresql_15" self'.packages.postgresql_15.stdenv.cc.libc.name;
             assert check "postgresql_17" self'.packages.postgresql_17.stdenv.cc.libc.name;
             pkgs.runCommand "collation-version-check" { } "touch $out";
+          glibc-collation = collation.compare reference pkgs;
+          ubuntu-24-04-collation = collation.compareUbuntu "24.04" reference pkgs;
+          ubuntu-20-04-collation = collation.compareUbuntu "20.04" reference pkgs;
+          icu-pin = collation.icuPin {
+            inherit reference;
+            postgresqls = with self'.packages; [
+              postgresql_15
+              postgresql_17
+              postgresql_orioledb-17
+            ];
+          };
         };
     };
 }

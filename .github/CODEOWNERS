@@ -1,1 +1,2 @@
 * @supabase/managed-postgres
+nix/packages/pgctld.nix @supabase/managed-postgres @supabase/multigres-operators
