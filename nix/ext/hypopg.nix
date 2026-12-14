@@ -11,6 +11,9 @@
 
 let
   pname = "hypopg";
+
+  # renovate: datasource=github-tags depName=hypopg packageName=HypoPG/hypopg
+  upstreamLatestVersion = "1.4.1";
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
@@ -77,6 +80,9 @@ let
     };
   packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

@@ -15,6 +15,9 @@
 }:
 let
   pname = "wrappers";
+
+  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.6.4";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -190,7 +193,7 @@ let
     "0.1.1"
     "0.1.0"
   ];
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).wrappers;
+  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -216,6 +219,9 @@ let
   }) versionsToUse;
   packages = builtins.attrValues packagesAttrSet;
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;
