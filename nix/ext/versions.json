@@ -282,7 +282,11 @@
     },
     "1.5.1": {
       "postgresql": ["15", "17"],
-      "hash": "sha256-IU+i6ONPwtgsFKdzya6E+222ualR66gkbb0lDr+7Rb8="
+      "hash": "sha256-IU+i6ONPwtgsFKdzya6E+222ualR66gkbb0lDr+7Rb8=",
+      "patches": [
+        "0001-fix-replace-drop_queue-function-if-exists.patch",
+        "0002-detach-drop_queue-shim-before-drop.patch"
+      ]
     }
   },
   "pgroonga": {
@@ -321,7 +325,8 @@
     },
     "3.1.8": {
       "postgresql": ["15", "17"],
-      "hash": "sha256-j5F1PPdwfQRbV8XJ8Mloi8FvZF0MTl4eyIJcBYQy1E4="
+      "hash": "sha256-j5F1PPdwfQRbV8XJ8Mloi8FvZF0MTl4eyIJcBYQy1E4=",
+      "patches": ["pgsodium-create-mask-view-quoting.patch"]
     }
   },
   "plpgsql_check": {

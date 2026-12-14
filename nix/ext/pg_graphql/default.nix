@@ -2,14 +2,11 @@
   callPackages,
   lib,
   stdenv,
-  buildEnv,
   fetchFromGitHub,
   postgresql,
   rust-bin,
   rsync,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 
 let
@@ -116,88 +113,22 @@ let
         };
       }
     );
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash value.rust value.pgrx) versionsToUse
-  );
 in
-assert import ../check-upstream-version.nix { inherit lib; } {
+mkMultiVersionExtension {
   inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    create_sql_files() {
-      PREVIOUS_VERSION=""
-      while IFS= read -r i; do
-        FILENAME=$(basename "$i")
-        DIRNAME=$(dirname "$i")
-        VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< $FILENAME)"
-        if [[ "$PREVIOUS_VERSION" != "" ]]; then
-          echo "Processing $i"
-          sed -i 's/CREATE[[:space:]]*FUNCTION/CREATE OR REPLACE FUNCTION/Ig' "$i"
-          {
-            echo "DROP EVENT TRIGGER IF EXISTS graphql_watch_ddl CASCADE;"
-            echo "DROP EVENT TRIGGER IF EXISTS graphql_watch_drop CASCADE;"
-            cat "$i"
-          } > "$i.tmp" && mv "$i.tmp" "$i"
-          MIGRATION_FILENAME="$DIRNAME/''${FILENAME/$VERSION/$PREVIOUS_VERSION--$VERSION}"
-          cp "$i" "$MIGRATION_FILENAME"
-        fi
-        PREVIOUS_VERSION="$VERSION"
-      done < <(find $out -name '*.sql' | sort -V)
-      # handle special case of mergeless upgrade from 1.5.1-mergeless to 1.5.4
-      if [[ -f $out/share/postgresql/extension/pg_graphql--1.5.1--1.5.4.sql ]]; then
-        cp $out/share/postgresql/extension/pg_graphql--1.5.1--1.5.4.sql $out/share/postgresql/extension/pg_graphql--1.5.1-mergeless--1.5.4.sql
-      fi
-    }
+  build = version: versionData: build version versionData.hash versionData.rust versionData.pgrx;
 
-    create_sql_files
-
-    # Set latest version
-    {
-      echo "default_version = '${latestVersion}'"
-      cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-    } >$out/share/postgresql/extension/${pname}.control
-    ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-
-    # checks
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-         toString (numberOfVersionsBuilt + 1)
-       }"
-    )
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
+  # pgrx writes a full install script for each version and no upgrade scripts.
+  # Drop the event triggers first, because their functions are replaced.
+  synthesizeUpgrades.preamble = ''
+    DROP EVENT TRIGGER IF EXISTS graphql_watch_ddl CASCADE;
+    DROP EVENT TRIGGER IF EXISTS graphql_watch_drop CASCADE;
   '';
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash value.rust value.pgrx) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+
+  # 1.5.1-mergeless upgrades to 1.5.4 the same way 1.5.1 does.
+  postBuild = ''
+    if [[ -f $ext/pg_graphql--1.5.1--1.5.4.sql ]]; then
+      cp $ext/pg_graphql--1.5.1--1.5.4.sql $ext/pg_graphql--1.5.1-mergeless--1.5.4.sql
+    fi
+  '';
 }

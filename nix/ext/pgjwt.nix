@@ -1,64 +1,36 @@
 {
-  buildEnv,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
   unstableGitUpdater,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pgjwt";
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
+in
+mkMultiVersionExtension {
+  inherit pname;
+
   build =
-    version: hash: revision:
+    version: versionData:
     stdenv.mkDerivation {
       inherit pname version;
 
       src = fetchFromGitHub {
         owner = "michelp";
         repo = "pgjwt";
-        rev = revision;
-        inherit hash;
+        rev = versionData.revision;
+        inherit (versionData) hash;
       };
 
       dontBuild = true;
       installPhase = ''
         mkdir -p $out/share/postgresql/extension
-        create_sql_files() {
-          echo "Creating SQL files for previous versions..."
-          if [[ "${version}" == "${latestVersion}" ]]; then
-            cp *.sql $out/share/postgresql/extension
-          fi
-        }
 
-        create_control_files() {
-          sed -e "/^default_version =/d" \
-              -e "s|^module_pathname = .*|module_pathname = '\$libdir/${pname}'|" \
-            ${pname}.control > $out/share/postgresql/extension/${pname}--${version}.control
-
-          if [[ "${version}" == "${latestVersion}" ]]; then
-            {
-              echo "default_version = '${latestVersion}'"
-              cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-            } > $out/share/postgresql/extension/${pname}.control
-          fi
-        }
-
-        create_sql_files
-        create_control_files
+        sed -e "/^default_version =/d" \
+            -e "s|^module_pathname = .*|module_pathname = '\$libdir/${pname}'|" \
+          ${pname}.control > $out/share/postgresql/extension/${pname}--${version}.control
       '';
 
       passthru.updateScript = unstableGitUpdater { };
@@ -72,24 +44,12 @@ let
         platforms = postgresql.meta.platforms;
       };
     };
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash value.revision) versionsToUse
-  );
-in
-buildEnv {
-  name = pname;
-  paths = packages;
-  pathsToLink = [ "/share/postgresql/extension" ];
 
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash value.revision) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # pgjwt is only SQL.
+  libraries = [ ];
+  switchWrapper = false;
+
+  installUpgradeScripts = ''
+    cp *.sql $ext
+  '';
 }

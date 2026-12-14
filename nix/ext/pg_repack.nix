@@ -5,36 +5,10 @@
   postgresql,
   postgresqlTestHook,
   testers,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pg_repack";
-
-  # renovate: datasource=github-tags depName=pg_repack packageName=reorg/pg_repack extractVersion=^ver_(?<version>.+)$
-  upstreamLatestVersion = "1.5.2";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 
   # Build function for individual versions
   build =
@@ -66,16 +40,6 @@ let
 
         # Copy SQL install script
         cp lib/${pname}--${version}.sql $out/share/postgresql/extension
-
-        # For the latest version, create default control file and symlink and copy SQL upgrade scripts
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          {
-            echo "default_version = '${version}'"
-            cat $out/share/postgresql/extension/${pname}--${version}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-          ln -sfn $out/bin/${pname}-${latestVersion} $out/bin/${pname}
-        fi
         #install -D bin/pg_repack -t $out/bin/
         #install -D lib/pg_repack${postgresql.dlSuffix} -t $out/lib/
         #install -D lib/{pg_repack--${finalAttrs.version}.sql,pg_repack.control} -t $out/share/postgresql/extension
@@ -115,45 +79,19 @@ let
       };
     });
 in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
+mkMultiVersionExtension {
+  inherit pname;
 
-  pathsToLink = [
-    "/bin"
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+  # renovate: datasource=github-tags depName=pg_repack packageName=reorg/pg_repack extractVersion=^ver_(?<version>.+)$
+  upstreamLatestVersion = "1.5.2";
 
-  postBuild = ''
-    # Verify all expected library files are present
-    expectedFiles=${toString (numberOfVersionsBuilt + 1)}
-    actualFiles=$(ls -l $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)
+  build = version: versionData: build version versionData.hash;
 
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/*${postgresql.dlSuffix} || true
-      exit 1
-    fi
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-  '';
-
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # Ship the pg_repack client too, linked to the latest version.
+  extraPathsToLink = [ "/bin" ];
+  postBuild =
+    { latestVersion, ... }:
+    ''
+      ln -sfn ${pname}-${latestVersion} $out/bin/${pname}
+    '';
 }

@@ -6,18 +6,13 @@
   openssl,
   pkg-config,
   postgresql,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
   rust-bin,
   git,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "wrappers";
 
-  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$ depType=no-wait
-  upstreamLatestVersion = "0.6.4";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -193,159 +188,100 @@ let
     "0.1.1"
     "0.1.0"
   ];
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  numberOfVersions = builtins.length versions;
-  versionsToUse =
-    if latestOnly then
-      lib.filterAttrs (n: _: n == latestVersion) supportedVersions
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  # Filter out previously packaged versions that are actually built for this PG version
-  # This prevents double-counting when a version appears in both lists
-  previouslyPackagedVersions = builtins.filter (
-    v: !(builtins.elem v versions)
-  ) allPreviouslyPackagedVersions;
-  numberOfPreviouslyPackagedVersions = builtins.length previouslyPackagedVersions;
-  packagesAttrSet = lib.mapAttrs' (name: value: {
-    name = lib.replaceStrings [ "." ] [ "_" ] name;
-    value = build name value.hash value.rust value.pgrx;
-  }) versionsToUse;
-  packages = builtins.attrValues packagesAttrSet;
+  underscored = lib.replaceStrings [ "." ] [ "_" ];
 in
-assert import ../check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
+mkMultiVersionExtension {
+  inherit pname;
 
-    create_control_files() {
-      # Create main control file pointing to latest version
-      {
-        echo "default_version = '${latestVersion}'"
-        cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-      } > $out/share/postgresql/extension/${pname}.control
-    }
+  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.6.4";
 
-    create_lib_files() {
-      # Create main library symlink to latest version
-      ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
+  build = version: versionData: build version versionData.hash versionData.rust versionData.pgrx;
 
-      ${
-        if latestOnly then
-          ''
-            # latestOnly mode: skip previouslyPackagedVersions symlinks
-          ''
-        else
-          ''
-            # Create symlinks for all previously packaged versions to main library
-            for v in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
-              ln -sfn $out/lib/${pname}${postgresql.dlSuffix} $out/lib/${pname}-$v${postgresql.dlSuffix}
-            done
-          ''
-      }
-    }
+  # postBuild counts the libraries, because it also links the previously packaged versions.
+  checkLibraries = false;
 
-    ${
-      if latestOnly then
-        ''
-          # latestOnly mode: skip migration SQL files entirely
-        ''
-      else
-        ''
-          create_migration_sql_files() {
+  postBuild =
+    {
+      versions,
+      latestOnly,
+      ...
+    }:
+    let
+      # Filter out previously packaged versions that are actually built for this PG version
+      # This prevents double-counting when a version appears in both lists
+      previouslyPackagedVersions = builtins.filter (
+        v: !(builtins.elem v versions)
+      ) allPreviouslyPackagedVersions;
+      numberOfPreviouslyPackagedVersions = builtins.length previouslyPackagedVersions;
+    in
+    if latestOnly then
+      ''
+        # latestOnly mode: skip previouslyPackagedVersions symlinks and migration SQL files
+        (test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "2")
+      ''
+    else
+      ''
+        # Create symlinks for all previously packaged versions to main library
+        for v in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
+          ln -sfn $out/lib/${pname}${postgresql.dlSuffix} $out/lib/${pname}-$v${postgresql.dlSuffix}
+        done
 
+        PREVIOUS_VERSION=""
+        while IFS= read -r i; do
+          FILENAME=$(basename "$i")
+          VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< $FILENAME)"
+          if [[ "$PREVIOUS_VERSION" != "" ]]; then
+            # Always write to $out/share/postgresql/extension, not $DIRNAME
+            # because $DIRNAME might be a symlinked read-only path from the Nix store
+            # We use -L with cp to dereference symlinks (copy the actual file content, not the symlink)
+            MIGRATION_FILENAME="$out/share/postgresql/extension/''${FILENAME/$VERSION/$PREVIOUS_VERSION--$VERSION}"
+            cp -L "$i" "$MIGRATION_FILENAME"
+          fi
+          PREVIOUS_VERSION="$VERSION"
+        done < <(find $out -name '*.sql' | sort -V)
 
-            PREVIOUS_VERSION=""
-            while IFS= read -r i; do
-              FILENAME=$(basename "$i")
-              VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< $FILENAME)"
-              if [[ "$PREVIOUS_VERSION" != "" ]]; then
-                # Always write to $out/share/postgresql/extension, not $DIRNAME
-                # because $DIRNAME might be a symlinked read-only path from the Nix store
-                # We use -L with cp to dereference symlinks (copy the actual file content, not the symlink)
-                MIGRATION_FILENAME="$out/share/postgresql/extension/''${FILENAME/$VERSION/$PREVIOUS_VERSION--$VERSION}"
-                cp -L "$i" "$MIGRATION_FILENAME"
+        # Create empty SQL files for previously packaged versions that don't exist
+        # This compensates for versions that failed to produce SQL files in the past
+        for prev_version in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
+          sql_file="$out/share/postgresql/extension/wrappers--$prev_version.sql"
+          if [ ! -f "$sql_file" ]; then
+            echo "-- Empty migration file for previously packaged version $prev_version" > "$sql_file"
+          fi
+        done
+
+        # Create migration SQL files from previous versions to newer versions
+        # Skip if the migration file already exists (to avoid conflicts with the first loop)
+        for prev_version in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
+          for curr_version in ${lib.concatStringsSep " " versions}; do
+            if [[ "$(printf '%s\n%s' "$prev_version" "$curr_version" | sort -V | head -n1)" == "$prev_version" ]] && [[ "$prev_version" != "$curr_version" ]]; then
+              main_sql_file="$out/share/postgresql/extension/wrappers--$curr_version.sql"
+              new_file="$out/share/postgresql/extension/wrappers--$prev_version--$curr_version.sql"
+              # Only create if it doesn't already exist (first loop may have created it)
+              if [ -f "$main_sql_file" ] && [ ! -f "$new_file" ]; then
+                cp "$main_sql_file" "$new_file"
+                sed -i 's|$libdir/wrappers-[0-9.]*|$libdir/wrappers|g' "$new_file"
               fi
-              PREVIOUS_VERSION="$VERSION"
-            done < <(find $out -name '*.sql' | sort -V)
+            fi
+          done
+        done
 
-            # Create empty SQL files for previously packaged versions that don't exist
-            # This compensates for versions that failed to produce SQL files in the past
-            for prev_version in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
-              sql_file="$out/share/postgresql/extension/wrappers--$prev_version.sql"
-              if [ ! -f "$sql_file" ]; then
-                echo "-- Empty migration file for previously packaged version $prev_version" > "$sql_file"
-              fi
-            done
+        # Verify library count matches expected
+        (test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
+          toString (builtins.length versions + numberOfPreviouslyPackagedVersions + 1)
+        }")
+      '';
 
-            # Create migration SQL files from previous versions to newer versions
-            # Skip if the migration file already exists (to avoid conflicts with the first loop)
-            for prev_version in ${lib.concatStringsSep " " previouslyPackagedVersions}; do
-              for curr_version in ${lib.concatStringsSep " " versions}; do
-                if [[ "$(printf '%s\n%s' "$prev_version" "$curr_version" | sort -V | head -n1)" == "$prev_version" ]] && [[ "$prev_version" != "$curr_version" ]]; then
-                  main_sql_file="$out/share/postgresql/extension/wrappers--$curr_version.sql"
-                  new_file="$out/share/postgresql/extension/wrappers--$prev_version--$curr_version.sql"
-                  # Only create if it doesn't already exist (first loop may have created it)
-                  if [ -f "$main_sql_file" ] && [ ! -f "$new_file" ]; then
-                    cp "$main_sql_file" "$new_file"
-                    sed -i 's|$libdir/wrappers-[0-9.]*|$libdir/wrappers|g' "$new_file"
-                  fi
-                fi
-              done
-            done
-          }
-        ''
-    }
-
-    create_control_files
-    create_lib_files
-    ${if latestOnly then "" else "create_migration_sql_files"}
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-
-    # Verify library count matches expected
-    ${
-      if latestOnly then
-        ''
-          (test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "2")
-        ''
-      else
-        ''
-          (test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-            toString (numberOfVersions + numberOfPreviouslyPackagedVersions + 1)
-          }")
-        ''
-    }
-  '';
-  passthru = {
-    perVersion = packagesAttrSet;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    pname = "${pname}";
-    inherit latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-    # Expose individual packages for CI to build separately
-    packages = packagesAttrSet // {
-      recurseForDerivations = true;
+  # CI builds each version separately, so key them by valid attribute names.
+  passthru =
+    { perVersion, ... }:
+    let
+      packagesAttrSet = lib.mapAttrs' (name: lib.nameValuePair (underscored name)) perVersion;
+    in
+    {
+      perVersion = packagesAttrSet;
+      packages = packagesAttrSet // {
+        recurseForDerivations = true;
+      };
     };
-  };
 }

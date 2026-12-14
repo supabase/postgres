@@ -1,23 +1,23 @@
 {
-  pkgs,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
-
 let
   pname = "pg_partman";
+  libName = "pg_partman_bgw";
+in
+mkMultiVersionExtension {
+  inherit pname;
 
   # renovate: datasource=github-tags depName=pg_partman packageName=pgpartman/pg_partman extractVersion=^v(?<version>.+)$
   upstreamLatestVersion = "5.3.1";
-  libName = "pg_partman_bgw";
+
   build =
-    version: hash:
-    stdenv.mkDerivation rec {
+    version: versionData:
+    stdenv.mkDerivation {
       inherit pname version;
 
       buildInputs = [ postgresql ];
@@ -26,7 +26,7 @@ let
         owner = "pgpartman";
         repo = pname;
         rev = "refs/tags/v${version}";
-        inherit hash;
+        inherit (versionData) hash;
       };
 
       installPhase = ''
@@ -35,14 +35,8 @@ let
         # Install versioned library
         install -Dm755 src/${libName}${postgresql.dlSuffix} $out/lib/${libName}-${version}${postgresql.dlSuffix}
 
-        # Only install SQL files for the latest version
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          # Install all SQL files from sql/ directory
-          cp -r sql/* $out/share/postgresql/extension/
-
-          # Install upgrade scripts
-          cp updates/* $out/share/postgresql/extension/
-        fi
+        # make builds this version's install script from the files in sql/
+        cp sql/${pname}--${version}.sql $out/share/postgresql/extension
 
         # Create versioned control file with modified module path
         sed -e "/^default_version =/d" \
@@ -58,68 +52,22 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
-in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
 
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+  libraries = [ libName ];
+  switchWrapperArgs = ''--prefix LIB_NAME : "${libName}"'';
 
-  postBuild = ''
-    {
-      echo "default_version = '${latestVersion}'"
-      cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-    } > $out/share/postgresql/extension/${pname}.control
-    ln -sfn ${libName}-${latestVersion}${postgresql.dlSuffix} $out/lib/${libName}${postgresql.dlSuffix}
-
-
-    # checks
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-         toString (numberOfVersionsBuilt + 1)
-       }"
-    )
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_pg_partman_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}" --prefix LIB_NAME : "${libName}"
+  installUpgradeScripts = ''
+    cp -r sql/* $ext/
+    cp updates/* $ext/
   '';
 
   passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit switch-ext-version libName latestOnly;
+    inherit libName;
     pname = "${pname}-all";
     hasBackgroundWorker = true;
     defaultSchema = "partman";
     defaultSettings = {
       shared_preload_libraries = [ libName ];
     };
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   };
 }

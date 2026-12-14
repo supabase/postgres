@@ -1,21 +1,16 @@
 {
-  pkgs,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
   libuv,
-  makeWrapper,
-  switch-ext-version,
   curl,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 
 let
   pname = "pg_net";
 
-  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$ depType=no-wait
-  upstreamLatestVersion = "0.20.4";
   build =
     version: hash:
     stdenv.mkDerivation rec {
@@ -99,70 +94,22 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-  # Filter out versions that don't work on current platform
-  platformFilteredVersions = lib.filterAttrs (
-    name: _:
-    # Exclude 0.11.0 on macOS due to epoll.h dependency
-    !(stdenv.isDarwin && name == "0.11.0")
-  ) allVersions;
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) platformFilteredVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    {
-      echo "default_version = '${latestVersion}'"
-      cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-    } > $out/share/postgresql/extension/${pname}.control
-    ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
+mkMultiVersionExtension {
+  inherit pname;
 
+  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.20.4";
 
-    # checks
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-         toString (numberOfVersionsBuilt + 1)
-       }"
-    )
+  build = version: versionData: build version versionData.hash;
 
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_pg_net_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-  '';
+  # Exclude 0.11.0 on macOS due to epoll.h dependency
+  versionFilter = name: _: !(stdenv.isDarwin && name == "0.11.0");
 
   passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
     hasBackgroundWorker = true;
     defaultSettings = {
       shared_preload_libraries = [ "pg_net" ];
     };
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   };
 }

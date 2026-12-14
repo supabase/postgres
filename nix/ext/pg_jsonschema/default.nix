@@ -6,15 +6,11 @@
   fetchFromGitHub,
   postgresql,
   rust-bin,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pg_jsonschema";
 
-  # renovate: datasource=github-tags depName=pg_jsonschema packageName=supabase/pg_jsonschema extractVersion=^v(?<version>.+)$ depType=no-wait
-  upstreamLatestVersion = "0.3.3";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -89,14 +85,6 @@ let
               -e "s|^module_pathname = .*|module_pathname = '\$libdir/${pname}'|" \
             ${pname}.control > $out/share/postgresql/extension/${pname}--${version}.control
           rm $out/share/postgresql/extension/${pname}.control
-
-          if [[ "${version}" == "${latestVersion}" ]]; then
-            {
-              echo "default_version = '${latestVersion}'"
-              cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-            } > $out/share/postgresql/extension/${pname}.control
-            ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-          fi
         }
 
         create_control_files
@@ -109,73 +97,15 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash value.rust value.pgrx) versionsToUse
-  );
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
-assert import ../check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    # checks
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-         toString (numberOfVersionsBuilt + 1)
-       }"
-    )
+mkMultiVersionExtension {
+  inherit pname;
 
-    create_sql_files() {
-      PREVIOUS_VERSION=""
-      while IFS= read -r i; do
-        sed -i 's/CREATE  FUNCTION/CREATE OR REPLACE FUNCTION/g' "$i"
-        FILENAME=$(basename "$i")
-        DIRNAME=$(dirname "$i")
-        VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< $FILENAME)"
-        if [[ "$PREVIOUS_VERSION" != "" ]]; then
-          echo "Processing $i"
-          MIGRATION_FILENAME="$DIRNAME/''${FILENAME/$VERSION/$PREVIOUS_VERSION--$VERSION}"
-          cp "$i" "$MIGRATION_FILENAME"
-        fi
-        PREVIOUS_VERSION="$VERSION"
-      done < <(find $out -name '*.sql' | sort -V)
-    }
+  # renovate: datasource=github-tags depName=pg_jsonschema packageName=supabase/pg_jsonschema extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.3.3";
 
-    create_sql_files
+  build = version: versionData: build version versionData.hash versionData.rust versionData.pgrx;
 
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-  '';
-
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash value.rust value.pgrx) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # pgrx writes a full install script for each version and no upgrade scripts.
+  synthesizeUpgrades = { };
 }

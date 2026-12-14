@@ -15,16 +15,13 @@
   pcre2,
   nixosTests,
   callPackage,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
   writeShellApplication,
   coreutils,
   cgal,
   sfcgal,
   boost,
   icu75,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 
 let
@@ -45,29 +42,6 @@ let
     };
   gdal = callPackage ./gdal.nix { inherit postgresql; };
   pname = "postgis";
-
-  # renovate: datasource=github-tags depName=postgis packageName=postgis/postgis
-  upstreamLatestVersion = "3.3.7";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 
   # Custom switch script for postgis — handles all sub-libraries with -3 naming.
   # The generic switch-ext-version handles the main postgis library (postgis.so -> postgis-VERSION.so)
@@ -200,34 +174,10 @@ let
           sed -i "/SELECT topology.AddToSearchPath('topology');/i SELECT topology.AddToSearchPath('extensions');" "$file"
         done
 
-        # For the latest version, create default control file and library symlinks
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          # Copy all SQL upgrade scripts only for latest version
-          cp $out/share/postgresql/extension/*.sql $out/share/postgresql/extension/ 2>/dev/null || true
-
-          for ext in ${lib.concatStringsSep " " (cExtensions ++ sqlExtensions)}; do
-            {
-              echo "default_version = '${version}'"
-              cat $out/share/postgresql/extension/$ext--${version}.control
-            } > $out/share/postgresql/extension/$ext.control
-          done
-
-          # Create symlinks for C extension libraries (latest version becomes the default)
-          for ext in ${lib.concatStringsSep " " cExtensions}; do
-            ln -sfn $ext-${version}${postgresql.dlSuffix} $out/lib/$ext-3${postgresql.dlSuffix}
-          done
-
-          for prog in $out/bin/*; do # */
-            ln -s $prog $prog-${version}
-          done
-        else
-          # remove migration scripts for non-latest version
-          find $out/share/postgresql/extension -regex '.*--.*--.*\.sql' -delete
-
-          for prog in $out/bin/*; do # */
-            mv $prog $prog-${version}
-          done
-        fi
+        # Keep this version's upgrade scripts: their names end in this version, so they never collide with another version's.
+        for prog in $out/bin/*; do # */
+          ln -s $prog $prog-${version}
+        done
 
         mkdir -p $doc/share/doc/postgis
         mv doc/* $doc/share/doc/postgis/
@@ -244,52 +194,39 @@ let
       };
     };
 in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-(buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    # Verify all expected library files are present
-    # We expect: (numberOfVersionsBuilt * cExtensions) versioned libraries + cExtensions symlinks
-    expectedFiles=${
-      toString ((numberOfVersionsBuilt * builtins.length cExtensions) + builtins.length cExtensions)
-    }
-    actualFiles=$(ls -A $out/lib/*${postgresql.dlSuffix} | wc -l)
+(mkMultiVersionExtension {
+  inherit pname;
 
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/*${postgresql.dlSuffix} || true
-      exit 1
-    fi
+  # renovate: datasource=github-tags depName=postgis packageName=postgis/postgis
+  upstreamLatestVersion = "3.3.7";
 
-    # PostGIS has multiple sub-libraries (postgis-3, postgis_raster-3, etc.).
-    # The generic switch-ext-version handles the main postgis.so symlink and control file.
-    # EXTRA_STEPS repoints the -3 symlinks and switches the 4 additional sub-libraries.
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" \
-      --prefix EXT_NAME : "${pname}" \
-      --prefix EXTRA_STEPS : "${lib.getExe postgis-switch-extra-steps}"
-  '';
+  build = version: versionData: build version versionData.hash;
 
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # The libraries are loaded as <name>-3, so link those names here.
+  libraries = [ ];
+  # EXTRA_STEPS repoints the -3 symlinks and switches the 4 additional sub-libraries.
+  switchWrapperArgs = ''--prefix EXTRA_STEPS : "${lib.getExe postgis-switch-extra-steps}"'';
+  postBuild =
+    { latestVersion, numberOfVersionsBuilt, ... }:
+    ''
+      for name in ${lib.concatStringsSep " " cExtensions}; do
+        ln -sfn $name-${latestVersion}${postgresql.dlSuffix} $out/lib/$name-3${postgresql.dlSuffix}
+      done
+
+      # Verify all expected library files are present
+      # We expect: (numberOfVersionsBuilt * cExtensions) versioned libraries + cExtensions symlinks
+      expectedFiles=${
+        toString ((numberOfVersionsBuilt * builtins.length cExtensions) + builtins.length cExtensions)
+      }
+      actualFiles=$(ls -A $out/lib/*${postgresql.dlSuffix} | wc -l)
+
+      if [[ "$actualFiles" != "$expectedFiles" ]]; then
+        echo "Error: Expected $expectedFiles library files, found $actualFiles"
+        echo "Files found:"
+        ls -la $out/lib/*${postgresql.dlSuffix} || true
+        exit 1
+      fi
+    '';
 }).overrideAttrs
   (_: {
     requiredSystemFeatures = [ "big-parallel" ];

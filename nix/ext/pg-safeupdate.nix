@@ -1,21 +1,21 @@
 {
-  pkgs,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
-
 let
   pname = "safeupdate";
+in
+mkMultiVersionExtension {
+  inherit pname;
 
   # renovate: datasource=github-tags depName=safeupdate packageName=eradman/pg-safeupdate
   upstreamLatestVersion = "1.4";
+
   build =
-    version: hash:
+    version: versionData:
     stdenv.mkDerivation rec {
       inherit pname version;
 
@@ -25,7 +25,7 @@ let
         owner = "eradman";
         repo = "pg-safeupdate";
         rev = version;
-        inherit hash;
+        inherit (versionData) hash;
       };
 
       installPhase = ''
@@ -48,59 +48,11 @@ let
         broken = versionOlder postgresql.version "14";
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
-in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-
-    # checks
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" = "${
-         toString (numberOfVersionsBuilt + 1)
-       }"
-    )
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-  '';
 
   passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
     defaultSettings = {
       shared_preload_libraries = [ "safeupdate" ];
     };
     pgRegressTestName = "pg-safeupdate";
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   };
 }

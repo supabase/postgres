@@ -6,12 +6,9 @@
   postgresql,
   openssl,
   libkrb5,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
   coreutils,
   writeShellApplication,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 
 let
@@ -92,22 +89,6 @@ let
       };
     };
 
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash (value.revision or name)) versionsToUse
-  );
   switch-timescaledb-loader = writeShellApplication {
     name = "switch_timescaledb_loader";
     runtimeInputs = [ coreutils ];
@@ -120,53 +101,35 @@ let
     '';
   };
 in
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  postBuild = ''
-    {
-      echo "default_version = '${latestVersion}'"
-      cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-    } > $out/share/postgresql/extension/${pname}.control
+mkMultiVersionExtension {
+  inherit pname;
 
-    # Create symlink from the latest versioned loader to timescaledb.so
-    ln -sfn ${pname}-loader-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
+  build = version: versionData: build version versionData.hash (versionData.revision or version);
 
-    # Create symlink for timescaledb-loader.so (used by background worker tests)
-    ln -sfn ${pname}-loader-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}-loader${postgresql.dlSuffix}
+  # TimescaleDB has a loader library and a versioned extension library.
+  # Link the loader here; the loader picks the versioned library itself.
+  libraries = [ ];
+  switchWrapperArgs = "--prefix EXTRA_STEPS : ${lib.getExe switch-timescaledb-loader}";
+  postBuild =
+    { latestVersion, ... }:
+    ''
+      # Create symlink from the latest versioned loader to timescaledb.so
+      ln -sfn ${pname}-loader-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
 
-    # The versioned extension libraries (timescaledb-VERSION.so) are already in place
+      # Create symlink for timescaledb-loader.so (used by background worker tests)
+      ln -sfn ${pname}-loader-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}-loader${postgresql.dlSuffix}
 
-    # checks - we should have loader files and versioned extension files
-    (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" -gt 0
-    )
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_timescaledb_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}" --prefix EXTRA_STEPS : ${lib.getExe switch-timescaledb-loader}
-  '';
-
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+      # checks - we should have loader files and versioned extension files
+      (set -x
+         test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" -gt 0
+      )
+    '';
 
   passthru = {
-    perVersion = lib.mapAttrs (
-      name: value: build name value.hash (value.revision or name)
-    ) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit switch-ext-version latestOnly;
     hasBackgroundWorker = true;
     libName = "timescaledb-loader";
     defaultSettings = {
       shared_preload_libraries = [ "timescaledb" ];
     };
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   };
 }

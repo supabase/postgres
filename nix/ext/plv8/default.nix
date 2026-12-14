@@ -10,38 +10,14 @@
   clang,
   xcbuild,
   patchelf,
-  buildEnv,
   nodejs_20,
   libcxx,
   v8_oldstable,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 
 let
   pname = "plv8";
-
-  # renovate: datasource=github-tags depName=plv8 packageName=plv8/plv8 extractVersion=^v(?<version>.+)$
-  upstreamLatestVersion = "3.1.10";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 
   # plv8 3.1 requires an older version of v8 (we cannot use nodejs.libv8)
   v8 = v8_oldstable;
@@ -191,15 +167,6 @@ let
           done
         fi
 
-        # For the latest version, create default control file and symlink
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          {
-            echo "default_version = '${version}'"
-            cat $out/share/postgresql/extension/${pname}--${version}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-        fi
-
         # copy upgrade scripts
         cp upgrade/*.sql $out/share/postgresql/extension
 
@@ -219,39 +186,14 @@ let
       };
     });
 in
-assert import ../check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
+mkMultiVersionExtension {
+  inherit pname;
 
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
-  postBuild = ''
-    # Verify all expected library files are present
-    expectedFiles=${toString (numberOfVersionsBuilt + 1)}
-    actualFiles=$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)
+  # renovate: datasource=github-tags depName=plv8 packageName=plv8/plv8 extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "3.1.10";
 
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/${pname}*${postgresql.dlSuffix} || true
-      exit 1
-    fi
-  '';
+  build = version: versionData: build version versionData.hash;
 
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # Each version's build installs its own upgrade scripts.
+  switchWrapper = false;
 }

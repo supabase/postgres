@@ -6,36 +6,10 @@
   perl,
   cmake,
   boost,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pgrouting";
-
-  # renovate: datasource=github-tags depName=pgrouting packageName=pgRouting/pgrouting extractVersion=^v(?<version>.+)$
-  upstreamLatestVersion = "3.4.1";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
 
   # Build function for individual versions
   build =
@@ -110,14 +84,6 @@ let
 
         # Copy SQL upgrade scripts
         cp sql/${pname}--*.sql $out/share/postgresql/extension
-
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          {
-            echo "default_version = '${version}'"
-            cat $out/share/postgresql/extension/${pname}--${version}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          ln -sfn $out/lib/lib${pname}-$MAJ_MIN_VERSION${postgresql.dlSuffix} $out/lib/lib${pname}${postgresql.dlSuffix}
-        fi
       '';
 
       meta = with lib; {
@@ -129,44 +95,24 @@ let
       };
     };
 in
-assert import ../check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
+mkMultiVersionExtension {
+  inherit pname;
 
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+  # renovate: datasource=github-tags depName=pgrouting packageName=pgRouting/pgrouting extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "3.4.1";
 
-  postBuild = ''
-    #Verify all expected library files are present
-    expectedFiles=${toString (numberOfVersionsBuilt + 1)}
-    actualFiles=$(ls -l $out/lib/lib${pname}*${postgresql.dlSuffix} | wc -l)
+  build = version: versionData: build version versionData.hash;
 
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/*${postgresql.dlSuffix} || true
-      exit 1
-    fi
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
-  '';
-
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  # The library is named by major.minor, like libpgrouting-3.4, so link it here.
+  libraries = [ ];
+  postBuild =
+    { latestVersion, numberOfVersionsBuilt, ... }:
+    ''
+      ln -sfn lib${pname}-${lib.versions.majorMinor latestVersion}${postgresql.dlSuffix} $out/lib/lib${pname}${postgresql.dlSuffix}
+      (set -x
+        test "$(ls -A $out/lib/lib${pname}*${postgresql.dlSuffix} | wc -l)" = "${
+          toString (numberOfVersionsBuilt + 1)
+        }"
+      )
+    '';
 }

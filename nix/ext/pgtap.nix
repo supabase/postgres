@@ -6,36 +6,12 @@
   perl,
   perlPackages,
   which,
-  buildEnv,
   fetchpatch2,
-  makeWrapper,
-  switch-ext-version,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pgtap";
 
-  # renovate: datasource=github-tags depName=pgtap packageName=theory/pgtap extractVersion=^v(?<version>.+)$
-  upstreamLatestVersion = "1.3.3";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion =
-    assert lib.assertMsg (
-      versions != [ ]
-    ) "pgtap: no supported versions for PostgreSQL ${lib.versions.major postgresql.version}";
-    lib.last versions;
-  numberOfVersions = builtins.length versions;
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash) supportedVersions
-  );
   repoOwner = "theory";
 
   # Build function for individual versions
@@ -94,15 +70,8 @@ let
           install -Dm755 src/pgtap${postgresql.dlSuffix} $out/lib/${pname}-${version}${postgresql.dlSuffix}
         fi
 
-        # For the latest version, create default control file and symlink and copy SQL upgrade scripts
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          {
-            echo "default_version = '${version}'"
-            cat $out/share/postgresql/extension/${pname}--${version}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          cp sql/${pname}--*--*.sql $out/share/postgresql/extension
-        elif [[ "${version}" == "1.3.1" ]]; then
-          # 1.3.1 is the first and only version with a C extension
+        # 1.3.1 is the first and only version with a C extension
+        if [[ "${version}" == "1.3.1" ]]; then
           ln -sfn ${pname}-${version}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
         fi
       '';
@@ -121,29 +90,23 @@ let
       };
     };
 in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
+# pgtap builds every version, even in a latestOnly build.
+mkMultiVersionExtension.override { latestOnly = false; } {
+  inherit pname;
 
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+  # renovate: datasource=github-tags depName=pgtap packageName=theory/pgtap extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "1.3.3";
 
-  postBuild = ''
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
+  build = version: versionData: build version versionData.hash;
+
+  # Only 1.3.1 has a library, and its build links it.
+  libraries = [ ];
+
+  # make generates some upgrade scripts from templates.
+  upgradeScriptsNeedBuild = true;
+  installUpgradeScripts = ''
+    cp sql/${pname}--*--*.sql $ext
   '';
 
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) supportedVersions;
-    inherit versions numberOfVersions;
-    pname = "${pname}-all";
-    version =
-      "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
+  passthru.pname = "${pname}-all";
 }

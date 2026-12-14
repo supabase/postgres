@@ -1,42 +1,21 @@
 {
-  pkgs,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "vector";
+in
+mkMultiVersionExtension {
+  inherit pname;
 
   # renovate: datasource=github-tags depName=vector packageName=pgvector/pgvector extractVersion=^v(?<version>.+)$
   upstreamLatestVersion = "0.8.2";
 
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-
-  # Build function for individual versions
   build =
-    version: hash:
+    version: versionData:
     stdenv.mkDerivation rec {
       inherit pname version;
 
@@ -46,7 +25,7 @@ let
         owner = "pgvector";
         repo = "pgvector";
         rev = "refs/tags/v${version}";
-        inherit hash;
+        inherit (versionData) hash;
       };
 
       installPhase = ''
@@ -63,16 +42,6 @@ let
         # Copy SQL file to install the specific version
         cp sql/${pname}.sql $out/share/postgresql/extension/${pname}--${version}.sql
 
-        # For the latest version, copy sql upgrade script, default control file and symlink
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          cp sql/*.sql $out/share/postgresql/extension
-          {
-            echo "default_version = '${latestVersion}'"
-            cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-        fi
-
         runHook postInstall
       '';
 
@@ -83,34 +52,10 @@ let
         license = licenses.postgresql;
       };
     };
-in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
 
-  postBuild = ''
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_vector_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
+  installUpgradeScripts = ''
+    cp sql/*.sql $ext
   '';
 
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-    pgRegressTestName = "pgvector";
-  };
+  passthru.pgRegressTestName = "pgvector";
 }

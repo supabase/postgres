@@ -19,7 +19,7 @@
 #    An extension whose build makes its own upgrade scripts can use neither and install them per version.
 #
 # 3. The env that joins them.
-#    It writes the default control files, links each library to its latest version, and adds the switch_<pname>_version wrapper.
+#    It writes a default control file for each <name>--<latest>.control it finds, links each library to its latest version, and adds the switch_<pname>_version wrapper.
 #    It depends on the latest version, but it only copies and links files, so rebuilding it is cheap.
 #
 # `installUpgradeScripts`, `postBuild` and `passthru` can also be functions.
@@ -51,8 +51,6 @@
   versionFilter ? _: _: true,
   # The version string an extension uses in its file names, if it differs from the versions.json key.
   extVersion ? lib.id,
-  # The extensions that get a default control file pointing at the latest version.
-  controls ? [ pname ],
   # The shared libraries to link to their latest version.
   # Use [ ] for an extension that is only SQL, or that links its libraries in postBuild.
   libraries ? [ pname ],
@@ -211,12 +209,18 @@ buildEnv {
 
     ${lib.optionalString (synthesizeUpgrades != null) synthesizeScript}
 
-    ${lib.concatMapStrings (control: ''
+    # Give each extension that installed a control file for the latest version a default control file.
+    # The env holds a link to the per-version file, so replace it rather than write through it.
+    # A build that forgets its control file is caught by the extension's tests, at CREATE EXTENSION.
+    for c in $ext/*--${latestExtVersion}.control; do
+      [[ -e "$c" ]] || continue
+      name=$(basename "$c" --${latestExtVersion}.control)
+      rm -f $ext/$name.control
       {
         echo "default_version = '${latestExtVersion}'"
-        cat $ext/${control}--${latestExtVersion}.control
-      } > $ext/${control}.control
-    '') controls}
+        cat "$c"
+      } > $ext/$name.control
+    done
 
     ${lib.concatMapStrings (library: ''
       ln -sfn ${library}-${latestExtVersion}${postgresql.dlSuffix} $out/lib/${library}${postgresql.dlSuffix}

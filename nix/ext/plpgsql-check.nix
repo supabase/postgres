@@ -4,38 +4,10 @@
   fetchFromGitHub,
   postgresql,
   postgresqlTestHook,
-  buildEnv,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "plpgsql_check";
-
-  # renovate: datasource=github-tags depName=plpgsql_check packageName=okbob/plpgsql_check extractVersion=^v(?<version>.+)$
-  upstreamLatestVersion = "2.8.11";
-
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-  packages = builtins.attrValues (
-    lib.mapAttrs (name: value: build name value.hash value.revision) versionsToUse
-  );
 
   # Build function for individual versions
   build =
@@ -66,12 +38,7 @@ let
             -e "s|^module_pathname = .*|module_pathname = '\$libdir/${pname}-${version}'|" \
           ${pname}.control > $out/share/postgresql/extension/${pname}--${version}.control
 
-        # For the latest version, create default control file and symlink and copy SQL upgrade scripts
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          cp *.sql $out/share/postgresql/extension
-        else
-          mv ./${pname}--${version}.sql $out/share/postgresql/extension/${pname}--${version}.sql
-        fi
+        mv ./${pname}--${version}.sql $out/share/postgresql/extension/${pname}--${version}.sql
       '';
 
       passthru.tests.extension = stdenv.mkDerivation {
@@ -99,56 +66,33 @@ let
       };
     };
 in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
+mkMultiVersionExtension {
+  inherit pname;
 
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
+  # renovate: datasource=github-tags depName=plpgsql_check packageName=okbob/plpgsql_check extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "2.8.11";
 
-  postBuild = ''
-    {
-      echo "default_version = '${latestVersion}'"
-      cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-    } > $out/share/postgresql/extension/${pname}.control
-    ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
+  build = version: versionData: build version versionData.hash versionData.revision;
 
-    # Verify all expected library files are present
-    expectedFiles=${toString (numberOfVersionsBuilt + 1)}
-    actualFiles=$(ls -l $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)
-
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/*${postgresql.dlSuffix} || true
-      exit 1
-    fi
-
-    # Create empty upgrade files between consecutive versions
-    # plpgsql_check ships without upgrade scripts - extensions are backward-compatible
-    previous_version=""
-    for ver in ${lib.concatStringsSep " " versions}; do
-      if [[ -n "$previous_version" ]]; then
-        touch $out/share/postgresql/extension/${pname}--''${previous_version}--''${ver}.sql
-      fi
-      previous_version=$ver
-    done
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_plpgsql_check_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
+  installUpgradeScripts = ''
+    cp *.sql $ext
   '';
 
+  # plpgsql_check ships without upgrade scripts, because each version is backward-compatible.
+  # Add an empty one between consecutive versions.
+  postBuild =
+    { versions, ... }:
+    ''
+      previous_version=""
+      for ver in ${lib.concatStringsSep " " versions}; do
+        if [[ -n "$previous_version" ]]; then
+          touch $ext/${pname}--''${previous_version}--''${ver}.sql
+        fi
+        previous_version=$ver
+      done
+    '';
+
   passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash value.revision) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit switch-ext-version latestOnly;
     hasBackgroundWorker = true;
     defaultSettings = {
       shared_preload_libraries = [
@@ -156,10 +100,5 @@ buildEnv {
         "plpgsql_check"
       ];
     };
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   };
 }

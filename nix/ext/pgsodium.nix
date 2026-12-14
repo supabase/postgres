@@ -1,44 +1,23 @@
 {
-  pkgs,
   lib,
   stdenv,
   fetchFromGitHub,
   postgresql,
   libsodium,
-  makeWrapper,
-  switch-ext-version,
-  latestOnly ? false,
+  mkMultiVersionExtension,
 }:
 let
   pname = "pgsodium";
+in
+mkMultiVersionExtension {
+  inherit pname;
 
   # renovate: datasource=github-tags depName=pgsodium packageName=michelp/pgsodium extractVersion=^v(?<version>.+)$
   upstreamLatestVersion = "3.1.8";
 
-  # Load version configuration from external file
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
-
-  # Filter versions compatible with current PostgreSQL version
-  supportedVersions = lib.filterAttrs (
-    _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
-  ) allVersions;
-
-  # Derived version information
-  versions = lib.naturalSort (lib.attrNames supportedVersions);
-  latestVersion = lib.last versions;
-  versionsToUse =
-    if latestOnly then
-      { "${latestVersion}" = supportedVersions.${latestVersion}; }
-    else
-      supportedVersions;
-  packages = builtins.attrValues (lib.mapAttrs (name: value: build name value.hash) versionsToUse);
-  versionsBuilt = if latestOnly then [ latestVersion ] else versions;
-  numberOfVersionsBuilt = builtins.length versionsBuilt;
-
-  # Build function for individual pgsodium versions
   build =
-    version: hash:
-    stdenv.mkDerivation rec {
+    version: versionData:
+    stdenv.mkDerivation {
       inherit pname version;
 
       buildInputs = [
@@ -50,12 +29,10 @@ let
         owner = "michelp";
         repo = pname;
         rev = "refs/tags/v${version}";
-        inherit hash;
+        inherit (versionData) hash;
       };
 
-      patches = lib.optionals (version == latestVersion) [
-        ./patches/pgsodium-create-mask-view-quoting.patch
-      ];
+      patches = map (p: ./patches + "/${p}") (versionData.patches or [ ]);
 
       installPhase = ''
         runHook preInstall
@@ -70,18 +47,6 @@ let
             -e "s|^module_pathname = .*|module_pathname = '\$libdir/${pname}'|" \
           ${pname}.control > $out/share/postgresql/extension/${pname}--${version}.control
 
-        # For the latest version, create default control file and symlink
-        if [[ "${version}" == "${latestVersion}" ]]; then
-          # sql/pgsodium--3.1.5--3.1.6.sql isn't a proper upgrade sql file
-          cp sql/pgsodium--3.1.4--3.1.5.sql sql/pgsodium--3.1.5--3.1.6.sql
-          cp sql/*.sql $out/share/postgresql/extension
-          {
-            echo "default_version = '${latestVersion}'"
-            cat $out/share/postgresql/extension/${pname}--${latestVersion}.control
-          } > $out/share/postgresql/extension/${pname}.control
-          ln -sfn ${pname}-${latestVersion}${postgresql.dlSuffix} $out/lib/${pname}${postgresql.dlSuffix}
-        fi
-
         runHook postInstall
       '';
 
@@ -92,44 +57,10 @@ let
         license = licenses.postgresql;
       };
     };
-in
-assert import ./check-upstream-version.nix { inherit lib; } {
-  inherit pname upstreamLatestVersion;
-};
-pkgs.buildEnv {
-  name = pname;
-  paths = packages;
-  nativeBuildInputs = [ makeWrapper ];
-  pathsToLink = [
-    "/lib"
-    "/share/postgresql/extension"
-  ];
 
-  postBuild = ''
-    # Verify all expected library files are present
-    expectedFiles=${toString (numberOfVersionsBuilt + 1)}
-    actualFiles=$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)
-
-    if [[ "$actualFiles" != "$expectedFiles" ]]; then
-      echo "Error: Expected $expectedFiles library files, found $actualFiles"
-      echo "Files found:"
-      ls -la $out/lib/${pname}*${postgresql.dlSuffix} || true
-      exit 1
-    fi
-
-    makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_${pname}_version \
-      --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}"
+  installUpgradeScripts = ''
+    # sql/pgsodium--3.1.5--3.1.6.sql isn't a proper upgrade sql file
+    cp sql/pgsodium--3.1.4--3.1.5.sql sql/pgsodium--3.1.5--3.1.6.sql
+    cp sql/*.sql $ext
   '';
-
-  passthru = {
-    perVersion = lib.mapAttrs (name: value: build name value.hash) versionsToUse;
-    versions = versionsBuilt;
-    numberOfVersions = numberOfVersionsBuilt;
-    inherit pname latestOnly;
-    version =
-      if latestOnly then
-        latestVersion
-      else
-        "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
-  };
 }
