@@ -1,6 +1,6 @@
 -- migrate:up
 
-ALTER ROLE supabase_admin SET search_path TO "\$user",public,auth,extensions;
+ALTER ROLE supabase_admin SET search_path TO "$user",public,auth,extensions;
 ALTER ROLE postgres SET search_path TO public,extensions;
 
 -- Trigger for pg_cron
