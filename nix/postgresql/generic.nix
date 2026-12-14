@@ -47,7 +47,6 @@ let
       # source specification
       version,
       hash,
-      revision ? null,
       muslPatches ? { },
 
       # for tests
@@ -62,6 +61,7 @@ let
       libxcrypt,
 
       isOrioleDB ? (builtins.match "[0-9][0-9]_.*" version) != null,
+      orioledb-postgres-src,
     }@args:
     let
       atLeast = lib.versionAtLeast version;
@@ -82,16 +82,7 @@ let
 
       src =
         if isOrioleDB then
-          if revision != null then
-            fetchurl {
-              url = "https://github.com/orioledb/postgres/archive/${revision}.tar.gz";
-              inherit hash;
-            }
-          else
-            fetchurl {
-              url = "https://github.com/orioledb/postgres/archive/refs/tags/patches${version}.tar.gz";
-              inherit hash;
-            }
+          lib.cleanSource orioledb-postgres-src
         else
           fetchurl {
             url = "mirror://postgresql/source/v${version}/${pname}-${version}.tar.bz2";
@@ -236,16 +227,9 @@ let
         in
         {
           psqlSchema = lib.versions.major version;
-          inherit revision;
 
           dlSuffix = if olderThan "16" then ".so" else stdenv.hostPlatform.extensions.sharedLibrary;
           inherit isOrioleDB;
-
-          patchset =
-            if isOrioleDB then
-              if revision != null then revision else builtins.elemAt (builtins.split "_" version) 2
-            else
-              null;
 
           pkgs =
             let
@@ -329,8 +313,6 @@ let
       passthru = {
         inherit (postgresql)
           version
-          revision
-          patchset
           psqlSchema
           isOrioleDB
           ;

@@ -2,6 +2,7 @@
   self',
   pkgs,
   supportedPostgresVersions,
+  orioledb-postgres-src,
 }:
 let
   # Creates Postgres packages for a specific flavor (standard or orioledb)
@@ -15,8 +16,8 @@ let
       version: config:
       pkgs.lib.nameValuePair "${namePrefix}${version}" (
         pkgs.callPackage ./generic.nix {
-          inherit isOrioleDB;
-          inherit (config) version hash revision;
+          inherit isOrioleDB orioledb-postgres-src;
+          inherit (config) version hash;
           self = pkgs;
         }
       )

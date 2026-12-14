@@ -128,6 +128,7 @@
             // {
               inherit postgresql latestOnly;
               inherit (self'.packages) supabase-groonga mecab-naist-jdic;
+              inherit (inputs) orioledb-src orioledb-postgres-src;
               rust-bin = inputs.rust-overlay.lib.mkRustBin { } pkgs;
               switch-ext-version = extCallPackage ./switch-ext-version.nix { };
               overlayfs-on-package = extCallPackage ./overlayfs-on-package.nix { };

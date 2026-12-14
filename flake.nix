@@ -35,6 +35,11 @@
     nixpkgs-glibc-reference.url = "https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz";
     nixpkgs-glibc-reference.flake = false;
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
+    # orioledb-src's .pgtags declares the orioledb/postgres it needs (keep ./nix/config.nix in sync)
+    orioledb-postgres-src.flake = false;
+    orioledb-postgres-src.url = "github:orioledb/postgres/bea4de54648866670a59ae8179796343b48a51f7";
+    orioledb-src.flake = false;
+    orioledb-src.url = "github:orioledb/orioledb/ceee81ea4d3e8d28e2964a1f9a2e1feeedce3e24";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
