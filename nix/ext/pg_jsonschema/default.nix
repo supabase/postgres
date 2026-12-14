@@ -46,18 +46,6 @@ let
 
       nativeBuildInputs = [ cargo ];
       buildInputs = [ postgresql ];
-      # update the following array when the pg_jsonschema version is updated
-      # required to ensure that extensions update scripts from previous versions are generated
-      previousVersions = [
-        "0.3.1"
-        "0.3.0"
-        "0.2.0"
-        "0.1.4"
-        "0.1.3"
-        "0.1.2"
-        "0.1.1"
-        "0.1.0"
-      ];
       CARGO = "${cargo}/bin/cargo";
       #darwin env needs PGPORT to be unique for build to not clash with other pgrx extensions
       env = lib.optionalAttrs stdenv.isDarwin {
@@ -83,22 +71,12 @@ let
         cargo pgrx init --pg${lib.versions.major postgresql.version} $PGRX_HOME/${lib.versions.major postgresql.version}/bin/pg_config
       '';
 
-      # Tests are disabled for specific versions because pgrx tests require
+      # Tests are disabled because pgrx tests require
       # `cargo pgrx install --test` which fails in the nix sandbox due to
       # write permission restrictions. Unlike pg_graphql which has a custom
       # installcheck script, pg_jsonschema only has pgrx cargo tests.
       # See: https://github.com/supabase/pg_jsonschema/blob/v0.3.3/src/lib.rs#L45-L195
-      doCheck =
-        !(builtins.elem version [
-          "0.2.0"
-          "0.3.1"
-          "0.3.3"
-        ]);
-
-      preBuild = ''
-        echo "Processing git tags..."
-        echo '${builtins.concatStringsSep "," previousVersions}' | sed 's/,/\n/g' > git_tags.txt
-      '';
+      doCheck = false;
 
       postInstall = ''
         mv $out/lib/${pname}${postgresql.dlSuffix} $out/lib/${pname}-${version}${postgresql.dlSuffix}
