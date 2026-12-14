@@ -71,6 +71,12 @@
       "rev": "v1.6.4",
       "hash": "sha256-t1DpFkPiSfdoGG2NgNT7g1lkvSooZoRoUrix6cBID40=",
       "patches": ["pg_cron-heap-tables.patch"]
+    },
+    "1.6.8": {
+      "postgresql": ["15", "17", "orioledb-17"],
+      "rev": "v1.6.8",
+      "hash": "sha256-i5bgIFBjpb2KVUk9eABz7CpP+AwlgKAPQI0vNPd7Eb8=",
+      "patches": ["pg_cron-heap-tables.patch"]
     }
   },
   "pg_graphql": {
@@ -301,7 +307,6 @@
       "hash": "sha256-QC77AnPGpPQGEWi6JtJdiNsB2su5+aV2pKg5ImR2B0k="
     }
   },
-
   "pgsodium": {
     "3.0.4": {
       "postgresql": ["15", "17"],
