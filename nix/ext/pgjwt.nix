@@ -49,7 +49,4 @@ mkMultiVersionExtension {
   libraries = [ ];
   switchWrapper = false;
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
 }

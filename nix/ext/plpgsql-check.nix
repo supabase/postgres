@@ -74,10 +74,6 @@ mkMultiVersionExtension {
 
   build = version: versionData: build version versionData.hash versionData.revision;
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
-
   # plpgsql_check ships without upgrade scripts, because each version is backward-compatible.
   # Add an empty one between consecutive versions.
   postBuild =

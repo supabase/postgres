@@ -10,13 +10,17 @@
 #
 # 2. The SQL upgrade scripts, built once.
 #    Pick one way to make them:
-#    - `installUpgradeScripts`: a shell snippet that runs in the latest version's patched source and copies scripts into `$ext`.
+#    - `installUpgradeScripts`: copies the upgrade scripts from the latest version's patched source into `$ext`.
+#      By default it copies every <pname>--<version>.sql and <pname>--<from>--<to>.sql in `scriptDirs`, if there are any.
+#      That also copies the install scripts of older versions that upstream keeps, for builds that do not install their own.
+#      Give a shell snippet instead to copy them some other way, or false to skip this package.
 #      `alignments` and `alignPatchReleases` add empty scripts between versions that share a schema.
 #      This runs as a small derivation that compiles nothing.
 #    - `synthesizeUpgrades`: turns each version's full install script into an upgrade script from the version before it.
 #      This is for pgrx extensions, which ship no upgrade scripts.
 #      It needs every version's install script, so it runs when the env is assembled.
-#    An extension whose build makes its own upgrade scripts can use neither and install them per version.
+#    An extension whose build makes its own upgrade scripts installs them per version.
+#    The default search then finds nothing, or the same files, which the env accepts.
 #
 # 3. The env that joins them.
 #    It writes a default control file for each <name>--<latest>.control it finds, links each library to its latest version, and adds the switch_<pname>_version wrapper.
@@ -56,8 +60,17 @@
   libraries ? [ pname ],
   # Check that every built version installed each library.
   checkLibraries ? true,
-  # A shell snippet that copies upgrade scripts from the latest source into $ext.
-  installUpgradeScripts ? null,
+  # true to copy every <pname>--*.sql in the latest source into $ext,
+  # a shell snippet that copies upgrade scripts from the latest source into $ext,
+  # or false for no upgrade scripts package.
+  # It is off by default when synthesizeUpgrades is set.
+  installUpgradeScripts ? synthesizeUpgrades == null,
+  # The source folders that installUpgradeScripts = true searches, without their subfolders.
+  scriptDirs ? [
+    "."
+    "sql"
+    "updates"
+  ],
   # Run the latest version's build before installUpgradeScripts, for upgrade scripts that the build generates.
   # This builds the latest version a second time.
   upgradeScriptsNeedBuild ? false,
@@ -82,6 +95,7 @@
   meta ? { },
 }:
 let
+  hasUpgradeScripts = installUpgradeScripts != false;
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     name: value:
@@ -141,12 +155,37 @@ let
     || !(allVersions.${previousRelease} ? patches)
     || allVersions.${newestRelease} ? patches;
 
+  # Copy the extension's SQL scripts from the folders upstreams usually keep them in.
+  # Only names with version numbers count, which leaves out test files and other extensions' scripts.
+  # Two scripts with the same name in different folders would overwrite each other, so stop instead.
+  # Finding none is fine.
+  versionPattern = "[0-9][0-9.]*";
+  findUpgradeScripts = ''
+    dirs=()
+    for dir in ${lib.escapeShellArgs scriptDirs}; do
+      if [[ -d "$dir" ]]; then dirs+=("$dir"); fi
+    done
+    scripts=$(find "''${dirs[@]}" -maxdepth 1 -type f -regextype posix-extended \
+      -regex '.*/${lib.escapeRegex pname}--${versionPattern}(--${versionPattern})?\.sql')
+    # An extension whose builds install their own scripts may have none here.
+    if [[ -z "$scripts" ]]; then
+      echo "${pname}: found no ${pname} scripts in ${toString scriptDirs}"
+    else
+      duplicates=$(basename -a $scripts | sort | uniq -d)
+      if [[ -n "$duplicates" ]]; then
+        echo "${pname}: more than one script with the same name:" $duplicates >&2
+        exit 1
+      fi
+      install -m644 -t $ext $scripts
+    fi
+  '';
+
   latest = perVersion.${latestVersion};
   upgradeScriptsInstallPhase = ''
     runHook preInstall
     ext=$out/share/postgresql/extension
     mkdir -p $ext
-    ${resolve installUpgradeScripts}
+    ${if installUpgradeScripts == true then findUpgradeScripts else resolve installUpgradeScripts}
     ${alignmentScripts}
     runHook postInstall
   '';
@@ -192,10 +231,10 @@ let
   '';
 in
 assert lib.assertMsg (
-  installUpgradeScripts == null -> allAlignments == { }
+  hasUpgradeScripts || allAlignments == { }
 ) "${pname}: alignments and alignPatchReleases need installUpgradeScripts.";
 assert lib.assertMsg (
-  installUpgradeScripts == null || synthesizeUpgrades == null
+  !hasUpgradeScripts || synthesizeUpgrades == null
 ) "${pname}: use installUpgradeScripts or synthesizeUpgrades, not both.";
 assert lib.assertMsg patchesDecided ''
   ${pname}: versions.json gives ${previousRelease} these patches: ${
@@ -211,10 +250,7 @@ assert
   };
 buildEnv {
   name = pname;
-  paths =
-    lib.attrValues perVersion
-    ++ lib.optional (installUpgradeScripts != null) upgradeScripts
-    ++ extraPaths;
+  paths = lib.attrValues perVersion ++ lib.optional hasUpgradeScripts upgradeScripts ++ extraPaths;
   nativeBuildInputs = lib.optional switchWrapper makeWrapper;
   pathsToLink = [
     "/lib"
@@ -281,7 +317,7 @@ buildEnv {
       else
         "multi-" + lib.concatStringsSep "-" (map (v: lib.replaceStrings [ "." ] [ "-" ] v) versions);
   }
-  // lib.optionalAttrs (installUpgradeScripts != null) { inherit upgradeScripts; }
+  // lib.optionalAttrs hasUpgradeScripts { inherit upgradeScripts; }
   // resolve passthru;
 
   inherit meta;

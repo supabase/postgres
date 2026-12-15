@@ -60,10 +60,6 @@ mkMultiVersionExtension {
       };
     };
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
-
   passthru.defaultSettings = {
     shared_preload_libraries = [ "pg_tle" ];
   };

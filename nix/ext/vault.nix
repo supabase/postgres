@@ -66,9 +66,5 @@ mkMultiVersionExtension {
   # 0.2.8 and older have no library, so not every version has one to count.
   checkLibraries = false;
 
-  installUpgradeScripts = ''
-    install -D -t $ext sql/*.sql
-  '';
-
   passthru.pgRegressTestName = "vault";
 }

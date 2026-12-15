@@ -50,10 +50,6 @@ mkMultiVersionExtension {
       };
     };
 
-  installUpgradeScripts = ''
-    cp sql/*.sql $ext/
-  '';
-
   # Add an empty upgrade script between consecutive versions.
   postBuild =
     { versions, ... }:

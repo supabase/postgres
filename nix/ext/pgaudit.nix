@@ -137,6 +137,10 @@ assert import ./check-upstream-version.nix { inherit lib; } {
 mkMultiVersionExtension {
   inherit pname;
 
+  # Each version's build installs its own SQL scripts, after editing them to drop the event triggers first.
+  # The unedited copies in the source would clash with them, so don't copy those.
+  installUpgradeScripts = false;
+
   build = version: versionData: build version versionData.hash;
 
   postBuild =

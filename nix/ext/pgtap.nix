@@ -104,9 +104,5 @@ mkMultiVersionExtension.override { latestOnly = false; } {
 
   # make generates some upgrade scripts from templates.
   upgradeScriptsNeedBuild = true;
-  installUpgradeScripts = ''
-    cp sql/${pname}--*--*.sql $ext
-  '';
-
   passthru.pname = "${pname}-all";
 }

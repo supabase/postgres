@@ -50,7 +50,4 @@ mkMultiVersionExtension {
       };
     };
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
 }

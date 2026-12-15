@@ -63,7 +63,4 @@ mkMultiVersionExtension {
   # The SQL version, and the file names, use major.minor only.
   extVersion = lib.versions.majorMinor;
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
 }

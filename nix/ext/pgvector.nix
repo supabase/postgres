@@ -53,9 +53,5 @@ mkMultiVersionExtension {
       };
     };
 
-  installUpgradeScripts = ''
-    cp sql/*.sql $ext
-  '';
-
   passthru.pgRegressTestName = "pgvector";
 }

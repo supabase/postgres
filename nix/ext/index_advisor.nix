@@ -49,10 +49,6 @@ mkMultiVersionExtension {
   libraries = [ ];
   switchWrapper = false;
 
-  installUpgradeScripts = ''
-    cp *.sql $ext
-  '';
-
   # index_advisor needs hypopg, so ship every hypopg version with it.
   # This keeps every version even in a latestOnly build, as before.
   extraPaths = [
