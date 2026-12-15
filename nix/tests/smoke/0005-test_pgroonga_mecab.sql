@@ -1,11 +1,13 @@
 -- File: 0005-test_pgroonga_revised.sql
 
 begin;
+    set local role postgres;
+    create extension pgtap with schema extensions;
+    create extension pgroonga with schema extensions;
+    reset role;
+
     -- Plan for 3 tests: extension, table, and index
     select plan(3);
-    
-    -- Create the PGroonga extension
-    create extension if not exists pgroonga;
     
     -- -- Test 1: Check if PGroonga extension exists
     select has_extension('pgroonga', 'The pgroonga extension should exist.');

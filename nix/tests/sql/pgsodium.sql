@@ -1,3 +1,7 @@
+set role postgres;
+create extension pgsodium;
+reset role;
+
 select
   status
 from
@@ -39,3 +43,6 @@ drop function public."pgsodium_mask_quoting_encrypt_secret_quo""te"();
 drop function public."pgsodium_mask_quoting_encrypt_secret_dol$t$lar"();
 
 reset client_min_messages;
+drop extension pgsodium;
+-- Dropping the extension leaves its schema behind, so drop that too.
+drop schema pgsodium;

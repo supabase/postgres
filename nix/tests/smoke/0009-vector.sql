@@ -11,11 +11,15 @@
 
 begin;
 
+set local role postgres;
+create extension pgtap with schema extensions;
+reset role;
+
 select plan(20);
 
 set session authorization postgres;
 
-create extension if not exists vector;
+create extension vector;
 
 -- Version (hosted check prints extversion at the top)
 select ok(

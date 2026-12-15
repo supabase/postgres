@@ -1,3 +1,7 @@
+set role postgres;
+create extension hypopg with schema extensions;
+reset role;
+
 create schema v;
 
 create table v.samp(
@@ -9,5 +13,4 @@ select 1 from hypopg_create_index($$
 $$);
 
 drop schema v cascade;
-
-
+drop extension hypopg;

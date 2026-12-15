@@ -4,7 +4,7 @@
 -- hosted Supabase project. They live here (not in prime.sql) so that
 -- prime.sql can be sourced by non-superuser contexts (e.g. supadev's
 -- engines-with-smoke against hosted projects). Superuser-context harnesses
--- — pg_regress (nix/checks.nix), the docker-image-test, and the local
+-- — the prime check (nix/checks.nix), the docker-image-test, and the local
 -- migrate-tool — source this file in addition to prime.sql.
 --
 -- Categories of extensions in here, mapped to supautils.conf.j2 in

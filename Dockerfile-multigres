@@ -47,6 +47,9 @@ FROM nix-base AS nix-builder-17
 
 RUN nix profile add path:.#psql_17_slim/bin path:.#pg-backrest path:.#pg-activity path:.#pgctld
 
+# Minimal glibc locales so initdb can find en_US.UTF-8 (the postgres packages don't bundle them)
+RUN nix profile add --inputs-from path:. nixpkgs#glibcLocalesUtf8
+
 RUN nix store gc
 
 RUN nix profile add path:.#supabase-groonga && \
@@ -61,6 +64,9 @@ RUN nix store gc
 FROM nix-base AS nix-builder-orioledb-17
 
 RUN nix profile add path:.#psql_orioledb-17_slim/bin path:.#pg-backrest path:.#pg-activity path:.#pgctld
+
+# Minimal glibc locales so initdb can find en_US.UTF-8 (the postgres packages don't bundle them)
+RUN nix profile add --inputs-from path:. nixpkgs#glibcLocalesUtf8
 
 RUN nix store gc
 
@@ -250,8 +256,8 @@ RUN for f in /nix/var/nix/profiles/default/bin/*; do \
 RUN chown -R postgres:postgres /usr/lib/postgresql && \
     chown -R postgres:postgres /usr/share/postgresql
 
-# Strip extensions absent from orioledb-17 build
-RUN sed -i 's/ timescaledb,//g; s/ plv8,//g; s/ postgis,//g; s/ pgrouting,//g' \
+# Strip extensions absent from orioledb-17 build, as the AMI does in ansible/tasks/stage2-setup-postgres.yml.
+RUN sed -i 's/ timescaledb,//g; s/ plv8,//g' \
     /etc/postgresql-custom/supautils.conf
 
 # OrioleDB configuration

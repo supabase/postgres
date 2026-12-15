@@ -42,7 +42,7 @@ COPY . .
 # Build PostgreSQL with all extensions at all versions
 RUN nix profile add path:.#psql_15/bin
 
-# Minimal glibc locales so initdb can find en_US.UTF-8 (full packages don't bundle them)
+# Minimal glibc locales so initdb can find en_US.UTF-8 (the postgres packages don't bundle them)
 RUN nix profile add --inputs-from path:. nixpkgs#glibcLocalesUtf8
 
 RUN nix store gc

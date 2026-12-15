@@ -96,37 +96,34 @@ from (
         a.privilege_type = 'MAINTAIN'
 ) sub
 order by schema_order, schema_name, privilege_type, grantee, default_for;
-  schema_name   | privilege_type |      grantee       |     default_for     
-----------------+----------------+--------------------+---------------------
- public         | MAINTAIN       | anon               | supabase_admin
- public         | MAINTAIN       | anon               | postgres
- public         | MAINTAIN       | authenticated      | supabase_admin
- public         | MAINTAIN       | authenticated      | postgres
- public         | MAINTAIN       | postgres           | supabase_admin
- public         | MAINTAIN       | postgres           | postgres
- public         | MAINTAIN       | service_role       | supabase_admin
- public         | MAINTAIN       | service_role       | postgres
- auth           | MAINTAIN       | dashboard_user     | supabase_auth_admin
- auth           | MAINTAIN       | postgres           | supabase_auth_admin
- extensions     | MAINTAIN       | postgres           | supabase_admin
- graphql        | MAINTAIN       | anon               | supabase_admin
- graphql        | MAINTAIN       | authenticated      | supabase_admin
- graphql        | MAINTAIN       | postgres           | supabase_admin
- graphql        | MAINTAIN       | service_role       | supabase_admin
- graphql_public | MAINTAIN       | anon               | supabase_admin
- graphql_public | MAINTAIN       | authenticated      | supabase_admin
- graphql_public | MAINTAIN       | postgres           | supabase_admin
- graphql_public | MAINTAIN       | service_role       | supabase_admin
- pgsodium       | MAINTAIN       | pgsodium_keyholder | supabase_admin
- pgsodium_masks | MAINTAIN       | pgsodium_keyiduser | supabase_admin
- realtime       | MAINTAIN       | dashboard_user     | supabase_admin
- realtime       | MAINTAIN       | postgres           | supabase_admin
- repack         | MAINTAIN       | postgres           | supabase_admin
- storage        | MAINTAIN       | anon               | postgres
- storage        | MAINTAIN       | authenticated      | postgres
- storage        | MAINTAIN       | postgres           | postgres
- storage        | MAINTAIN       | service_role       | postgres
-(28 rows)
+  schema_name   | privilege_type |    grantee     |     default_for     
+----------------+----------------+----------------+---------------------
+ public         | MAINTAIN       | anon           | supabase_admin
+ public         | MAINTAIN       | anon           | postgres
+ public         | MAINTAIN       | authenticated  | supabase_admin
+ public         | MAINTAIN       | authenticated  | postgres
+ public         | MAINTAIN       | postgres       | supabase_admin
+ public         | MAINTAIN       | postgres       | postgres
+ public         | MAINTAIN       | service_role   | supabase_admin
+ public         | MAINTAIN       | service_role   | postgres
+ auth           | MAINTAIN       | dashboard_user | supabase_auth_admin
+ auth           | MAINTAIN       | postgres       | supabase_auth_admin
+ extensions     | MAINTAIN       | postgres       | supabase_admin
+ graphql        | MAINTAIN       | anon           | supabase_admin
+ graphql        | MAINTAIN       | authenticated  | supabase_admin
+ graphql        | MAINTAIN       | postgres       | supabase_admin
+ graphql        | MAINTAIN       | service_role   | supabase_admin
+ graphql_public | MAINTAIN       | anon           | supabase_admin
+ graphql_public | MAINTAIN       | authenticated  | supabase_admin
+ graphql_public | MAINTAIN       | postgres       | supabase_admin
+ graphql_public | MAINTAIN       | service_role   | supabase_admin
+ realtime       | MAINTAIN       | dashboard_user | supabase_admin
+ realtime       | MAINTAIN       | postgres       | supabase_admin
+ storage        | MAINTAIN       | anon           | postgres
+ storage        | MAINTAIN       | authenticated  | postgres
+ storage        | MAINTAIN       | postgres       | postgres
+ storage        | MAINTAIN       | service_role   | postgres
+(25 rows)
 
 -- version specific role memberships
 select
@@ -184,13 +181,6 @@ where p.pronamespace::regnamespace::text = 'pg_catalog'
 order by object_name, grantee, privilege_type;
    schema   |          object_name           |      grantee      | privilege_type 
 ------------+--------------------------------+-------------------+----------------
- pg_catalog | bt_index_check                 | postgres          | EXECUTE
- pg_catalog | bt_index_check                 | postgres          | EXECUTE
- pg_catalog | bt_index_check                 | postgres          | EXECUTE
- pg_catalog | bt_index_parent_check          | postgres          | EXECUTE
- pg_catalog | bt_index_parent_check          | postgres          | EXECUTE
- pg_catalog | bt_index_parent_check          | postgres          | EXECUTE
- pg_catalog | bt_index_parent_check          | postgres          | EXECUTE
  pg_catalog | pg_current_logfile             | pg_monitor        | EXECUTE
  pg_catalog | pg_current_logfile             | pg_monitor        | EXECUTE
  pg_catalog | pg_get_backend_memory_contexts | pg_read_all_stats | EXECUTE
@@ -204,6 +194,5 @@ order by object_name, grantee, privilege_type;
  pg_catalog | pg_ls_tmpdir                   | pg_monitor        | EXECUTE
  pg_catalog | pg_ls_waldir                   | pg_monitor        | EXECUTE
  pg_catalog | pg_reload_conf                 | postgres          | EXECUTE
- pg_catalog | verify_heapam                  | postgres          | EXECUTE
-(21 rows)
+(13 rows)
 

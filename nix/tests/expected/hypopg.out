@@ -1,3 +1,6 @@
+set role postgres;
+create extension hypopg with schema extensions;
+reset role;
 create schema v;
 create table v.samp(
   id int
@@ -12,3 +15,4 @@ $$);
 
 drop schema v cascade;
 NOTICE:  drop cascades to table v.samp
+drop extension hypopg;
