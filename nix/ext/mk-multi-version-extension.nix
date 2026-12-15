@@ -130,6 +130,17 @@ let
     '') allAlignments
   );
 
+  # The upgrade scripts come from the newest release's source, patched with that release's patches.
+  # So when the release before it was patched, the newest one must say whether it still needs those patches.
+  # The rehash tool copies them when it adds a release.
+  releases = lib.naturalSort (lib.attrNames allVersions);
+  newestRelease = lib.last releases;
+  previousRelease = lib.elemAt releases (lib.length releases - 2);
+  patchesDecided =
+    lib.length releases < 2
+    || !(allVersions.${previousRelease} ? patches)
+    || allVersions.${newestRelease} ? patches;
+
   latest = perVersion.${latestVersion};
   upgradeScriptsInstallPhase = ''
     runHook preInstall
@@ -186,6 +197,13 @@ assert lib.assertMsg (
 assert lib.assertMsg (
   installUpgradeScripts == null || synthesizeUpgrades == null
 ) "${pname}: use installUpgradeScripts or synthesizeUpgrades, not both.";
+assert lib.assertMsg patchesDecided ''
+  ${pname}: versions.json gives ${previousRelease} these patches: ${
+    lib.concatStringsSep ", " allVersions.${previousRelease}.patches or [ ]
+  }.
+  The newest release, ${newestRelease}, has no "patches" field.
+  Its source also makes the upgrade scripts, so a fix in those patches would be lost.
+  Add "patches" to ${newestRelease}: copy the ones it still needs, or use [ ] if upstream fixed them.'';
 assert
   upstreamLatestVersion == null
   || import ./check-upstream-version.nix { inherit lib; } {
