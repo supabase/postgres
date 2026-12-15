@@ -125,10 +125,11 @@ mkMultiVersionExtension {
     DROP EVENT TRIGGER IF EXISTS graphql_watch_drop CASCADE;
   '';
 
-  # 1.5.1-mergeless upgrades to 1.5.4 the same way 1.5.1 does.
+  # 1.5.1-mergeless sorts between 1.5.1 and 1.5.4, so the upgrade chain goes 1.5.1, 1.5.1-mergeless, 1.5.4.
+  # 1.5.1 also upgrades straight to 1.5.4, the same way 1.5.1-mergeless does.
   postBuild = ''
-    if [[ -f $ext/pg_graphql--1.5.1--1.5.4.sql ]]; then
-      cp $ext/pg_graphql--1.5.1--1.5.4.sql $ext/pg_graphql--1.5.1-mergeless--1.5.4.sql
+    if [[ -f $ext/pg_graphql--1.5.1-mergeless--1.5.4.sql ]]; then
+      cp $ext/pg_graphql--1.5.1-mergeless--1.5.4.sql $ext/pg_graphql--1.5.1--1.5.4.sql
     fi
   '';
 }

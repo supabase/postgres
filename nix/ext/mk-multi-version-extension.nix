@@ -16,8 +16,9 @@
 #      Give a shell snippet instead to copy them some other way, or false to skip this package.
 #      `alignments` and `alignPatchReleases` add empty scripts between versions that share a schema.
 #      This runs as a small derivation that compiles nothing.
-#    - `synthesizeUpgrades`: turns each version's full install script into an upgrade script from the version before it.
-#      This is for pgrx extensions, which ship no upgrade scripts.
+#    - `synthesizeUpgrades`: turns each version's full install script into an upgrade script.
+#      Each built version upgrades from the one before it, and every other release upgrades to the first built version after it.
+#      This is for extensions whose SQL is only functions, such as pgrx extensions, which ship no upgrade scripts.
 #      It needs every version's install script, so it runs when the env is assembled.
 #    An extension whose build makes its own upgrade scripts installs them per version.
 #    The default search then finds nothing, or the same files, which the env accepts.
@@ -79,7 +80,8 @@
   # Add an empty upgrade script to the latest version from every other release with the same major.minor.
   # Use it when upstream changes its SQL only on minor releases.
   alignPatchReleases ? false,
-  # Make upgrade scripts from the full install scripts, as { preamble = "SQL to run first"; }.
+  # Make upgrade scripts from the full install scripts, as { preamble = "SQL to run first"; extraVersions = [ ... ]; }.
+  # extraVersions lists versions a database may carry that versions.json does not, such as a name an old release recorded.
   synthesizeUpgrades ? null,
   # Add the switch_<pname>_version wrapper, with these extra makeWrapper arguments.
   switchWrapper ? true,
@@ -207,28 +209,46 @@ let
         installPhase = upgradeScriptsInstallPhase;
       };
 
-  # Walk the install scripts in version order.
-  # Each one after the first becomes the upgrade script from the version before it.
-  # CREATE OR REPLACE lets it run over the older version's functions.
+  # Turn the full install scripts into upgrade scripts.
+  # CREATE OR REPLACE lets an install script run over an older version's functions, and the preamble runs first.
   # This handles functions only; a change to a type or table needs a real upgrade script.
-  synthesizeScript = ''
-    prev=""
-    while IFS= read -r i; do
-      name=$(basename "$i")
-      dir=$(dirname "$i")
-      v="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$name")"
-      if [[ "$prev" != "" ]]; then
-        echo "Processing $i"
-        sed -i 's/CREATE[[:space:]]*FUNCTION/CREATE OR REPLACE FUNCTION/Ig' "$i"
+  synthesizeScript =
+    let
+      built = map extVersion versionsBuilt;
+      # Each built version upgrades from the built version before it.
+      chain = lib.zipListsWith (from: to: { inherit from to; }) built (lib.tail built);
+      # A database can carry a version this build never compiled, for example after pg_upgrade from another major.
+      # Each such version upgrades to the first built version after it.
+      # extraVersions adds versions that a database may have recorded but versions.json does not list.
+      others = lib.subtractLists built (
+        lib.unique (map extVersion (lib.attrNames allVersions) ++ synthesizeUpgrades.extraVersions or [ ])
+      );
+      bridges = lib.concatMap (
+        from:
+        let
+          to = lib.findFirst (v: builtins.compareVersions from v < 0) null built;
+        in
+        lib.optional (to != null) { inherit from to; }
+      ) others;
+    in
+    ''
+      for v in ${lib.escapeShellArgs built}; do
+        script=$ext/${pname}--$v.sql
+        echo "Editing $script"
+        sed -i 's/CREATE[[:space:]]*FUNCTION/CREATE OR REPLACE FUNCTION/Ig' "$script"
         {
           printf '%s' ${lib.escapeShellArg (synthesizeUpgrades.preamble or "")}
-          cat "$i"
-        } > "$i.tmp" && mv "$i.tmp" "$i"
-        cp "$i" "$dir/''${name/$v/$prev--$v}"
-      fi
-      prev="$v"
-    done < <(find $out -name '*.sql' | sort -V)
-  '';
+          cat "$script"
+        } > "$script.tmp" && mv "$script.tmp" "$script"
+      done
+
+      # Keep an upgrade script that a build already installed, such as a real one from upstream.
+      ${lib.concatMapStrings (pair: ''
+        if [[ ! -e $ext/${pname}--${pair.from}--${pair.to}.sql ]]; then
+          cp $ext/${pname}--${pair.to}.sql $ext/${pname}--${pair.from}--${pair.to}.sql
+        fi
+      '') (chain ++ bridges)}
+    '';
 in
 assert lib.assertMsg (
   hasUpgradeScripts || allAlignments == { }
