@@ -14,7 +14,7 @@ let
   pname = "pg_repack";
 
   # renovate: datasource=github-tags depName=pg_repack packageName=reorg/pg_repack extractVersion=^ver_(?<version>.+)$
-  upstreamLatestVersion = "1.5.2";
+  upstreamLatestVersion = "1.5.3";
 
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
