@@ -7,9 +7,7 @@ die() {
 	exit 1
 }
 
-[[ -n ${AWS_REGION:-} ]] || die "AWS_REGION is required but unset"
-export PACKER_LOG=${RUNNER_DEBUG:-0}
-
+original_args=("$@")
 declare arch='' git_sha='' packages_git_sha='' postgres_major_version=''
 while (($#)); do
 	value=${2:-}
@@ -43,20 +41,38 @@ case $postgres_major_version in
 *) die "invalid PostgreSQL major version '$postgres_major_version', must be '15'; '17'; or 'orioledb-17'" ;;
 esac
 
-on_error=cleanup
+# The build runs the image's own binaries, so it can only build for the architecture it runs on.
+# Set IGNORE_WRONG_ARCH=iknowbest to try anyway, for example on a host with qemu-user and binfmt set up.
+declare -A host2arch=([aarch64]=arm64 [x86_64]=amd64)
+host=${host2arch[$(uname -m)]}
+if [[ $arch != "$host" && ${IGNORE_WRONG_ARCH:-} != iknowbest ]]; then
+	die "can't build a '$arch' image on a '$host' host, the build runs the image's own binaries, set IGNORE_WRONG_ARCH=iknowbest to try anyway"
+fi
+
 if [[ ${CI:-false} == true ]]; then
 	[[ -n ${GITHUB_RUN_ID:-} ]] || die "GITHUB_RUN_ID is required when CI=true"
-	packer_execution_id=$postgres_major_version-$arch-$GITHUB_RUN_ID
+	execution_id=$postgres_major_version-$arch-$GITHUB_RUN_ID
 else
-	packer_execution_id=$postgres_major_version-$arch-$git_sha
-	[[ -t 0 ]] && on_error=ask # not CI and stdin is a tty, so maybe we should ask what to do on error
+	execution_id=$postgres_major_version-$arch-$git_sha
+fi
+
+# Callers pick up the output from working/ under the invoking directory.
+# Making it before we switch to root means it belongs to the user.
+output_parent=$PWD/working
+mkdir -p "$output_parent"
+
+# The build mounts filesystems and attaches loop devices.
+if [[ $EUID != 0 ]]; then
+	# Tracing would print the supa-tripwire URL into the log
+	{ set +x; } 2>/dev/null
+	forward=("PATH=$PATH" "BUILD_AMI_OWNER=$(id -u):$(id -g)")
+	while IFS= read -r name; do
+		forward+=("$name=${!name}")
+	done < <(compgen -e | grep -E '^(GITHUB_|RUNNER_|CI$|AMI_RELEASE$|SUPA_TRIPWIRE_URL$|IGNORE_WRONG_ARCH$)' || true)
+	exec sudo env "${forward[@]}" "$0" "${original_args[@]}"
 fi
 
 packages_git_sha=${packages_git_sha:-$git_sha}
-
-input_hash=@out@
-input_hash=${input_hash#/nix/store/}
-input_hash=${input_hash%%-*}
 
 # must run before the cd otherwise we get an error like `error: installable '/nix/store/...-amiSources' does not correspond to a Nix language value`
 nix_store_paths=$(cat "$(nix build --no-link --print-out-paths "github:supabase/postgres/$packages_git_sha#packages.$system.nix-store-paths-$postgres_major_version")")
@@ -77,97 +93,381 @@ write_output() {
 	fi
 }
 
-find_ami() {
-	local postgresVersion=$1
-	shift
-
-	local filters=(
-		"$@"
-		"Name=architecture,Values=$aws_arch"
-		"Name=state,Values=available"
-		"Name=tag:packerExecutionId,Values=$packer_execution_id"
-		"Name=tag:postgresVersion,Values=$postgresVersion"
-		"Name=tag:sourceSha,Values=$git_sha"
-	)
-
-	local ami_output
-	ami_output=$(aws ec2 describe-images --owners self --filters "${filters[@]}" --query 'Images[0].ImageId' --output text) || die "error querying AWS for an AMI"
-
-	if [[ $ami_output == "None" ]] || [[ -z $ami_output ]]; then
-		echo ""
-	else
-		echo "$ami_output"
-	fi
-}
-
-show_ami_info() {
-	local stage=$1 id=$2 name=$3
-	if [[ -z $id ]]; then
-		echo "Error: Stage $stage AMI not found, was there an error?" >&2
-		exit 1
-	fi
-
-	echo "::notice title=Stage $stage AMI Built::AMI '$name' (ID: $id) built in region $AWS_REGION"
-	write_output "stage${stage}_ami_id" "$id"
-}
-
-common_packer_args=(
-	-on-error "$on_error"
-	-var "git-head-version=$git_sha"
-	-var "packer-execution-id=$packer_execution_id"
-	-var "postgres-version=$postgres_release_version"
-	-var "postgres_major_version=$postgres_major_version"
-	-var-file "packer/$arch.vars.pkr.hcl"
-)
-
-# both templates require the same plugins, so one init covers both stages
-packer init -var-file "packer/$arch.vars.pkr.hcl" packer/stage1-nix.pkr.hcl
-
 if [[ -z ${SUPA_TRIPWIRE_URL:-} ]]; then
 	echo "::warning::SUPA_TRIPWIRE_URL is not set, building without supa-tripwire" >&2
 fi
 
+export LC_ALL=C.UTF-8
+export TZ=UTC
+export POSTGRES_MAJOR_VERSION=$postgres_major_version
+
+# shellcheck source=/dev/null
+source packer/scripts/provision-common.sh
+# shellcheck source=/dev/null
+source packer/scripts/nspawn-common.sh
+
+workdir=$(mktemp -d "$output_parent/ami-XXXXXX")
+# Big temporary files and the mounted root filesystem live here, and the cleanup deletes them
+scratch=$workdir/scratch
+mkdir "$scratch"
+rootfs=$scratch/rootfs
+
+# These two sizes are what the AMI ships.
+# The data disk is mounted at /data (PostgreSQL data and WAL), and consumers can override its size at launch.
+root_disk_size_gib=10
+data_disk_size_gib=1
+root_disk=
+data_disk=
+# The work directory's random suffix makes the name unique, so a unit left by an earlier build can't block this one
+nspawn_machine=supabase-ami-image-${workdir##*-}
+
+function cleanup {
+	# A second Ctrl-C must not stop the cleanup half way
+	trap '' INT TERM HUP
+	set +e
+	# If stage 2 failed, keep its Ansible log.
+	# It is in the container's /tmp, which goes away when we unmount it.
+	if [[ -f $rootfs/tmp/ansible.log && ! -f $workdir/ansible-stage2.log ]]; then
+		cp "$rootfs/tmp/ansible.log" "$workdir/ansible-stage2.log"
+	fi
+	if machinectl status "$nspawn_machine" >/dev/null 2>&1; then
+		systemctl stop "$nspawn_machine"
+	fi
+	umount --recursive "$rootfs" 2>/dev/null
+	[[ -n $root_disk ]] && losetup --detach "$root_disk"
+	[[ -n $data_disk ]] && losetup --detach "$data_disk"
+	rm -rf "$scratch"
+	# Hand the images and logs back to the invoking user even when the build failed
+	if [[ -n ${BUILD_AMI_OWNER:-} ]]; then
+		chown -R "$BUILD_AMI_OWNER" "$workdir"
+	fi
+}
+# Turn Ctrl-C and a kill into a normal exit, so the EXIT trap always cleans up.
+# Ignore SIGPIPE too: with `| tee`, Ctrl-C also kills tee, and the cleanup's own output would otherwise kill the script before it unmounts.
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+trap '' PIPE
+trap cleanup EXIT
+
+#################
+# Disks         #
+#################
+
+function create_disk_images {
+	truncate --size="${root_disk_size_gib}G" "$workdir/root.img"
+	truncate --size="${data_disk_size_gib}G" "$workdir/data.img"
+}
+
+# --partscan makes the partition devices (loop0p1, ...) show up once the partition table is written
+function attach_disks {
+	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
+	data_disk=$(losetup --find --show "$workdir/data.img")
+	udevadm settle
+}
+
+function detach_disks {
+	losetup --detach "$root_disk" "$data_disk"
+	root_disk=
+	data_disk=
+}
+
+# Partition 1 is the bootloader (the GRUB partition on amd64, the EFI system partition on arm64) and partition 2 is the root filesystem
+function create_partition_table {
+	local sgdisk=(sgdisk -Zg)
+	if [[ $arch == arm64 ]]; then
+		sgdisk+=(-n1:0:+100MiB -t1:EF00 -c1:UEFI)
+	else
+		sgdisk+=(-n1:0:+1MiB -t1:EF02 -c1:GRUB)
+	fi
+	sgdisk+=(-n2:0:0 -t2:8300 -c2:ROOT)
+	"${sgdisk[@]}" "$root_disk"
+
+	udevadm settle
+}
+
+function format_disks {
+	mkfs.ext4 -m0.1 "${root_disk}p2"
+	if [[ $arch == arm64 ]]; then
+		mkfs.fat -F32 "${root_disk}p1"
+	fi
+
+	mkfs.ext4 "$data_disk"
+
+	# Explicitly reserving 100MiB worth of blocks for the data volume
+	#
+	# Any changes here should be propagated to ansible/files/admin_api_scripts/grow_fs.sh
+	tune2fs -r $((100 * 1024 * 1024 / 4096)) "$data_disk"
+}
+
+function mount_disks {
+	mkdir -p "$rootfs"
+	mount -o noatime,nodiratime "${root_disk}p2" "$rootfs"
+	if [[ $arch == arm64 ]]; then
+		mkdir -p "$rootfs/boot/efi"
+		mount "${root_disk}p1" "$rootfs/boot/efi"
+	fi
+	mkdir -p "$rootfs/data"
+	mount -o defaults,discard "$data_disk" "$rootfs/data"
+}
+
+# Keep build scratch files off the root volume so they don't end up in the AMI
+function mount_tmp {
+	mkdir -p "$rootfs/tmp"
+	mount -t tmpfs -o mode=1777 tmpfs "$rootfs/tmp"
+}
+
+function umount_disks {
+	umount --recursive "$rootfs"
+}
+
+# The container needs the loop devices for grub-install and blkid
+function boot_target {
+	local binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk") dev
+	for dev in "$root_disk"p[0-9]*; do
+		binds+=(--bind="$dev")
+	done
+	boot_container "$nspawn_machine" "$scratch/bin" "$rootfs" "${binds[@]}"
+}
+
+#################
+# Stage 1       #
+#################
+
+function bootstrap_rootfs {
+	local mirror security_mirror keyring=@ubuntuKeyring@
+	if [[ $arch == arm64 ]]; then
+		mirror=http://ports.ubuntu.com/ubuntu-ports
+		security_mirror=$mirror
+	else
+		mirror=http://archive.ubuntu.com/ubuntu
+		security_mirror=http://security.ubuntu.com/ubuntu
+	fi
+
+	# sometimes debootstrap will get stuck on a download for a long time
+	# the default read timeout in wget is 900s, which can cause a ~15min increase in build time
+	# this forces the process to fail-fast and retry
+	cat >"$scratch/wgetrc" <<-EOF
+		read_timeout = 30
+		timeout = 35
+		tries = 5
+	EOF
+	# The container boots the new root, so it needs systemd from the start.
+	# debootstrap leaves out the packages systemd recommends, so chroot-bootstrap-nix.sh installs the ones the image needs.
+	WGETRC=$scratch/wgetrc debootstrap --arch "$arch" --variant=minbase --keyring "$keyring" \
+		--include=systemd-sysv,ubuntu-keyring noble "$rootfs" "$mirror"
+
+	# Same layout as the Ubuntu cloud images: one deb822 file, and the security updates come from their own archive
+	echo "# Ubuntu sources have moved to /etc/apt/sources.list.d/ubuntu.sources" >"$rootfs/etc/apt/sources.list"
+	mkdir -p "$rootfs/etc/apt/sources.list.d"
+	cat >"$rootfs/etc/apt/sources.list.d/ubuntu.sources" <<-EOF
+		Types: deb
+		URIs: $mirror
+		Suites: noble noble-updates noble-backports
+		Components: main restricted universe multiverse
+		Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+		Types: deb
+		URIs: $security_mirror
+		Suites: noble-security
+		Components: main restricted universe multiverse
+		Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+	EOF
+}
+
+function setup_target_environment {
+	boot_target
+
+	# The container cleans /tmp as it boots, so copy the build files in afterwards
+	cp -r migrations "$rootfs/tmp/"
+
+	# Copy the bootstrap script into place and execute inside the container
+	cp packer/scripts/provision-common.sh "$rootfs/tmp/provision-common.sh"
+	cp packer/scripts/chroot-bootstrap-nix.sh "$rootfs/tmp/chroot-bootstrap-nix.sh"
+	# Nothing in the bootstrap reads stdin.
+	# Without this it inherits our terminal, and a terminal stop signal can leave nsenter stopped after the bootstrap has finished.
+	nspawn-exec /dummy-does-not-exist env ROOT_DISK="$root_disk" /tmp/chroot-bootstrap-nix.sh </dev/null
+	rm -f "$rootfs/tmp/chroot-bootstrap-nix.sh"
+	echo "$postgres_release_version" >"$rootfs/root/supabase-release"
+
+	# Copy the AMI version into the /etc/supabase-release file
+	echo "$postgres_release_version" >"$rootfs/etc/supabase-release"
+	chmod 644 "$rootfs/etc/supabase-release"
+
+	# Copy the nvme identification script into /sbin inside the target
+	mkdir -p "$rootfs/sbin"
+	cp packer/files/ebsnvme-id "$rootfs/sbin/ebsnvme-id"
+	chmod +x "$rootfs/sbin/ebsnvme-id"
+
+	# Copy the udev rules for identifying nvme devices into the target
+	mkdir -p "$rootfs/etc/udev/rules.d"
+	cp packer/files/70-ec2-nvme-devices.rules \
+		"$rootfs/etc/udev/rules.d/70-ec2-nvme-devices.rules"
+
+	#Copy custom cloud-init
+	rm -f "$rootfs/etc/cloud/cloud.cfg"
+	cp packer/files/cloud.cfg "$rootfs/etc/cloud/cloud.cfg"
+}
+
+# Ansible runs here on the build host and reaches into the container.
+# The nix ansible package bundles the collections the playbook uses, pinned by flake.lock.
+function execute_stage1_playbook {
+	# A subshell, so these variables don't leak into stage 2.
+	# The stage 2 container inherits our environment, and these name paths on the build host.
+	# Ansible would then write its log and config to those paths inside the image.
+	(
+		export ANSIBLE_CONFIG=$scratch/ansible.cfg
+		# Keep Ansible's temp files out of root's home directory. They go away with the scratch directory.
+		export ANSIBLE_HOME=$scratch/ansible-home
+		export ANSIBLE_LOG_PATH=$workdir/ansible-stage1.log
+		export ANSIBLE_PIPELINING=True
+		# The chroot connection plugin, but with nspawn-exec in place of chroot(8)
+		export ANSIBLE_CHROOT_EXE=nspawn-exec
+
+		run_playbook "$PWD/ansible/playbook.yml" /tmp false false "$rootfs" chroot
+	)
+}
+
+function update_systemd_services {
+	# Disable vector service and set timer unit.
+	cp -v packer/files/vector.timer "$rootfs/etc/systemd/system/vector.timer"
+	rm -f "$rootfs/etc/systemd/system/multi-user.target.wants/vector.service"
+	ln -s /etc/systemd/system/vector.timer "$rootfs/etc/systemd/system/multi-user.target.wants/vector.timer"
+
+	# Disable services during first boot.
+	rm -f "$rootfs/etc/systemd/system/sysinit.target.wants/apparmor.service"
+	rm -f "$rootfs/etc/systemd/system/multi-user.target.wants/postgresql.service"
+	rm -f "$rootfs/etc/systemd/system/multi-user.target.wants/salt-minion.service"
+
+	# Disable auditd
+	rm -f "$rootfs/etc/systemd/system/multi-user.target.wants/auditd.service"
+}
+
+function run_cleanup {
+	# Copy cleanup scripts
+	cp -v packer/scripts/provision-common.sh "$rootfs/tmp"
+	cp -v packer/scripts/cleanup.sh "$rootfs/tmp"
+	chmod +x "$rootfs/tmp/cleanup.sh"
+	nspawn-exec /dummy-does-not-exist /tmp/cleanup.sh </dev/null
+}
+
+function report_container_packages {
+	# shellcheck disable=SC2016
+	nspawn-exec /dummy-does-not-exist dpkg-query -W -f='${Package}\t${Version}\t${Architecture}\n' </dev/null | LC_COLLATE=C.UTF-8 sort
+}
+
+# Runs after the container is stopped so nothing inside it writes to /var/log again.
+# We don't zero the free space here like the EC2 build did, because stage 2 trims the filesystems when it is done.
+function clean_stage1_system {
+	setup_image_logs "$rootfs"
+
+	rm -rf "$rootfs"/var/lib/apt/lists/*
+	remove_unwanted_files "$rootfs"
+}
+
+function stage1 {
+	create_disk_images
+	attach_disks
+	create_partition_table
+	format_disks
+	mount_disks
+
+	bootstrap_rootfs
+	mount_tmp
+
+	setup_target_environment
+
+	execute_stage1_playbook
+	update_systemd_services
+	run_cleanup
+	report_container_packages
+
+	stop_container "$nspawn_machine"
+	clean_stage1_system
+}
+
+#################
+# Stage 2       #
+#################
+
+function stage2 {
+	umount "$rootfs/tmp"
+	mount_tmp
+
+	# There is no cloud-init datasource to wait for in a container, so keep it from running
+	touch "$rootfs/etc/cloud/cloud-init.disabled"
+
+	boot_target
+
+	# The container cleans /tmp as it boots, so copy the build files in afterwards
+	mkdir -p "$rootfs/tmp/ansible-playbook"
+	cp -r ansible audit-specs "$rootfs/tmp/ansible-playbook/"
+	cp -r migrations "$rootfs/tmp/"
+	cp packer/scripts/provision-common.sh packer/scripts/nix-provision.sh "$rootfs/tmp/"
+
+	# Nothing in the provisioning reads stdin, see setup_target_environment
+	nspawn-exec /dummy-does-not-exist env \
+		"NIX_STORE_PATHS=$(jq -cn --argjson paths "$nix_store_paths" '{nix_store_paths: $paths}')" \
+		"POSTGRES_MAJOR_VERSION=$postgres_major_version" \
+		bash -c 'cd /tmp/ansible-playbook && exec /tmp/nix-provision.sh' \
+		</dev/null
+
+	# The log has the disk usage notice, and /tmp is a tmpfs that goes away with the mount
+	cp "$rootfs/tmp/ansible.log" "$workdir/ansible-stage2.log"
+
+	stop_container "$nspawn_machine"
+	rm -f "$rootfs/etc/cloud/cloud-init.disabled"
+
+	# Free blocks go back to the sparse image files, so they don't take space in the snapshots
+	fstrim "$rootfs"
+	fstrim "$rootfs/data"
+	umount_disks
+	detach_disks
+}
+
+#################
+# Report        #
+#################
+
+function report_disk_usage_notice {
+	local notice pattern json
+	notice=$(grep '^::notice::disk_usage ' "$workdir/ansible-stage2.log" | tail -n 1 || true)
+	pattern='^::notice::disk_usage bytes=([0-9]+) human=([0-9]+(\.[0-9]+)?[MGT]?)$'
+	if [[ $notice =~ $pattern ]]; then
+		disk_usage_bytes=${BASH_REMATCH[1]}
+		disk_usage_human=${BASH_REMATCH[2]}
+	else
+		die "missing or invalid disk usage notice in stage 2 log: '$notice'"
+	fi
+	echo "::notice::AMI Disk Usage $disk_usage_human $disk_usage_bytes"
+
+	json=$(jq -cnr --arg bytes "$disk_usage_bytes" --arg human "$disk_usage_human" '{$bytes,$human}')
+	write_output disk_usage_json "$json"
+}
+
+# publish-ami reads this to upload the disks and register the AMI, so the build never needs AWS
+function write_metadata {
+	jq -n \
+		--arg ami_name "$ami_name" \
+		--arg aws_arch "$aws_arch" \
+		--arg postgres_release_version "$postgres_release_version" \
+		--arg git_sha "$git_sha" \
+		--arg execution_id "$execution_id" \
+		--argjson root_disk_size_gib "$root_disk_size_gib" \
+		--argjson data_disk_size_gib "$data_disk_size_gib" \
+		'$ARGS.named' >"$workdir/metadata.json"
+}
+
 echo "::group::AMI Build: Stage 1"
-
-stage1_log=$(mktemp)
-for _ in 1 2 3; do
-	packer build "${common_packer_args[@]}" \
-		-var "ami_name=$ami_name-stage-1" \
-		-var "input-hash=$input_hash" \
-		packer/stage1-nix.pkr.hcl 2>&1 | tee "$stage1_log" && break
-	grep -q 'unexpected EOF' "$stage1_log" || exit 1
-done
-
-stage1_ami_id=$(find_ami "$postgres_release_version-stage1" "Name=tag:inputHash,Values=$input_hash")
-show_ami_info 1 "$stage1_ami_id" "$ami_name-stage-1"
-
+stage1
 echo "::endgroup::"
 
 echo "::group::AMI Build: Stage 2"
-
-packer build "${common_packer_args[@]}" \
-	-var "ami_name=$ami_name" \
-	-var "nix_store_paths=$nix_store_paths" \
-	-var "source_ami=$stage1_ami_id" \
-	packer/stage2-nix.pkr.hcl
-
-disk_usage_notice=$(grep '^::notice::disk_usage ' /tmp/ansible-stage2.log | tail -n 1 || true)
-disk_usage_notice_pattern='^::notice::disk_usage bytes=([0-9]+) human=([0-9]+(\.[0-9]+)?[MGT]?)$'
-if [[ $disk_usage_notice =~ $disk_usage_notice_pattern ]]; then
-	disk_usage_bytes=${BASH_REMATCH[1]}
-	disk_usage_human=${BASH_REMATCH[2]}
-else
-	die "missing or invalid disk usage notice in stage 2 log: '$disk_usage_notice'"
-fi
-echo "::notice::AMI Disk Usage $disk_usage_human $disk_usage_bytes"
-
-disk_usage_json=$(jq -cnr --arg bytes "$disk_usage_bytes" --arg human "$disk_usage_human" '{$bytes,$human}')
-write_output disk_usage_json "$disk_usage_json"
-
-stage2_ami_id=$(find_ami "$postgres_release_version")
-show_ami_info 2 "$stage2_ami_id" "$ami_name"
-
+stage2
+report_disk_usage_notice
 echo "::endgroup::"
 
+write_metadata
+write_output work_dir "$workdir"
 write_output postgres_release_version "$postgres_release_version"
-write_output execution_id "$packer_execution_id"
+write_output execution_id "$execution_id"
+echo "Built the disk images in $workdir, publish them with: publish-ami $workdir"

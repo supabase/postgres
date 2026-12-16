@@ -8,9 +8,11 @@ mount:
   /data:
     exists: true
     filesystem: ext4
+  # The build runs in a systemd-nspawn container, which mounts its own tmpfs on /dev.
+  # Change this to devtmpfs when supascan checks an instance booted from the final image.
   /dev:
     exists: true
-    filesystem: devtmpfs
+    filesystem: tmpfs
   /dev/pts:
     exists: true
     filesystem: devpts

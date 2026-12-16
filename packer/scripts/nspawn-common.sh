@@ -25,12 +25,16 @@ function boot_container {
 	# --console=passive keeps the container's output in the journal.
 	# nspawn mounts a tmpfs over /tmp by default, which would hide the build partition.
 	# The service doesn't inherit our environment, so we turn that off with --setenv.
+	# The last argument goes to the container's init.
+	# It masks the EC2 hibernation agent, which waits 90 seconds for a metadata service that a container doesn't have.
+	# The mask lasts only for this boot, so the unit stays enabled in the image.
 	systemd-run --unit="$machine" --service-type=notify \
 		--property=TimeoutStartSec=5min \
 		--setenv=SYSTEMD_NSPAWN_TMPFS_TMP=0 \
 		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=passive \
 		--directory="$root" --machine="$machine" \
-		"$@"
+		"$@" \
+		systemd.mask=hibinit-agent.service
 
 	# The container's init PID doesn't change, so we look it up once and write it into the script.
 	leader=$(machinectl show "$machine" --property=Leader --value)
