@@ -1,6 +1,5 @@
 {
   lib,
-  stdenv,
   awscli2,
   jq,
   nix,
@@ -12,26 +11,14 @@
 
 let
   root = ../../..;
-  amiSources = stdenv.mkDerivation {
-    name = "amiSources";
-    src = lib.fileset.toSource {
-      inherit root;
-      fileset = lib.fileset.unions [
-        (root + "/ansible")
-        (root + "/audit-specs")
-        (root + "/migrations/db")
-        (root + "/packer")
-      ];
-    };
-
-    phases = [
-      "unpackPhase"
-      "installPhase"
+  amiSources = lib.fileset.toSource {
+    inherit root;
+    fileset = lib.fileset.unions [
+      (root + "/ansible")
+      (root + "/audit-specs")
+      (root + "/migrations/db")
+      (root + "/packer")
     ];
-    installPhase = ''
-      mkdir -p $out
-      cp -r . $out/
-    '';
   };
 in
 writeShellApplication {
