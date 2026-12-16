@@ -1,5 +1,6 @@
+# The AMI and the qemu image get the same ubuntu user, with the IDs from vars/aws.yml or vars/qemu.yml.
 - name: Create ubuntu user
-  when: not stage2 and not qemu
+  when: not stage2
   block:
     - name: Create ubuntu primary group
       ansible.builtin.group:
@@ -7,7 +8,9 @@
         gid: "{{ gids.ubuntu }}"
         state: present
 
+    # The qemu image starts from Ubuntu's cloud image, which already has these groups.
     - name: Create ubuntu user supplementary groups # noqa: explicit-identity-id
+      when: not qemu
       ansible.builtin.group:
         name: "{{ item.name }}"
         gid: "{{ item.gid }}"
@@ -38,6 +41,15 @@
         password_lock: true
         shell: /bin/bash
         state: present
+
+- name: Restrict /etc/sudoers.d
+  when: not stage2
+  ansible.builtin.file:
+    path: /etc/sudoers.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
 
 - name: Create fstab
   when: not stage2 and not qemu
