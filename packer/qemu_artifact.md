@@ -26,28 +26,36 @@ The current AMI process involves a few steps:
 The QEMU artifact process collapses (2) and (3):
 
 a. nix package is build and published using GHA (`.github/workflows/nix-build.yml`)
-b. packer build (`qemu-arm64-nix.pkr.hcl`)
+b. `nix run .#build-qemu-image <postgres-major-version>` (`nix/packages/build-qemu-image/build-qemu-image.sh`)
 
-- uses an upstream Ubuntu live image as the base
+- uses the upstream Ubuntu minimal cloud image as the base
+- attaches the image as a loop device and boots it as a systemd-nspawn container, so it does not start a VM
 - performs the work that was performed as part of the "stage1" and "stage2" builds
-- this work is executed using `packer/scripts/qemu-bootstrap-nix.sh`
+- this work is executed using `packer/scripts/qemu-bootstrap-nix.sh`, inside the container
+- needs root (the script runs sudo itself), and a Linux host with systemd
 
 While the AMI build uses the EBS Surrogate Packer builder to create a minimal boot environment that it then adds things to, the QEMU build merely adds things to the Ubuntu Cloud Image. As such, it's likely possible to make something more minimal with a bit more work, but this was deemed unnecessary for now. Collapsing Stage1 and Stage2 was done in the interest of iteration speed, as executing them together is much faster than saving an artifact off stage1, booting another VM off it, and then executing stage2.
 
 ## Publish image for later use
 
-Following `make init alpine-image`, the generated VM image should be bundled as a container image with the name: `supabase-postgres-test` . Publish the built docker image to a registry of your choosing, and use the published image with e.g. KubeVirt.
+After `nix run .#build-qemu-image 17`, bundle the generated VM image as a container image with the name `supabase-postgres-test`. Use the newest `working/qemu-*` directory as the build context, like this:
+
+```bash
+sudo nerdctl build "$(ls -d working/qemu-* | tail -n 1)" -t supabase-postgres-test:<tag> -f ./Dockerfile-kubernetes
+```
+
+Publish the built docker image to a registry of your choosing, and use the published image with e.g. KubeVirt.
 
 ## Iterating on image
 
 For faster iteration, it's more convenient to build the image on an ubuntu bare-metal node that's part of the EKS cluster you're using. Build the image in the `k8s.io` namespace in order for it to be available for immediate use on that node.
 
+The build needs Nix and git on the node. Nix provides the other tools, and the node needs systemd for systemd-nspawn.
+
 list of packages installed on the EKS to build images:
 
 ```
-    apt-get install -y git emacs ripgrep vim-tiny byobu build-essential unzip
-    curl -L "https://releases.hashicorp.com/packer/1.14.1/packer_1.14.1_linux_$(dpkg --print-architecture).zip" -o packer.zip && unzip packer.zip  && rm -f packer.zip  && sudo mv packer /usr/local/bin/
-    apt-get install -y qemu-system qemu-system-arm qemu-utils qemu-efi-aarch64 libvirt-clients libvirt-daemon libqcow-utils software-properties-common git make libnbd-bin nbdkit fuse2fs cloud-image-utils
+    apt-get install -y git systemd-container
 ```
 
 ### Dependencies note
