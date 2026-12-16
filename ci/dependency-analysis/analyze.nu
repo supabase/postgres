@@ -242,7 +242,7 @@ def "main analyze" [system: string] {
     (attr-list "removed" $removed)
   ] | compact
   let others = if ($others | is-empty) { [] } else { ["## Without version changes\n" ...$others] }
-  [$summary ...$sections ...$others] | str join "\n" | save -f $"($OUT)/table.md"
+  let table = [$summary ...$sections ...$others] | str join "\n"
 
   # Closure sizes differ between systems, so they go in the per-system details, not in the shared tables.
   let bundles = $results | where {|r| $r.attr | str ends-with ".bin"}
@@ -265,6 +265,7 @@ def "main analyze" [system: string] {
   | each {|r| $"### ($r.attr)\n\n```\n(if ($r.raw | str trim | is-empty) { 'No differences.' } else { $r.raw | str trim })\n```\n"}
   | str join "\n"
   | save -f $"($OUT)/raw.md"
+  $table | save -f $"($OUT)/table.md"
 }
 
 def details [system: string, text: string]: nothing -> string {

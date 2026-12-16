@@ -79,7 +79,7 @@ jobs:
           nix run .#github-matrix -- --system "$SYSTEM" --eval-input checks legacyPackages <eval.json
 
       - name: Extract drvPaths for the dependency analysis
-        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.system != 'aarch64-darwin'
+        if: github.event_name != 'workflow_dispatch' && inputs.system != 'aarch64-darwin'
         env:
           SYSTEM: ${{ inputs.system }}
         run: |
@@ -92,12 +92,12 @@ jobs:
             | from_entries' eval.json > "/tmp/drvpaths/$SYSTEM.json"
 
       - name: Upload drvPaths artifact
-        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && inputs.system != 'aarch64-darwin'
+        if: github.event_name != 'workflow_dispatch' && inputs.system != 'aarch64-darwin'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: drvpaths-${{ inputs.system }}
           path: /tmp/drvpaths/${{ inputs.system }}.json
-          retention-days: ${{ github.event_name == 'merge_group' && 90 || 1 }}
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 90 }}
 
   leaf-builds:
     name: ❄️🔨${{ matrix.name }}${{ matrix.postgresql_version && format(' {0}', matrix.postgresql_version) || '' }} ${{ inputs.system == 'aarch64-darwin' && '🍎arm' || inputs.system == 'aarch64-linux' && '🐧arm' || '🐧x86' }}
@@ -220,6 +220,14 @@ jobs:
       contents: read
       actions: read # download the base commit's drvPaths from its merge queue run
     steps:
+      # The artifact must never be empty, so the comment can say this system's analysis failed.
+      - name: Mark the analysis artifact
+        env:
+          SYSTEM: ${{ inputs.system }}
+        run: |
+          mkdir -p /tmp/analysis
+          echo "$SYSTEM" >/tmp/analysis/system.txt
+
       - name: Checkout PR head
         uses: actions/checkout@v7.0.1
         with:
@@ -246,11 +254,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           SYSTEM: ${{ inputs.system }}
         run: |
-          mkdir -p /tmp/analysis
-          # The artifact must never be empty, so the comment can say this system's analysis failed.
-          echo "$SYSTEM" >/tmp/analysis/system.txt
-          # BASE side comes from the merge queue run that evaluated the base commit
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nix-build.yml --event merge_group --commit "$BASE_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          # BASE side comes from either the merge queue run or push that evaluated the base commit
+          run_id=$(for ev in merge_group push; do gh run list --repo "$GITHUB_REPOSITORY" --workflow nix-build.yml --event "$ev" --commit "$BASE_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'; done | head -n1)
           # Runs from before the per-system split upload one "drvpaths" artifact for both Linux systems.
           # Drop that fallback once those merge queue artifacts have expired (90 days).
           found=false
