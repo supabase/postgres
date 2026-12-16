@@ -99,7 +99,17 @@ function setup_grub {
 		rm -rf /etc/grub.d/30_os-prober
 		sleep 1
 	fi
-	grub-install /dev/xvdf && update-grub
+	# grub-install guesses its platform from the running system, and in a container it guesses wrong on amd64.
+	# So name the target there.
+	# A container also has no EFI variables, so on arm64 skip writing the boot entry.
+	# A new instance has its own variables, and boots through the fallback copy in EFI/BOOT.
+	local grub_install=(grub-install)
+	if [[ $ARCH == arm64 ]]; then
+		grub_install+=(--no-nvram)
+	else
+		grub_install+=(--target=i386-pc)
+	fi
+	"${grub_install[@]}" /dev/xvdf && update-grub
 }
 
 # skip fsck for first boot
