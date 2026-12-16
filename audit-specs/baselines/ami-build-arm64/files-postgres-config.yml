@@ -13,7 +13,7 @@ file:
     exists: true
     filetype: file
     owner: root
-    group: root
+    group: postgres
     mode: "0644"
   /etc/postgresql/pg_hba.conf:
     exists: true
