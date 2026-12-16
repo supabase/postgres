@@ -6,12 +6,12 @@
 buildGo126Module (finalAttrs: {
   pname = "pgctld";
   # renovate: datasource=git-refs depName=multigres packageName=https://github.com/multigres/multigres currentValue=main depType=no-wait
-  version = "2946535b8adf95dbebf2d9f69bd14f175a41104f";
+  version = "afa8be9967098b34ac30665cd71c2795546ea9a2";
   src = fetchFromGitHub {
     owner = "multigres";
     repo = "multigres";
     rev = finalAttrs.version;
-    hash = "sha256-A711Ou233qRCJ8G+UhFB4WxoZw4UTL6svZRvlWLSX+0=";
+    hash = "sha256-L0sWOuDgdW4bplnHqT5farOld0dYWKiykXX21Z68isE=";
   };
   subPackages = [ "go/cmd/pgctld" ];
   env.CGO_ENABLED = "0";
