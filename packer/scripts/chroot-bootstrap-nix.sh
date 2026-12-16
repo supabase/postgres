@@ -159,16 +159,6 @@ function set_default_target {
 	ln -s /lib/systemd/system/multi-user.target /etc/systemd/system/default.target
 }
 
-# Prevent services from starting during package installation in chroot
-# This avoids hangs from cloud-init, dbus, etc. trying to start services
-function disable_services {
-	cat >/usr/sbin/policy-rc.d <<-EOF
-		#!/bin/sh
-		exit 101
-	EOF
-	chmod +x /usr/sbin/policy-rc.d
-}
-
 # Remove policy-rc.d so services start normally on boot
 function enable_services {
 	rm -f /usr/sbin/policy-rc.d
@@ -177,7 +167,7 @@ function enable_services {
 ARCH=$(dpkg --print-architecture)
 : "${ARCH:?Failed to detect architecture}"
 
-disable_services
+block_service_starts
 setup_apt
 update_and_upgrade_apt
 install_initial_packages

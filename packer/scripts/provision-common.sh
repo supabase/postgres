@@ -1,5 +1,14 @@
 # shellcheck shell=bash
 
+# Prevent package installs from starting services during the build.
+function block_service_starts {
+	cat >/usr/sbin/policy-rc.d <<-EOF
+		#!/bin/sh
+		exit 101
+	EOF
+	chmod +x /usr/sbin/policy-rc.d
+}
+
 function update_and_upgrade_apt {
 	apt-get update --yes
 	apt-get dist-upgrade --yes
