@@ -123,6 +123,14 @@ jobs:
             --postgres-major-version "$postgres_major_version" \
             ;
 
+      - name: Publish AMI
+        id: publish-ami
+        env:
+          AWS_MAX_ATTEMPTS: 10
+          AWS_RETRY_MODE: adaptive
+          WORK_DIR: ${{ steps.build-ami.outputs.work_dir }}
+        run: nix run .#publish-ami -- "$WORK_DIR"
+
       - name: Setup post build env vars
         run: |
           POSTGRES_SUPABASE_VERSION=${{ steps.build-ami.outputs.postgres_release_version }}

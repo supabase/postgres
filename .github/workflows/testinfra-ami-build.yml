@@ -154,6 +154,14 @@ jobs:
             --postgres-major-version "$postgres_major_version" \
             ;
 
+      - name: Publish AMI
+        id: publish-ami
+        env:
+          AWS_MAX_ATTEMPTS: 10
+          AWS_RETRY_MODE: adaptive
+          WORK_DIR: ${{ steps.build-ami.outputs.work_dir }}
+        run: nix run .#publish-ami -- "$WORK_DIR"
+
       - name: Save AMI disk usage
         env:
           ARCH: ${{ matrix.arch }}
@@ -178,7 +186,7 @@ jobs:
       - name: Run tests
         timeout-minutes: 30
         env:
-          AMI_ID: ${{ steps.build-ami.outputs.stage2_ami_id }}
+          AMI_ID: ${{ steps.publish-ami.outputs.stage2_ami_id }}
           EXECUTION_ID: ${{ steps.build-ami.outputs.execution_id }}
           MANIFEST_PATH: ${{ runner.temp }}/ami-manifest.txt
         run: |
@@ -200,7 +208,7 @@ jobs:
       - name: Record passing tests in the binary cache
         if: steps.resolve-git-sha.outputs.sha == github.sha
         env:
-          AMI_ID: ${{ steps.build-ami.outputs.stage2_ami_id }}
+          AMI_ID: ${{ steps.publish-ami.outputs.stage2_ami_id }}
           POSTGRES_VERSION: ${{ matrix.postgres_version }}
           SYSTEM: ${{ matrix.system }}
         run: |
