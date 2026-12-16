@@ -2026,3 +2026,22 @@ def test_supa_tripwire_installed(host):
     assert enabled["succeeded"], (
         f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
     )
+
+
+def test_zswap_compressor_is_zstd(host):
+    """Verify zswap is compressing with zstd.
+
+    zstd is a loadable module in Ubuntu's kernel.
+    If it isn't loaded when zswap starts, zswap silently falls back to lzo.
+    """
+    result = run_ssh_command(host["ssh"], "cat /sys/module/zswap/parameters/compressor")
+    assert result["succeeded"], (
+        f"Could not read the zswap compressor: {result['stderr']}"
+    )
+    compressor = result["stdout"].strip()
+    if compressor != "zstd":
+        dmesg = run_ssh_command(host["ssh"], "sudo dmesg | grep -i zswap")
+        pytest.fail(
+            f"Expected the zswap compressor to be zstd but got {compressor!r}.\n"
+            f"zswap kernel messages:\n{dmesg['stdout']}"
+        )
