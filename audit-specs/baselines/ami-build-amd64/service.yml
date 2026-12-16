@@ -38,8 +38,10 @@ service:
     enabled: true
   grub-initrd-fallback:
     enabled: true
+  # The build container boots with hibinit-agent masked, so it looks disabled here.
+  # Change this to true when supascan checks an instance booted from the final image.
   hibinit-agent:
-    enabled: true
+    enabled: false
   ec2-instance-connect-harvest-hostkeys:
     enabled: true
   networkd-dispatcher:

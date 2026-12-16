@@ -134,6 +134,12 @@
       loop_control:
         loop_var: "sysstat_item"
 
+    - name: Enable sysstat on the AMI
+      when: not qemu
+      ansible.builtin.systemd_service:
+        name: sysstat
+        enabled: true
+
     - name: Adjust APT update intervals
       ansible.builtin.copy:
         dest: "/etc/apt/apt.conf.d/10periodic"

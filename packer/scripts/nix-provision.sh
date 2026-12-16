@@ -12,6 +12,8 @@ exec 1>&2
 
 function cleanup_packages {
 	apt-get remove --purge --yes ansible
+	# Purging the package leaves behind the config that run_playbook wrote and the collections that install_ansible downloaded.
+	rm -rf /etc/ansible /root/.ansible
 }
 
 setup_apt

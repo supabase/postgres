@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# This script runs inside chrooted environment. It installs grub and its
-# Configuration file.
+# This script runs inside the booted systemd-nspawn build container.
+# It installs grub and its configuration file.
 #
 
 set -o errexit
@@ -50,7 +50,22 @@ function install_initial_packages {
 		ssh-import-id
 		sudo
 		wget
+		# debootstrap installed systemd without the packages it recommends.
+		# The Packer build got these from those recommends.
+		networkd-dispatcher
+		systemd-resolved
+		systemd-timesyncd
 	)
+
+	# systemd-timesyncd and systemd-resolved make their users with the next free system id, which depends on what was installed before them.
+	# Make the users first with the ids they have in the Packer AMI and the qemu image, so the packages keep them.
+	groupadd --system --gid 997 systemd-timesync
+	useradd --system --uid 997 --gid systemd-timesync --home-dir / --shell /usr/sbin/nologin \
+		--comment "systemd Time Synchronization" systemd-timesync
+	groupadd --system --gid 992 systemd-resolve
+	useradd --system --uid 992 --gid systemd-resolve --home-dir / --shell /usr/sbin/nologin \
+		--comment "systemd Resolver" systemd-resolve
+
 	if ! apt-get install --yes "${packages[@]}"; then
 		echo "FATAL: Failed to install standard packages"
 		exit 1
@@ -109,7 +124,7 @@ function setup_grub {
 	else
 		grub_install+=(--target=i386-pc)
 	fi
-	"${grub_install[@]}" /dev/xvdf && update-grub
+	"${grub_install[@]}" "${ROOT_DISK:?}" && update-grub
 }
 
 # skip fsck for first boot
