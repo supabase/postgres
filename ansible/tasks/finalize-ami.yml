@@ -49,7 +49,15 @@
   community.general.ufw:
     direction: "incoming"
     policy: "deny"
-    state: "enabled"
+
+# "ufw enable" would also load the rules into the running kernel.
+# The image builds in a container that shares the host's network, so only mark ufw enabled.
+# ufw.service loads the rules when the image boots.
+- name: UFW - Enable at boot
+  ansible.builtin.lineinfile:
+    path: "/etc/ufw/ufw.conf"
+    regexp: "^ENABLED="
+    line: "ENABLED=yes"
 
 - name: Move logrotate files to /etc/logrotate.d/
   ansible.builtin.copy:
