@@ -27,3 +27,18 @@ SELECT schema_privs_are('extensions', 'service_role', array['USAGE']);
 -- Role memberships
 SELECT is_member_of('pg_read_all_data', 'postgres');
 SELECT is_member_of('pg_signal_backend', 'postgres');
+
+-- PostgREST (connecting as authenticator) only applies a role's settings when authenticator may SET them.
+-- plan_filter's settings are superuser-only, so each one needs its own grant.
+-- These checks fail if plan_filter is not loaded, or if an upgrade adds a setting without a grant.
+SELECT isnt_empty(
+  $$ select name from pg_settings where name like 'plan\_filter.%' $$,
+  'plan_filter is loaded, so its settings show up in pg_settings'
+);
+SELECT is_empty(
+  $$ select name from pg_settings
+     where name like 'plan\_filter.%'
+       and context = 'superuser'
+       and not has_parameter_privilege('authenticator', name, 'SET') $$,
+  'authenticator can SET every superuser-only plan_filter setting'
+);

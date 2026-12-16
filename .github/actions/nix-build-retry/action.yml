@@ -5,7 +5,7 @@ description: |
   failures exit immediately without retrying.
 inputs:
   attr:
-    description: "The flake attribute to build, including the leading `.#`, e.g. `.#psql_17_cli_portable`"
+    description: "The flake attribute to build, including the leading `.#`, e.g. `.#psql_17_slim/bin`"
     required: true
   extra-args:
     description: "Additional arguments inserted between `-L` and the attribute, e.g. `--system aarch64-linux`"

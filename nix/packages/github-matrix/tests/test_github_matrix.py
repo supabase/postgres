@@ -96,47 +96,47 @@ class TestGetRunnerForPackage:
             (
                 "aarch64-darwin",
                 "apple-virt",
-                {"labels": ["blacksmith-6vcpu-macos-26"]},
+                "blacksmith-6vcpu-macos-26",
             ),
             (
                 "aarch64-darwin",
                 "big-parallel",
-                {"labels": ["blacksmith-12vcpu-macos-26"]},
+                "blacksmith-12vcpu-macos-26",
             ),
             (
                 "aarch64-darwin",
                 None,
-                {"labels": ["blacksmith-6vcpu-macos-26"]},
+                "blacksmith-6vcpu-macos-26",
             ),
             (
                 "aarch64-linux",
                 "kvm",
-                {"labels": ["blacksmith-8vcpu-ubuntu-2404-arm"]},
+                "blacksmith-8vcpu-ubuntu-2404-arm",
             ),
             (
                 "aarch64-linux",
                 "big-parallel",
-                {"labels": ["blacksmith-32vcpu-ubuntu-2404-arm"]},
+                "blacksmith-32vcpu-ubuntu-2404-arm",
             ),
             (
                 "aarch64-linux",
                 None,
-                {"labels": ["blacksmith-8vcpu-ubuntu-2404-arm"]},
+                "blacksmith-8vcpu-ubuntu-2404-arm",
             ),
             (
                 "x86_64-linux",
                 "kvm",
-                {"labels": ["blacksmith-8vcpu-ubuntu-2404"]},
+                "blacksmith-8vcpu-ubuntu-2404",
             ),
             (
                 "x86_64-linux",
                 "big-parallel",
-                {"labels": ["blacksmith-32vcpu-ubuntu-2404"]},
+                "blacksmith-32vcpu-ubuntu-2404",
             ),
             (
                 "x86_64-linux",
                 None,
-                {"labels": ["blacksmith-8vcpu-ubuntu-2404"]},
+                "blacksmith-8vcpu-ubuntu-2404",
             ),
         ],
     )
@@ -219,7 +219,7 @@ class TestSelectSystemMatrices:
             "attr": attr,
             "name": attr or "no packages to build",
             "system": system,
-            "runs_on": {"labels": ["ubuntu-slim"]},
+            "runs_on": "ubuntu-slim",
         }
 
     def test_picks_the_system_and_ignores_placeholders(self):

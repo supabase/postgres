@@ -3,7 +3,7 @@ name: Renovate Rehash
 # Renovate bumps a version but cannot work out the new checksum or hash.
 # This workflow refreshes the hashes and checksums for the files the PR changed.
 # It runs `nix run .#rehash`, which decides what to run for each file.
-# It only starts for changes to ansible/vars.yml, flake.nix or a .nix file under nix/.
+# It only starts for changes to ansible/vars.yml or a .nix file under nix/.
 # The job below skips any PR that Renovate did not open.
 # We assume every Renovate PR is a dependency update.
 # It pushes what that command changes to the PR branch.
@@ -28,7 +28,6 @@ on:
   pull_request:
     paths:
       - ansible/vars.yml
-      - flake.nix
       - nix/**.nix
 
 concurrency:
@@ -83,7 +82,7 @@ jobs:
       - name: Generate app token
         if: steps.rehash.outputs.changed == 'true'
         id: app-token
-        uses: actions/create-github-app-token@v3.3.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           client-id: ${{ secrets.UPDATE_APP_ID }}
           private-key: ${{ secrets.UPDATE_APP_PRIVATE_KEY }}

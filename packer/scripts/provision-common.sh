@@ -26,7 +26,7 @@ function install_nix() {
 	sh "$nix_installer" --yes --daemon --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
-			extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 		EOF
 	)

@@ -31,7 +31,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: supabase/cli/.github/workflows/mirror-image.yml@c3c7a586b11b6605358177efabbc1b1cb7589b23 # v3.2.0
+    uses: supabase/cli/.github/workflows/mirror-image.yml@be741fb82674055cf10862c5dc8d2e4dc335354e # v3.5.0
     with:
       # PostgREST is mirrored to ECR with a -middleware suffix (also updated in cli-smoke-test.nix for the "rest-version")
       image: supabase/postgrest:v${{ needs.version.outputs.postgrest_release }}-middleware

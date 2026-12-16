@@ -8,38 +8,21 @@
   makeWrapper,
   switch-ext-version,
   curl,
-  libidn2,
-  libpsl,
-  libunistring,
-  libiconv,
   latestOnly ? false,
 }:
 
 let
-  # nixpkgs builds libunistring against gnu libiconv on darwin, which collides with apple's in the cli bundle
-  curlAppleIconv =
-    let
-      libunistringApple = libunistring.override { libiconvReal = libiconv; };
-      libidn2Apple = libidn2.override { libunistring = libunistringApple; };
-      libpslApple =
-        (libpsl.override {
-          libidn2 = libidn2Apple;
-          libunistring = libunistringApple;
-        }).overrideAttrs
-          { env.NIX_LDFLAGS = "-liconv"; };
-    in
-    curl.override {
-      libidn2 = libidn2Apple;
-      libpsl = libpslApple;
-    };
   pname = "pg_net";
+
+  # renovate: datasource=github-tags depName=pg_net packageName=supabase/pg_net extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.20.4";
   build =
     version: hash:
     stdenv.mkDerivation rec {
       inherit pname version;
 
       buildInputs = [
-        (if stdenv.isDarwin then curlAppleIconv else curl)
+        curl
         postgresql
       ]
       ++ lib.optional (version == "0.6") libuv;
@@ -116,7 +99,7 @@ let
         license = licenses.postgresql;
       };
     };
-  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).pg_net;
+  allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
   # Filter out versions that don't work on current platform
   platformFilteredVersions = lib.filterAttrs (
     name: _:
@@ -137,6 +120,9 @@ let
   versionsBuilt = if latestOnly then [ latestVersion ] else versions;
   numberOfVersionsBuilt = builtins.length versionsBuilt;
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 pkgs.buildEnv {
   name = pname;
   paths = packages;

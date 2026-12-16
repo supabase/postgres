@@ -18,7 +18,7 @@ Extend the following configuration in `/etc/nix/nix.conf`:
 
 ```conf
 experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 ```
 
@@ -50,13 +50,13 @@ Your Nix installation is now configured with the proper build caches and should 
 
 We'll use the official Nix installer (see also [nix.dev](https://nix.dev/install-nix)) with a custom configuration that includes our build caches and settings. This works on many platforms, including **aarch64 Linux**, **x86_64 Linux**, and **macOS**.
 
-### Step 1: Create nix.conf
+### Step 1: Create nix.conf.extra
 
 First, create a file named `nix.conf.extra` with the following content:
 
 ```conf
 experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 ```
 
@@ -72,7 +72,7 @@ Run the following command to install the Nix version used in CI (pinned in `.git
 ```bash
 curl -fsSL https://releases.nixos.org/nix/nix-2.35.3/install -o nix-install
 echo "69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9  nix-install" | sha256sum -c -
-sh nix-install --daemon --yes --nix-extra-conf-file ./nix.conf
+sh nix-install --daemon --yes --nix-extra-conf-file ./nix.conf.extra
 ```
 
 The checksum check makes sure the installer script is the one we pinned. On macOS, use `shasum -a 256 -c -` instead of `sha256sum -c -`.
