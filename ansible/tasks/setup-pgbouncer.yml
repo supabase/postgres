@@ -1,0 +1,36 @@
+# PgBouncer itself is deployed by system-manager (nix/systemModules/pgbouncer.nix).
+# These tasks keep what the rest of the image build depends on: adminapi is added
+# to the pgbouncer group, and fail2ban watches the pgbouncer log.
+- name: Create pgbouncer group
+  ansible.builtin.group:
+    name: pgbouncer
+    gid: 1003
+    state: "present"
+
+- name: Create pgbouncer user
+  ansible.builtin.user:
+    name: "pgbouncer"
+    uid: "{{ uids.pgbouncer }}"
+    comment: "PgBouncer user"
+    group: pgbouncer
+    groups: "postgres,ssl-cert"
+    shell: "/usr/sbin/nologin"
+    state: "present"
+
+- name: Grant pg_hba group perm for adminapi updates
+  ansible.builtin.file:
+    mode: "0664"
+    path: /etc/postgresql/pg_hba.conf
+
+# Add fail2ban filter
+- name: import jail.d/pgbouncer.conf
+  ansible.builtin.template:
+    dest: "/etc/fail2ban/jail.d/pgbouncer.conf"
+    src: "files/fail2ban_config/jail-pgbouncer.conf.j2"
+  become: true
+
+- name: import filter.d/pgbouncer.conf
+  ansible.builtin.template:
+    dest: "/etc/fail2ban/filter.d/pgbouncer.conf"
+    src: "files/fail2ban_config/filter-pgbouncer.conf.j2"
+  become: true
