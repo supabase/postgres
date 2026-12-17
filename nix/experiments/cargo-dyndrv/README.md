@@ -34,6 +34,8 @@ this branch carry `[skip ci]`.
 | date | step | result |
 |------|------|--------|
 | 2026-12-17 | `lock_overlap.py`: crate overlap between consecutive wrappers versions | see below |
+| 2026-12-17 | `cargo build --unit-graph` for pg_jsonschema 0.3.3 (pg15, macOS, host rustc 1.99.1) | 180 units, 21 build-script runs, 5 proc macros, 2 roots |
+| 2026-12-17 | Feasibility on macOS | blocked: Lix has no dynamic-derivations, cargo-dyndrv README says macOS unlikely to work (issue #1). Needs Linux plus git Nix. |
 
 ### Crate overlap (2026-12-17, develop at 4fdbe476)
 
