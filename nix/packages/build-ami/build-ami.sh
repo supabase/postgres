@@ -181,6 +181,7 @@ function attach_disks {
 	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
 	data_disk=$(losetup --find --show "$workdir/data.img")
 	sync_partitions "$root_disk"
+	print_loop_sectors "$root_disk"
 }
 
 function detach_disks {

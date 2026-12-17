@@ -114,6 +114,7 @@ growpart "$scratch/root.img" 1
 # --partscan makes the kernel read the partition table while attaching, so the partition devices exist when losetup returns
 root_disk=$(losetup --find --show --partscan "$scratch/root.img")
 sync_partitions "$root_disk"
+print_loop_sectors "$root_disk"
 root_part=${root_disk}p1
 e2fsck -f -p "$root_part"
 resize2fs "$root_part"
