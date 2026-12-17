@@ -36,7 +36,8 @@
                   assert output, "logrotate.timer should be listed"
                   assert "logrotate.timer" in output, "logrotate.timer should be in the list of timers"
                   calendar = machine.run("systemctl show logrotate.timer -p TimersCalendar").stdout
-                  assert "*:0/5" in calendar, f"logrotate.timer should run every 5 minutes: {calendar}"
+                  # systemd normalises *:0/5 to *-*-* *:00/5:00
+                  assert "*:00/5:00" in calendar, f"logrotate.timer should run every 5 minutes: {calendar}"
 
               with subtest("Start logrotate service"):
                   machine.systemctl("start logrotate.service")
