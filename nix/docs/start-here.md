@@ -70,7 +70,7 @@ Read about the binary cache in [/nix/docs/binary-cache.md](/nix/docs/binary-cach
 Run the following command to install the Nix version used in CI (pinned in `.github/actions/install-nix/setup-nix.sh`) with the custom configuration:
 
 ```bash
-curl -fsSL https://releases.nixos.org/nix/nix-2.35.3/install -o nix-install
+curl -fsSL https://releases.nixos.org/nix/nix-2.36.1/install -o nix-install
 echo "69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9  nix-install" | sha256sum -c -
 sh nix-install --daemon --yes --nix-extra-conf-file ./nix.conf.extra
 ```

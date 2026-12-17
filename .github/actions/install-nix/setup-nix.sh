@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-readonly version=2.35.3
+# cargo-dyndrv (nix/cargo-dyndrv) needs the builder RPC of Nix >= 2.36
+readonly version=2.36.1
 set -euo pipefail
 
 if [[ ${SINGLE_USER:-false} != true ]] && { systemctl whoami &>/dev/null || [[ $(uname) == Darwin ]]; }; then
