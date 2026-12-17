@@ -34,9 +34,7 @@ let
     + "\n"
     + lib.concatStringsSep "\n" (lib.map (f: "include '${f}'") cfg.settings.includes)
   );
-  pg_hba = pkgs.writeText "pg_hba.conf" (
-    cfg.authentication + self.supabase.defaults.authentication
-  );
+  pg_hba = pkgs.writeText "pg_hba.conf" (cfg.authentication + self.supabase.defaults.authentication);
   pg_ident = pkgs.writeText "pg_ident.conf" ''
     # MAPNAME       SYSTEM-USERNAME         PG-USERNAME
     supabase_map  postgres   postgres
