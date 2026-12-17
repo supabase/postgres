@@ -8,6 +8,10 @@
     set -o errexit
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
     cd /tmp
+    # The store paths are not in the local store yet, fetch them from the binary cache
+    nix-store --realise \
+      {{ nix_store_paths['system-manager'] }} \
+      {{ nix_store_paths['system-config'] }}
     # Put the files and systemd units in place, but do not start any service
     # while the image is being built.
     {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
