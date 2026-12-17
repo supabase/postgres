@@ -28,13 +28,10 @@ let
   '';
 in
 {
-  imports = [
-    # The nixpkgs module only touches the firewall when openFirewall is set.
-    # Port 6543 is opened by the "UFW - Allow PgBouncer connections" task in
-    # ansible/tasks/finalize-ami.yml.
-    ./dummy-firewall.nix
-  ]
-  ++ map (path: nixosModulesPath + path) [
+  # The nixpkgs module only touches the firewall when openFirewall is set.
+  # Port 6543 is opened by the "UFW - Allow PgBouncer connections" task in
+  # ansible/tasks/finalize-ami.yml.
+  imports = map (path: nixosModulesPath + path) [
     "/services/databases/pgbouncer.nix"
   ];
 
