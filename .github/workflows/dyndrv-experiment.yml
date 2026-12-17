@@ -1,0 +1,83 @@
+name: cargo-dyndrv experiment
+
+# Experiment (draft PR #2823): per-crate build of pg_jsonschema with cargo-dyndrv,
+# next to the repo's regular single-derivation build as baseline.
+# Only runs when this file or nix/cargo-dyndrv/ change, or on demand.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/dyndrv-experiment.yml
+      - nix/cargo-dyndrv/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: dyndrv pg_jsonschema (sandbox=${{ matrix.sandbox }})
+    runs-on: blacksmith-32vcpu-ubuntu-2404
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        sandbox: ["false", "true"]
+    env:
+      SYSTEM: x86_64-linux
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7.0.1
+      - name: Install nix
+        uses: $/.github/actions/install-nix
+      - name: Enable dynamic derivations
+        run: |
+          sudo tee -a /etc/nix/nix.conf <<EOF2
+          extra-experimental-features = ca-derivations dynamic-derivations recursive-nix
+          extra-system-features = builder-rpc-v0 big-parallel
+          sandbox = ${{ matrix.sandbox }}
+          EOF2
+          sudo systemctl restart nix-daemon
+          nix show-config | grep -E "experimental-features|system-features|^sandbox"
+      - name: Benchmark
+        run: |
+          set -u
+          A=".#legacyPackages.$SYSTEM.dyndrv.pg_jsonschema"
+          F=nix/cargo-dyndrv/mkDynamicPgrxExtension.nix
+          mkdir -p logs
+          summary() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          run() {
+            name=$1; shift
+            s=$(date +%s)
+            "$@" >"logs/$name.log" 2>&1
+            rc=$?
+            summary "| $name | rc=$rc | $(( $(date +%s) - s )) s | $(grep -c "^building '" "logs/$name.log") | $(grep -c 'Compiling\|rustc ' "logs/$name.log") |"
+            return 0
+          }
+          summary "sandbox=${{ matrix.sandbox }}"
+          summary "| scenario | exit | wall | drvs built | rustc/Compiling lines |"
+          summary "|---|---|---|---|---|"
+
+          # Baseline: the repo's regular build of the same release (rust 1.80.0).
+          drv=$(nix eval --raw ".#legacyPackages.$SYSTEM.psql_15.exts.pg_jsonschema.perVersion.\"0.3.3\".drvPath")
+          nix build --no-link "$drv^out" || true
+          run baseline-rebuild nix build --no-link -L --rebuild "$drv^out"
+
+          nix build --no-link ".#legacyPackages.$SYSTEM.dyndrv.pg_jsonschema.src" || true
+          run dyndrv-cold nix build --no-link -L "$A"
+          run dyndrv-warm nix build --no-link -L "$A"
+          sed -i "s|substituteInPlace Cargo.toml|echo '// edit' >> src/lib.rs\n    substituteInPlace Cargo.toml|" "$F"
+          run dyndrv-edit-1 nix build --no-link -L "$A"
+          sed -i "s|// edit'|// edit2'|" "$F"
+          run dyndrv-edit-2 nix build --no-link -L "$A"
+          grep -m5 -i "^error" logs/dyndrv-cold.log || true
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dyndrv-logs-sandbox-${{ matrix.sandbox }}
+          path: logs
+          retention-days: 7
