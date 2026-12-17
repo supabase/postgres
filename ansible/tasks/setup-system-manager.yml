@@ -4,4 +4,5 @@
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
     cd /tmp
     nix run /flake#system-manager -- switch --flake /flake
+  changed_when: true
   become: true
