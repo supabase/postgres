@@ -161,21 +161,11 @@ function create_disk_images {
 	truncate --size="${data_disk_size_gib}G" "$workdir/data.img"
 }
 
-# --partscan makes the partition devices (loop0p1, ...) show up once the partition table is written
-function attach_disks {
-	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
-	data_disk=$(losetup --find --show "$workdir/data.img")
-	sync_partition_nodes "$root_disk"
-}
-
-function detach_disks {
-	losetup --detach "$root_disk" "$data_disk"
-	root_disk=
-	data_disk=
-}
-
-# Partition 1 is the bootloader (the GRUB partition on amd64, the EFI system partition on arm64) and partition 2 is the root filesystem
+# Partition 1 is the bootloader (the GRUB partition on amd64, the EFI system partition on arm64) and partition 2 is the root filesystem.
+# We write the partition table to the image file before it is attached.
+# On a loop device, udev re-reads the table after the tool closes it, and the partitions briefly disappear.
 function create_partition_table {
+	local image=$workdir/root.img
 	local sgdisk=(sgdisk -Zg)
 	if [[ $arch == arm64 ]]; then
 		sgdisk+=(-n1:0:+100MiB -t1:EF00 -c1:UEFI)
@@ -183,9 +173,20 @@ function create_partition_table {
 		sgdisk+=(-n1:0:+1MiB -t1:EF02 -c1:GRUB)
 	fi
 	sgdisk+=(-n2:0:0 -t2:8300 -c2:ROOT)
-	"${sgdisk[@]}" "$root_disk"
+	"${sgdisk[@]}" "$image"
+}
 
-	sync_partition_nodes "$root_disk"
+# --partscan makes the kernel read the partition table while attaching, so the partition devices (loop0p1, ...) exist when losetup returns
+function attach_disks {
+	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
+	data_disk=$(losetup --find --show "$workdir/data.img")
+	udevadm settle
+}
+
+function detach_disks {
+	losetup --detach "$root_disk" "$data_disk"
+	root_disk=
+	data_disk=
 }
 
 function format_disks {
@@ -225,7 +226,7 @@ function umount_disks {
 
 # The container needs the loop devices for grub-install and blkid
 function boot_target {
-	local binds=(--bind="$root_disk" --bind="$data_disk") dev
+	local binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk") dev
 	for dev in "$root_disk"p[0-9]*; do
 		binds+=(--bind="$dev")
 	done
@@ -369,8 +370,8 @@ function clean_stage1_system {
 
 function stage1 {
 	create_disk_images
-	attach_disks
 	create_partition_table
+	attach_disks
 	format_disks
 	mount_disks
 
