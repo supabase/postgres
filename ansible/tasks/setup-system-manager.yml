@@ -1,7 +1,29 @@
 ---
-- name: Deploy system manager
+# system-manager applies the declarative system configuration defined in
+# nix/systemModules (fail2ban, ...). In an image build the configuration is
+# prebuilt and passed as a store path in nix_store_paths. In the Docker based
+# tests (ansible/tests) the flake is mounted at /flake and built on the fly.
+- name: Deploy system manager from the prebuilt store paths
+  ansible.builtin.shell: |
+    set -o errexit
+    . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+    cd /tmp
+    # Put the files and systemd units in place, but do not start any service
+    # while the image is being built.
+    {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
+      --store-path {{ nix_store_paths['system-config'] }}
+    systemctl daemon-reload
+  args:
+    executable: /bin/bash
+  become: true
+  changed_when: true
+  when: nix_store_paths is defined and 'system-config' in nix_store_paths
+
+- name: Deploy system manager from the flake
   ansible.builtin.shell: |
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
     cd /tmp
     nix run /flake#system-manager -- switch --flake /flake
   become: true
+  changed_when: true
+  when: nix_store_paths is not defined or 'system-config' not in nix_store_paths

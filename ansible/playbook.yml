@@ -172,6 +172,12 @@
         /usr/bin/python3 /tmp/ansible-playbook/ansible/files/permission_check.py {{ '--qemu' if qemu else '' }}
         systemctl stop postgresql.service
 
+    - name: Deploy system manager configuration
+      when: stage2
+      import_tasks: tasks/setup-system-manager.yml
+      tags:
+        - install-supabase-internal
+
     - name: Run fail2ban configuration checks
       when: stage2
       become: yes
