@@ -1,5 +1,6 @@
 {
   lib,
+  pkgs,
   nixosModulesPath,
   config,
   ...
@@ -65,9 +66,15 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    supabase.services.fail2ban = {
-      # enable = true; # TODO: don't use nixpkgs fail2ban
+    services.fail2ban = {
+      enable = true;
       bantime = "3600";
+      # The ban actions call nft, which the OS nftables service also provides.
+      packageFirewall = pkgs.nftables;
+      banaction = "nftables-multiport";
+      banaction-allports = "nftables-allports";
+      # Added to the loopback ranges set by the nixpkgs module.
+      ignoreIP = cloudflareIgnoreIps;
       jails = {
         # Read sshd logs from journald, and match more failure patterns
         sshd = {
@@ -100,20 +107,9 @@ in
           };
         };
       };
-      # TODO: extraPackages = [ pkgs.nftables ];
     };
 
     environment.etc = {
-      "fail2ban/jail.local".text = ''
-        [DEFAULT]
-        banaction = nftables-multiport
-        banaction_allports = nftables-allports
-
-        # ignore loopback local host and Cloudflare Supabase IP range
-        ignoreip = 127.0.0.1/8 ::1
-                   ${lib.concatStringsSep "\n                   " cloudflareIgnoreIps}
-      '';
-
       "fail2ban/filter.d/postgresql.conf".text = ''
         [Definition]
         failregex = ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user.*$

@@ -1,8 +1,23 @@
 { lib, ... }:
 {
   options = {
-    services.openssh.settings.logLevel = lib.mkOption {
+    services.openssh.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+    };
+    services.openssh.settings.LogLevel = lib.mkOption {
       type = lib.types.str;
+    };
+
+    # Read by the nixpkgs fail2ban module for a warning. The firewall is managed
+    # by the host OS (nftables), not by system-manager.
+    networking.firewall.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+    };
+    networking.nftables.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = true;
     };
   };
 }
