@@ -152,14 +152,17 @@
       "inputs": {
         "nixpkgs": [
           "nixpkgs"
+        ],
+        "utils": [
+          "flake-utils"
         ]
       },
       "locked": {
-        "lastModified": 1795116300,
-        "narHash": "sha256-ESQ+O7azbafzqntDlqePoWUcKse2IArabmxXVjA9tm4=",
+        "lastModified": 1703105021,
+        "narHash": "sha256-Ne9NG7x45a8aJyAN+yYWbr/6mQHBVVkwZZ72EZHHRqw=",
         "owner": "snowfallorg",
         "repo": "nix-editor",
-        "rev": "48e614712adbaaf8c33d5bc8c818514fe9bb44b2",
+        "rev": "b5017f8d61753ce6a3a1a2aa7e474d59146a8ae3",
         "type": "github"
       },
       "original": {
