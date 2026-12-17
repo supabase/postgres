@@ -159,6 +159,8 @@ stdenv.mkDerivation {
     meta
     ;
   nativeBuildInputs = [ removeReferencesTo ];
+  # postgres-env reads `.debug` from every extension (see buildPgrxExtension.nix)
+  separateDebugInfo = true;
   dontConfigure = true;
   dontBuild = true;
   installPhase = ''
