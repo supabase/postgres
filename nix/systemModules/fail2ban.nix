@@ -65,16 +65,18 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # TODO: (last bit form Ansible task)
-    # - name: Configure journald
-    #   copy:
-    #     src: files/fail2ban_config/jail-ssh.conf
-    #     dest: /etc/fail2ban/jail.d/sshd.local
-    #   when: debpkg_mode or nixpkg_mode
     supabase.services.fail2ban = {
       # enable = true; # TODO: don't use nixpkgs fail2ban
       bantime = "3600";
       jails = {
+        # Read sshd logs from journald, and match more failure patterns
+        sshd = {
+          settings = {
+            enabled = true;
+            backend = "systemd";
+            mode = "aggressive";
+          };
+        };
         postgresql = {
           settings = {
             enabled = true;
@@ -142,9 +144,15 @@ in
       wantedBy = lib.mkForce [
         "system-manager.target"
       ];
-      # TODO:
-      # after = [ "nftables.service" ];
-      # wants = [ "nftables.service" ];
+      # The nftables ban actions need the nftables service to be up first.
+      # nftables.service is provided by the host OS, not by system-manager.
+      after = [ "nftables.service" ];
+      wants = [ "nftables.service" ];
+      # Let the group access the fail2ban socket (fail2ban-client without root).
+      # The socket is created shortly after the daemon starts, hence the sleep.
+      serviceConfig.ExecStartPost = [
+        "/bin/bash -c \"sleep 5 && chmod g+w /run/fail2ban/fail2ban.sock\""
+      ];
     };
   };
 }
