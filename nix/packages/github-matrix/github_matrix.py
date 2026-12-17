@@ -90,7 +90,6 @@ def build_nix_eval_command(
         ".",
         "--check-cache-status",
         "--force-recurse",
-        "--quiet",
         "--option",
         "eval-cache",
         "false",
