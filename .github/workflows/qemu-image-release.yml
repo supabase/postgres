@@ -34,7 +34,7 @@ jobs:
 
   publish:
     needs: build
-    runs-on: ${{ inputs.arch == 'amd64' && 'blacksmith-16vcpu-ubuntu-2404' || 'arm-native-runner' }}
+    runs-on: blacksmith-16vcpu-ubuntu-2404${{ inputs.arch != 'amd64' && '-arm' || '' }}
     timeout-minutes: 60
     env:
       POSTGRES_MAJOR_VERSION: "17"
