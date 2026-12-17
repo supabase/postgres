@@ -28,17 +28,14 @@ function install_packages {
 
 # Partition the new root EBS volume
 function create_partition_table {
+	local sgdisk=(sgdisk -Zg)
 	if [[ $ARCH == arm64 ]]; then
-		parted --script /dev/xvdf \
-			mklabel gpt \
-			mkpart UEFI 1MiB 100MiB \
-			mkpart ROOT 100MiB 100%
-		set 1 esp on \
-			set 1 boot on
-		parted --script /dev/xvdf print
+		sgdisk+=(-n1:0:+100MiB -t1:EF00 -c1:UEFI)
 	else
-		sgdisk -Zg -n1:0:4095 -t1:EF02 -c1:GRUB -n2:0:0 -t2:8300 -c2:EXT4 /dev/xvdf
+		sgdisk+=(-n1:0:+1MiB -t1:EF02 -c1:GRUB)
 	fi
+	sgdisk+=(-n2:0:0 -t2:8300 -c2:ROOT)
+	"${sgdisk[@]}" /dev/xvdf
 
 	sleep 2
 }
