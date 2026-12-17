@@ -7,6 +7,17 @@
   // Keep it in step with the email in .github/workflows/renovate-rehash.yml.
   gitIgnoredAuthors: ["306028907+sb-postgres-bot[bot]@users.noreply.github.com"],
 
+  // Refresh flake.lock once a month, in one PR.
+  // Renovate deletes the lock and runs `nix flake update`, so every input moves, nixpkgs included.
+  // Inputs pinned to a commit in flake.nix (nixpkgs-oldstable) keep their pin.
+  // The security-only preset above disables package updates but not lock file maintenance.
+  nix: { enabled: true },
+  lockFileMaintenance: {
+    enabled: true,
+    labels: ["dependencies", "automated"],
+    schedule: ["before 4am on the first day of the month"],
+  },
+
   // Wait 7 days after a release before we open a PR for it.
   // This gives upstream time to pull a bad release before we pick it up.
   // Security fixes skip the wait. See vulnerabilityAlerts.
