@@ -36,6 +36,8 @@ this branch carry `[skip ci]`.
 | 2026-12-17 | `lock_overlap.py`: crate overlap between consecutive wrappers versions | see below |
 | 2026-12-17 | `cargo build --unit-graph` for pg_jsonschema 0.3.3 (pg15, macOS, host rustc 1.99.1) | 180 units, 21 build-script runs, 5 proc macros, 2 roots |
 | 2026-12-17 | Feasibility on macOS | blocked: Lix has no dynamic-derivations, cargo-dyndrv README says macOS unlikely to work (issue #1). Needs Linux plus git Nix. |
+| 2026-12-17 | Docker (OrbStack, aarch64-linux) with Nix 2.36.1 plus ca-derivations and dynamic-derivations | cargo-dyndrv builds. Needs a `nix daemon` socket, `NIX_REMOTE=unix:///nix/var/nix/daemon-socket/socket` (a bare `daemon` value breaks it), `CC` and `CXX`. |
+| 2026-12-17 | cargo-dyndrv on pg_jsonschema 0.3.3 | Blocker 1: rejects `crate-type = ["cdylib", "lib"]` (one crate type per unit), so every pgrx extension needs a workaround. With `["cdylib"]` and `--lib` it emits per-crate derivations and builds them until `pgrx-pg-sys`. Blocker 2: that build script fails with `$PGRX_HOME does not exist`, so it needs an `extern.json` entry (PGRX_HOME with config.toml, pg_config, libclang). |
 
 ### Crate overlap (2026-12-17, develop at 4fdbe476)
 
@@ -49,7 +51,7 @@ Run: `nix shell nixpkgs#python3 -c python3 -I nix/experiments/cargo-dyndrv/lock_
 
 ## Next
 
-1. Build `pg_jsonschema` with cargo-dyndrv on a Linux host with git Nix.
-2. Check `pgrx-pg-sys` (bindgen, `pg_config`) and `cargo pgrx package`.
+1. Write the `extern.json` entry for `pgrx-pg-sys` (PGRX_HOME, pg_config, libclang) and get `pg_jsonschema` to build.
+2. Decide how to handle `cdylib` plus `lib` (patch cargo-dyndrv or build `cdylib` only) and check `cargo pgrx package`.
 3. Run S0 to S5 for baseline and experiment.
 4. Decide: continue, switch to nix-cargo-unit, or drop.
