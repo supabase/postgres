@@ -1,0 +1,21 @@
+---
+# Activate the prebuilt system-manager config (logrotate, ssh policy).
+# The config is a nix store path built in CI and fetched from the binary cache,
+# like the other entries in nix_store_paths.
+- name: Fetch system-manager config from nix binary cache
+  become: true
+  ansible.builtin.shell:
+    cmd: >-
+      . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh &&
+      nix build --no-link {{ nix_store_paths['system-manager-config'] }}
+  changed_when: false
+
+- name: Activate system-manager config
+  become: true
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+      {{ nix_store_paths['system-manager-config'] }}/bin/activate 2>&1 | tee /var/log/system-manager-activate.log
+  changed_when: true

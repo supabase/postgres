@@ -127,6 +127,12 @@
         state: absent
       loop: "{{ sql_files }}"
 
+    - name: Deploy system-manager config
+      when: stage2
+      import_tasks: tasks/setup-system-manager.yml
+      tags:
+        - install-supabase-internal
+
     - name: First boot optimizations
       when: stage2
       import_tasks: tasks/internal/optimizations.yml
