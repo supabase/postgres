@@ -3,6 +3,7 @@
   pkgs,
   nixosModulesPath,
   system,
+  self,
   config,
   ...
 }:
@@ -55,12 +56,7 @@ in
     # RestartSec=5
     services.pgbouncer = {
       enable = true;
-      package =
-        (import (fetchTarball {
-          # pgbouncer v1.19.0
-          url = "https://github.com/NixOS/nixpkgs/archive/db7534df5fb9b7dfd3404ec26d977997ff2cc1a0.tar.gz";
-          sha256 = "sha256:0lrsnz80a3jfjdyjs4njipvmq34w6wjr5ql645z1l1s9f9cyvk0g";
-        }) { system = system; }).pgbouncer;
+      package = self.packages.${system}.pgbouncer;
       settings =
         let
           iniJson = fromINI ./pgbouncer/pgbouncer.ini;
