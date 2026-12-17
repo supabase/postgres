@@ -54,7 +54,6 @@
 
       imports = [
         nix/apps.nix
-        nix/cargo-dyndrv
         nix/checks.nix
         nix/config.nix
         nix/devShells.nix

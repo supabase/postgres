@@ -7,6 +7,14 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [
+          # Per-crate builds of pgrx extensions: see nix/cargo-dyndrv/.
+          # buildDynamicCrate is only evaluated for extensions that use it (Linux).
+          inputs.cargo-dyndrv.overlays.default
+          (_final: prev: {
+            cargo-dyndrv = prev.cargo-dyndrv.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ./cargo-dyndrv/pgrx-fixes.patch ];
+            });
+          })
           # Permanentish overlay
           # This one is for things that go into the overlay that we intend to keep along
           (final: _prev: {
