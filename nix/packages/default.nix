@@ -79,9 +79,6 @@
     {
       packages = (
         {
-          ansible-test = pkgs.callPackage ./ansible-test.nix {
-            inherit (self'.packages) docker-image-ubuntu;
-          };
           cleanup-ami = pkgs.callPackage ./cleanup-ami.nix { };
           getkey-script = pkgs.callPackage ./getkey-script { };
           dbmate-tool = pkgs.callPackage ./dbmate-tool { };
@@ -93,7 +90,6 @@
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
           };
-          docker-image-ubuntu = pkgs.callPackage ./docker-ubuntu.nix { };
           docs = pkgs.callPackage ./docs.nix { };
           pgbouncer = pkgs.callPackage ../pgbouncer.nix { };
           github-matrix = pkgs.callPackage ./github-matrix {
@@ -167,6 +163,12 @@
           inherit (pkgs.callPackage ./wal-g.nix { }) wal-g-2 wal-g-3;
           inherit (supascan-pkgs) goss supascan supascan-specs;
           inherit (pg-startup-profiler-pkgs) pg-startup-profiler;
+        }
+        // lib.optionalAttrs pkgs.stdenv.isLinux {
+          ansible-test = pkgs.callPackage ./ansible-test.nix {
+            inherit (self'.packages) docker-image-ubuntu;
+          };
+          docker-image-ubuntu = pkgs.callPackage ./docker-ubuntu.nix { };
         }
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {
