@@ -5,6 +5,8 @@
   # See nix/docs/binary-cache.nix to set it up.
 
   inputs = {
+    cargo-dyndrv.inputs.nixpkgs.follows = "nixpkgs";
+    cargo-dyndrv.url = "github:obsidiansystems/cargo-dyndrv";
     devshell.url = "github:numtide/devshell";
     devshell.inputs.nixpkgs.follows = "nixpkgs";
     flake-parts.url = "github:hercules-ci/flake-parts";
@@ -52,6 +54,7 @@
 
       imports = [
         nix/apps.nix
+        nix/cargo-dyndrv
         nix/checks.nix
         nix/config.nix
         nix/devShells.nix
