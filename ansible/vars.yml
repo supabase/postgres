@@ -46,10 +46,10 @@ aws_cli_release: 2.43.7
 aws_cli_artifacts:
   amd64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-{{ aws_cli_release }}.zip"
-    checksum: sha256:9308a3d27aa5f34985ed59ff79bfd29b5378d407eee9d507f86e8f8da5a17919
+    checksum: sha256:392c068dbe744158b8d78b799d45ce2cab314718a59c52ca87f1a023351260c7
   arm64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-{{ aws_cli_release }}.zip"
-    checksum: sha256:e73c277e4e1f3e374092915ab9eaff6622578fae64ea4bb27dbdf073acf20ca7
+    checksum: sha256:823285d1dfb9ed0f1df8a5ac28591a58d574fbf4680df53d74452e9a44937557
 # renovate: datasource=github-releases packageName=envoyproxy/envoy
 envoy_release: 1.40.2
 envoy_artifacts:
