@@ -5,8 +5,6 @@ paths: # https://github.com/rhysd/actionlint/issues/711
       - 'specifying action "\$/\.github/actions/[a-z0-9-]+" in invalid format'
 self-hosted-runner:
   labels:
-    - aarch64-darwin
-    - aarch64-linux
     - arm-native-runner
     - blacksmith-2vcpu-ubuntu-2404
     - blacksmith-2vcpu-ubuntu-2404-arm
