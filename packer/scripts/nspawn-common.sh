@@ -82,3 +82,17 @@ function sync_partitions {
 		udevadm settle
 	fi
 }
+
+# Print the host kernel and tools, the loop device's sector sizes, the backing disk's, and what the kernel's partition scan found.
+function print_loop_sectors {
+	local disk=$1
+	uname -a || true
+	grep PRETTY_NAME /etc/os-release || true
+	losetup --version || true
+	grep -H . /sys/module/loop/parameters/* || true
+	findmnt --target "$(losetup --list --noheadings --output BACK-FILE "$disk")" || true
+	losetup --list --output NAME,LOG-SEC,DIO,BACK-FILE "$disk" || true
+	echo "blockdev --getss $disk: $(blockdev --getss "$disk") --getpbsz: $(blockdev --getpbsz "$disk")" || true
+	lsblk --output NAME,LOG-SEC,PHY-SEC,SIZE,TYPE || true
+	dmesg | grep -E "${disk#/dev/}|GPT" | tail -20 || true
+}
