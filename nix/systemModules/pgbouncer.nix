@@ -10,19 +10,28 @@
 let
   cfg = config.supabase.services.pgbouncer;
 
-  # From https://github.com/mightyiam/catppuccin-nix/blob/main/modules/lib/default.nix#L78-L89
-  fromINI =
-    file:
-    let
-      json = pkgs.runCommand "converted.json" { } ''
-        ${lib.getExe pkgs.jc} --ini < ${file} > $out
-      '';
-    in
-    builtins.fromJSON (builtins.readFile json);
+  # Same rendering as the nixpkgs module, so that we can append the %include
+  # lines it cannot express. The included files are owned by adminapi and the
+  # database optimizations, and are loaded after the static settings.
+  settingsFormat = pkgs.formats.ini { };
+  baseConfig = settingsFormat.generate "pgbouncer.ini" (
+    lib.filterAttrsRecursive (_: v: v != null) config.services.pgbouncer.settings
+  );
+  includes = [
+    "/etc/pgbouncer-custom/generated-optimizations.ini"
+    "/etc/pgbouncer-custom/custom-overrides.ini"
+    "/etc/pgbouncer-custom/ssl-config.ini"
+  ];
+  finalConfig = pkgs.runCommand "pgbouncer.ini" { } ''
+    cat ${baseConfig} > $out
+    printf '\n${lib.concatMapStringsSep "\\n" (f: "%%include ${f}") includes}\n' >> $out
+  '';
 in
 {
   imports = [
-    # TODO: actually open the ports it needs with ufw
+    # The nixpkgs module only touches the firewall when openFirewall is set.
+    # Port 6543 is opened by the "UFW - Allow PgBouncer connections" task in
+    # ansible/tasks/finalize-ami.yml.
     ./dummy-firewall.nix
   ]
   ++ map (path: nixosModulesPath + path) [
@@ -36,57 +45,65 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    environment.etc = {
-      # By default allow ssl connections.
-      "/etc/pgbouncer-custom/ssl-config.ini".text = ''
-        client_tls_sslmode = allow
-      '';
-    };
+    services.userborn.enable = true;
 
-    # Nixpkgs pgbouncer systemd service is quite what we had set up by ansible before:
-    #
-    # [Service]
-    # Type=notify
-    # User=pgbouncer
-    # ExecStart=/usr/local/bin/pgbouncer /etc/pgbouncer/pgbouncer.ini
-    # ExecReload=/bin/kill -HUP $MAINPID
-    # KillSignal=SIGINT
-    # LimitNOFILE=65536
-    # Restart=always
-    # RestartSec=5
+    # Shared with the postgres module, the empty definitions merge.
+    users.groups.postgres = { };
+    users.groups.ssl-cert = { };
+    # The old image added pgbouncer to these groups: postgres for the unix
+    # socket, ssl-cert to read the TLS key.
+    users.users.pgbouncer.extraGroups = [
+      "postgres"
+      "ssl-cert"
+    ];
+
     services.pgbouncer = {
       enable = true;
       package = self.packages.${system}.pgbouncer;
-      settings =
-        let
-          iniJson = fromINI ./pgbouncer/pgbouncer.ini;
-        in
-        iniJson
-        // {
-          pgbouncer = iniJson.pgbouncer // {
-            # jc --ini treat all values as strings, so we must manually convert
-            # every numeric option to its expected type for NixOS module validation ...
-            default_pool_size = lib.toInt iniJson.pgbouncer.default_pool_size;
-            listen_port = lib.toInt iniJson.pgbouncer.listen_port;
-          };
+      openFilesLimit = 65536;
+      settings = {
+        databases."*" = "host=localhost auth_user=pgbouncer";
+        pgbouncer = {
+          pidfile = "/var/run/pgbouncer/pgbouncer.pid";
+          listen_addr = "*";
+          listen_port = 6543;
+          unix_socket_dir = "/tmp";
+          auth_type = "scram-sha-256";
+          auth_file = "/etc/pgbouncer/userlist.txt";
+          auth_query = "SELECT * FROM pgbouncer.get_auth($1)";
+          auth_dbname = "postgres";
+          admin_users = "pgbouncer";
+          stats_users = "pgbouncer";
+          pool_mode = "transaction";
+          ignore_startup_parameters = "extra_float_digits";
+          default_pool_size = 15;
         };
+      };
       user = "pgbouncer"; # n.b. this is the nixpkgs default, but since everything depends on it ...
       group = "pgbouncer"; # ... we might as well be explicit here!
     };
+
+    environment.etc."pgbouncer/pgbouncer.ini".source = lib.mkForce finalConfig;
+
     systemd.services.pgbouncer = {
       wantedBy = lib.mkForce [
         "system-manager.target"
       ];
+      reloadTriggers = lib.mkForce [ finalConfig ];
+      # The generated tuning file is written by this unit on internal images.
+      # Only order after it: the unit does not exist elsewhere, so no Requires.
+      after = [ "database-optimizations.service" ];
     };
 
-    # TODO: double check if all these are really needed
+    # adminapi rewrites the files in /etc/pgbouncer-custom, so they must be
+    # real, group-writable files. "f" creates them when missing and never
+    # overwrites existing content, so reruns and reboots keep adminapi edits.
     systemd.tmpfiles.rules = [
-      "d /run/pgbouncer                                    2775 pgbouncer postgres  - -"
       "d /etc/pgbouncer-custom                             0775 pgbouncer pgbouncer - -"
-      "C /etc/pgbouncer/userlist.txt                       0700 pgbouncer pgbouncer - -"
-      "C /etc/pgbouncer-custom/custom-overrides.ini        0664 pgbouncer pgbouncer - -"
-      "C /etc/pgbouncer-custom/generated-optimizations.ini 0664 pgbouncer pgbouncer - -"
-      "C /etc/pgbouncer-custom/ssl-config.ini              0664 pgbouncer pgbouncer - -"
+      "f /etc/pgbouncer/userlist.txt                       0600 pgbouncer pgbouncer - -"
+      "f /etc/pgbouncer-custom/custom-overrides.ini        0664 pgbouncer pgbouncer - -"
+      "f /etc/pgbouncer-custom/generated-optimizations.ini 0664 pgbouncer pgbouncer - -"
+      "f /etc/pgbouncer-custom/ssl-config.ini              0664 pgbouncer pgbouncer - client_tls_sslmode = allow\\n"
     ];
   };
 }

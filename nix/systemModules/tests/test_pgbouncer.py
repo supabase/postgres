@@ -1,25 +1,43 @@
-# from time import sleep
-
-
 def test_pgbouncer_service(host):
-    # sleep(5000)  # Handy for interactive debugging (with docker exec -it $CONTAINER_ID /bin/bash)
-    assert host.service("pgbouncer.service").is_valid
-    assert host.service("pgbouncer.service").is_running, (
-        "Auth service should be running but failed: {}".format(
-            host.run("systemctl status pgbouncer.service").stdout
-        )
+    service = host.service("pgbouncer.service")
+    assert service.is_valid
+    assert service.is_running, "pgbouncer should be running but failed: {}".format(
+        host.run("systemctl status pgbouncer.service").stdout
     )
 
 
-# FIXME: AssertionError: Auth service should be running but failed: × pgbouncer.service - PgBouncer - PostgreSQL connection pooler
-#        Loaded: loaded (/etc/systemd/system/pgbouncer.service; enabled; preset: enabled)
-#        Active: failed (Result: exit-code) since Fri 2025-09-19 12:36:00 UTC; 12s ago
-#       Process: 372 ExecStart=/nix/store/bcj53gxm9i2y4hd21jr7zpi2r1hw8wlq-pgbouncer-1.24.1/bin/pgbouncer /etc/pgbouncer/pgbouncer.ini (code=exited, status=217/USER)
-#      Main PID: 372 (code=exited, status=217/USER)
-#           CPU: 4ms
-#
-#   Sep 19 12:36:00 f803c2922bff systemd[1]: Starting pgbouncer.service - PgBouncer - PostgreSQL connection pooler...
-#   Sep 19 12:36:00 f803c2922bff (gbouncer)[372]: pgbouncer.service: Failed to determine user credentials: No such process
-#   Sep 19 12:36:00 f803c2922bff systemd[1]: pgbouncer.service: Main process exited, code=exited, status=217/USER
-#   Sep 19 12:36:00 f803c2922bff systemd[1]: pgbouncer.service: Failed with result 'exit-code'.
-#   Sep 19 12:36:00 f803c2922bff systemd[1]: Failed to start pgbouncer.service - PgBouncer - PostgreSQL connection pooler.
+def test_pgbouncer_user_groups(host):
+    user = host.user("pgbouncer")
+    assert user.exists
+    assert "postgres" in user.groups
+    assert "ssl-cert" in user.groups
+
+
+def test_pgbouncer_listens(host):
+    assert host.socket("tcp://0.0.0.0:6543").is_listening
+
+
+def test_pgbouncer_includes_are_loaded(host):
+    config = host.file("/etc/pgbouncer/pgbouncer.ini").content_string
+    for name in ("generated-optimizations", "custom-overrides", "ssl-config"):
+        assert f"%include /etc/pgbouncer-custom/{name}.ini" in config
+
+
+def test_pgbouncer_custom_files_are_writable_by_adminapi(host):
+    # adminapi rewrites these, so they must be real group-writable files
+    # and not read-only links into the nix store.
+    for name in ("generated-optimizations", "custom-overrides", "ssl-config"):
+        f = host.file(f"/etc/pgbouncer-custom/{name}.ini")
+        assert f.is_file
+        assert not f.is_symlink
+        assert f.user == "pgbouncer"
+        assert f.mode == 0o664
+    ssl = host.file("/etc/pgbouncer-custom/ssl-config.ini")
+    assert "client_tls_sslmode = allow" in ssl.content_string
+
+
+def test_pgbouncer_userlist(host):
+    f = host.file("/etc/pgbouncer/userlist.txt")
+    assert f.is_file
+    assert f.user == "pgbouncer"
+    assert f.mode == 0o600
