@@ -34,6 +34,41 @@ let
     "2a09:bac0:1001:60c::/64"
     "2a09:bac0:1001:60d::/64"
   ];
+  fail2banPackage = config.services.fail2ban.package;
+
+  postgresqlFilter = pkgs.writeText "postgresql.conf" ''
+    [Definition]
+    failregex = ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user.*$
+                ^.*no pg_hba\.conf entry for host "<HOST>",.*$
+    ignoreregex = ^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$
+                  ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_admin".*$
+                  ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_auth_admin".*$
+                  ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_storage_admin".*$
+                  ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""authenticator".*$
+                  ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""pgbouncer".*$
+  '';
+
+  pgbouncerFilter = pkgs.writeText "pgbouncer.conf" ''
+    [Init]
+    maxlines = 3
+
+    [Definition]
+    failregex = ^.+@<HOST>:.+password authentication failed$
+                ^.+@<HOST>:.+pooler error: no such user$
+                ^.+@<HOST>:.+registered new auto-database.*\n.*\n.*server login failed: FATAL database ".+" does not exist.*$
+                ^.*no pg_hba\.conf entry for host "<HOST>",.*$
+    ignoreregex = ^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$
+    journalmatch = _SYSTEMD_UNIT=pgbouncer.service
+  '';
+
+  # The filters shipped by fail2ban, plus the Supabase ones
+  filterDir = pkgs.runCommand "fail2ban-filter.d" { } ''
+    mkdir -p $out
+    cp -r ${fail2banPackage}/etc/fail2ban/filter.d/. $out/
+    chmod -R u+w $out
+    cp ${postgresqlFilter} $out/postgresql.conf
+    cp ${pgbouncerFilter} $out/pgbouncer.conf
+  '';
 in
 {
   imports = [
@@ -110,30 +145,11 @@ in
     };
 
     environment.etc = {
-      "fail2ban/filter.d/postgresql.conf".text = ''
-        [Definition]
-        failregex = ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user.*$
-                    ^.*no pg_hba\.conf entry for host "<HOST>",.*$
-        ignoreregex = ^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$
-                      ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_admin".*$
-                      ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_auth_admin".*$
-                      ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""supabase_storage_admin".*$
-                      ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""authenticator".*$
-                      ^.*,.*,.*,.*,"<HOST>:.*password authentication failed for user ""pgbouncer".*$
-      '';
-
-      "fail2ban/filter.d/pgbouncer.conf".text = ''
-        [Init]
-        maxlines = 3
-
-        [Definition]
-        failregex = ^.+@<HOST>:.+password authentication failed$
-                    ^.+@<HOST>:.+pooler error: no such user$
-                    ^.+@<HOST>:.+registered new auto-database.*\n.*\n.*server login failed: FATAL database ".+" does not exist.*$
-                    ^.*no pg_hba\.conf entry for host "<HOST>",.*$
-        ignoreregex = ^.*,.*,.*,.*,"127\.0\.0\.1.*password authentication failed for user.*$
-        journalmatch = _SYSTEMD_UNIT=pgbouncer.service
-      '';
+      # The nixpkgs module links these two directories with a *.conf glob, which
+      # system-manager does not expand, and it cannot mix a directory link with
+      # single files in it. Provide complete directories instead.
+      "fail2ban/filter.d".source = lib.mkForce filterDir;
+      "fail2ban/action.d".source = lib.mkForce "${fail2banPackage}/etc/fail2ban/action.d";
     };
 
     systemd.services.fail2ban = {
