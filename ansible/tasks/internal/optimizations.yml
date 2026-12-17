@@ -6,7 +6,6 @@
     state: stopped
   with_items:
     - postgresql
-    - pgbouncer
     - fail2ban
     - motd-news
     - vector
