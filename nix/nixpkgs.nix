@@ -7,56 +7,8 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [
-          # Patch tzdata to 2026f until nixpkgs catches up.
-          # Drop once the pinned nixpkgs ships >= 2026f. The assertion below trips then.
           (
-            final: prev:
-            let
-              # renovate: datasource=github-tags depName=tzdata packageName=eggert/tz
-              version = "2026f";
-            in
-            {
-              tzdata = prev.tzdata.overrideAttrs (
-                old:
-                assert final.lib.assertMsg (
-                  # Versions are <year><letter>, so plain string ordering is chronological.
-                  old.version < version
-                ) "nixpkgs tzdata ${old.version} is not older than ${version}; remove the tzdata override";
-                {
-                  inherit version;
-                  # 2026f no longer installs share/zoneinfo-posix or share/zoneinfo-leaps (no more leap seconds)
-                  # patch old.postInstall so it doesn't fail when not found
-                  postInstall =
-                    builtins.replaceStrings
-                      [
-                        "rm $out/share/zoneinfo-posix\n"
-                        "mv $out/share/zoneinfo-leaps $out/share/zoneinfo/right\n"
-                      ]
-                      [
-                        ""
-                        ""
-                      ]
-                      old.postInstall;
-                  # now.ck fails for builds after 2026-11-01 because zonenow.tab lists zones that became identical.
-                  # Run it at the release time, same as https://github.com/NixOS/nixpkgs/pull/582577.
-                  # Remove this preCheck, and the whole tzdata override, once the pinned nixpkgs includes that PR.
-                  # https://lists.iana.org/hyperkitty/list/tz@iana.org/message/WCIAEEDCPA5HT3LLJK6YQ6FH7ND5ORIK/
-                  preCheck = ''
-                    release_time_t=$(date -d "$(awk '/^Release /{print $4, $5, $6; exit}' NEWS)" +%s)
-                    checkFlagsArray+=("CHECK_NOW_TIMESTAMP=$release_time_t")
-                  '';
-                  srcs = [
-                    (final.fetchurl {
-                      url = "https://data.iana.org/time-zones/releases/tzdata${version}.tar.gz";
-                      hash = "sha256-AbSpHOxRZ+1IwR6Kt48gSM6teM6UsMr8rQroxaMETT0=";
-                    })
-                    (final.fetchurl {
-                      url = "https://data.iana.org/time-zones/releases/tzcode${version}.tar.gz";
-                      hash = "sha256-WhjaATk2ee8lWSFNxodWP389BWkfb1i3+8AWbz55bNY=";
-                    })
-                  ];
-                }
-              );
+            final: prev: {
               # pre-commit's test suite pulls in dotnet-sdk, which depends on tzdata.
               # dotnet-sdk fails to build with
               # > The specified version string '7.1.2.71102' does not conform to the recommended format - major.minor.build.revision
