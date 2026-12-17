@@ -28,13 +28,22 @@ function boot_container {
 	# The last argument goes to the container's init.
 	# It masks the EC2 hibernation agent, which waits 90 seconds for a metadata service that a container doesn't have.
 	# The mask lasts only for this boot, so the unit stays enabled in the image.
-	systemd-run --unit="$machine" --service-type=notify \
+	# grub-probe and blkid read the udev database, but CI runners without udev don't have one.
+	local udev=()
+	if [[ -d /run/udev ]]; then
+		udev=(--bind-ro=/run/udev)
+	fi
+	# systemd-run only says that the unit failed, so print why.
+	if ! systemd-run --unit="$machine" --service-type=notify \
 		--property=TimeoutStartSec=5min \
 		--setenv=SYSTEMD_NSPAWN_TMPFS_TMP=0 \
 		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=passive \
 		--directory="$root" --machine="$machine" \
-		"$@" \
-		systemd.mask=hibinit-agent.service
+		"${udev[@]}" "$@" \
+		systemd.mask=hibinit-agent.service; then
+		journalctl --unit="$machine" --no-pager --lines=50 >&2
+		return 1
+	fi
 
 	# The container's init PID doesn't change, so we look it up once and write it into the script.
 	leader=$(machinectl show "$machine" --property=Leader --value)
@@ -56,4 +65,27 @@ function boot_container {
 # nspawn turns SIGTERM into a clean poweroff of the container
 function stop_container {
 	systemctl stop "$1"
+}
+
+# Make the /dev nodes for a loop device's partitions match the partitions the kernel has.
+# Normally udev does this, but some CI runners have no udev.
+# There the nodes can be missing, or left over from an earlier loop device and point at the wrong partition.
+function sync_partition_nodes {
+	local disk=$1 name node part dev
+	name=${disk#/dev/}
+	udevadm settle
+	for node in "$disk"p*; do
+		if [[ -e $node && ! -e /sys/class/block/${node#/dev/} ]]; then
+			rm -f "$node"
+		fi
+	done
+	for part in /sys/class/block/"$name"/"$name"p*; do
+		[[ -e $part ]] || continue
+		dev=$(<"$part/dev")
+		node=/dev/${part##*/}
+		if [[ ! -b $node || $(stat --format='%Hr:%Lr' "$node") != "$dev" ]]; then
+			rm -f "$node"
+			mknod "$node" b "${dev%:*}" "${dev#*:}"
+		fi
+	done
 }

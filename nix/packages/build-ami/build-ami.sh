@@ -66,9 +66,12 @@ if [[ $EUID != 0 ]]; then
 	# Tracing would print the supa-tripwire URL into the log
 	{ set +x; } 2>/dev/null
 	forward=("PATH=$PATH" "BUILD_AMI_OWNER=$(id -u):$(id -g)")
-	while IFS= read -r name; do
-		forward+=("$name=${!name}")
-	done < <(compgen -e | grep -E '^(GITHUB_|RUNNER_|CI$|AMI_RELEASE$|SUPA_TRIPWIRE_URL$|IGNORE_WRONG_ARCH$)' || true)
+	# Not compgen, because the bash that writeShellApplication uses is built without it
+	for name in "${!GITHUB_@}" "${!RUNNER_@}" CI AMI_RELEASE SUPA_TRIPWIRE_URL IGNORE_WRONG_ARCH; do
+		if [[ -v $name ]]; then
+			forward+=("$name=${!name}")
+		fi
+	done
 	exec sudo env "${forward[@]}" "$0" "${original_args[@]}"
 fi
 
@@ -162,7 +165,7 @@ function create_disk_images {
 function attach_disks {
 	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
 	data_disk=$(losetup --find --show "$workdir/data.img")
-	udevadm settle
+	sync_partition_nodes "$root_disk"
 }
 
 function detach_disks {
@@ -182,7 +185,7 @@ function create_partition_table {
 	sgdisk+=(-n2:0:0 -t2:8300 -c2:ROOT)
 	"${sgdisk[@]}" "$root_disk"
 
-	udevadm settle
+	sync_partition_nodes "$root_disk"
 }
 
 function format_disks {
@@ -222,7 +225,7 @@ function umount_disks {
 
 # The container needs the loop devices for grub-install and blkid
 function boot_target {
-	local binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk") dev
+	local binds=(--bind="$root_disk" --bind="$data_disk") dev
 	for dev in "$root_disk"p[0-9]*; do
 		binds+=(--bind="$dev")
 	done

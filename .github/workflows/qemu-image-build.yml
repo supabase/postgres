@@ -42,7 +42,7 @@ permissions:
 jobs:
   build:
     name: 🦤17 ${{ inputs.arch == 'amd64' && '🐧x86' || '🐧arm' }}
-    runs-on: ${{ inputs.arch == 'amd64' && 'blacksmith-16vcpu-ubuntu-2404' || 'arm-native-runner' }}
+    runs-on: blacksmith-16vcpu-ubuntu-2404${{ inputs.arch != 'amd64' && '-arm' || '' }}
     env:
       # only builds pg17 atm
       POSTGRES_MAJOR_VERSION: "17"

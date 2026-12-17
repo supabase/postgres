@@ -110,7 +110,7 @@ root_disk=$(losetup --find --show --partscan "$scratch/root.img")
 sgdisk --move-second-header "$root_disk"
 # Partition 1 is the root filesystem and the last one on the disk
 growpart "$root_disk" 1
-udevadm settle
+sync_partition_nodes "$root_disk"
 root_part=${root_disk}p1
 e2fsck -f -p "$root_part"
 resize2fs "$root_part"
@@ -142,7 +142,7 @@ mount -o defaults,discard "$data_disk" "$rootfs/data"
 touch "$rootfs/etc/cloud/cloud-init.disabled"
 
 # The container needs the loop devices for grub-probe, which update-grub runs.
-binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk")
+binds=(--bind="$root_disk" --bind="$data_disk")
 for dev in "$root_disk"p[0-9]*; do
 	binds+=(--bind="$dev")
 done
