@@ -1,0 +1,50 @@
+cargo-dyndrv/src/main.rs --- 1/4 --- Rust
+128     dep: &Unit,
+129 ) -> eyre::Result<String> {
+130     let dep_crate_type = &dep.target.crate_types[0];
+131     let needs_rlib = crate_type == "bin" || crate_type == "cdylib" || crate_type == "proc-macro";
+132     let extension = if dep_crate_type == "lib" || dep_crate_type == "rlib" {
+133         if needs_rlib { ".rlib" } else { ".rmeta" }
+134     } else if dep_crate_type == "dylib" || dep_crate_type == "proc-macro" {
+
+cargo-dyndrv/src/main.rs --- 2/4 --- Rust
+384                                      384 
+385             for feature in &unit.fe  385             for feature in &unit.fe
+... atures {                             ... atures {
+386                 let feature_name =   386                 let feature_name = 
+... feature.to_uppercase().replace("-",  ... feature.to_uppercase().replace("-",
+...  "_");                               ...  "_");
+...                                      387                 // Cargo sets this 
+...                                      ... to "1"; build scripts such as pgrx-
+...                                      ... bindgen compare against it.
+387                 env.insert(format!(  388                 env.insert(format!(
+... "CARGO_FEATURE_{}", feature_name).i  ... "CARGO_FEATURE_{}", feature_name).i
+... nto(), "".into());                   ... nto(), "1".into());
+388             }                        389             }
+389                                      390 
+390             env.insert("OPT_LEVEL".  391             env.insert("OPT_LEVEL".
+... into(), unit.profile.opt_level.clon  ... into(), unit.profile.opt_level.clon
+... e().into());                         ... e().into());
+
+cargo-dyndrv/src/main.rs --- 3/4 --- Rust
+456 457             add_long(&mut args, "crate-name", &unit.target.name.replace("-", "_"));
+457 458             add_long(&mut args, "edition", &unit.target.edition);
+458 459             add_long(&mut args, "crate-type", crate_type);
+... 460             // Cargo caps lints for non-workspace crates; without this old registry crates with
+... 461             // `#![deny(...)]` fail on newer rustc.
+... 462             if !unit.pkg_id.starts_with("path+") {
+... 463                 add_long(&mut args, "cap-lints", &"allow");
+... 464             }
+459 465 
+460 466             if unit.mode == CompileMode::Check {
+461 467                 add_long(&mut args, "emit", &"metadata");
+
+cargo-dyndrv/src/main.rs --- 4/4 --- Rust
+490 496             // Symbol names, on the other hand, are linked into the same binary,
+491 497             // so metadata is required to prevent linking conflicts.
+492 498             add_codegen(&mut args, "metadata", &format_args!("{:016x}", dep_hash));
+493 499             let base_name = if crate_type == "lib" || crate_type == "rlib" || crate_type == "proc-macro" {
+494 500                 // cargo uses rustc outputs to learn rmeta locations.
+495 501                 // we don't have that luxury, but the default path is documented.
+496 502                 Some(format!("lib{}", unit.target.name))
+

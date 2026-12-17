@@ -39,8 +39,12 @@ this branch carry `[skip ci]`.
 | 2026-12-17 | Docker (OrbStack, aarch64-linux) with Nix 2.36.1 plus ca-derivations and dynamic-derivations | cargo-dyndrv builds. Needs a `nix daemon` socket, `NIX_REMOTE=unix:///nix/var/nix/daemon-socket/socket` (a bare `daemon` value breaks it), `CC` and `CXX`. |
 | 2026-12-17 | cargo-dyndrv on pg_jsonschema 0.3.3 | Blocker 1: rejects `crate-type = ["cdylib", "lib"]` (one crate type per unit), so every pgrx extension needs a workaround. With `["cdylib"]` and `--lib` it emits per-crate derivations and builds them until `pgrx-pg-sys`. Blocker 2: that build script fails with `$PGRX_HOME does not exist`, so it needs an `extern.json` entry (PGRX_HOME with config.toml, pg_config, libclang). |
 | 2026-12-17 | `extern.json` for `pgrx-pg-sys` (PGRX_PG_CONFIG_PATH, LIBCLANG_PATH, BINDGEN_EXTRA_CLANG_ARGS, SKIP_BINDING_REWRITE; inputs from `nix path-info -r`) | Blocker 2 solved: bindgen runs and `pgrx-pg-sys` compiles. `PGRX_HOME` is not needed when `PGRX_PG_CONFIG_PATH` is set. |
-| 2026-12-17 | Old crates fail with `heapless`, `zerocopy`, `base64` lint errors on rustc 1.99.1 | Blocker 3: cargo-dyndrv passes no `--cap-lints`, which cargo does for registry crates. Fixed by `container/cargo-dyndrv-cap-lints.patch` (5 lines). Worth upstreaming. |
+| 2026-12-17 | Old crates fail with `heapless`, `zerocopy`, `base64` lint errors on rustc 1.99.1 | Blocker 3: cargo-dyndrv passes no `--cap-lints`, which cargo does for registry crates. Fixed by `container/cargo-dyndrv.patch` (5 lines). Worth upstreaming. |
 | 2026-12-17 | `pgrx` 0.12.6 crate (the last dependency) | Blocker 4, open: 8 errors, `pg_sys::list_nth_cell` not found. `pgrx/src/list.rs` compiles `old_list` whenever feature `cshim` is on, and it needs the cshim binding for `list_nth_cell`. Setting `PGRX_PG_SYS_SKIP_BINDING_REWRITE=1` did not change it. Not yet understood; look at how `pgrx-pg-sys` emits cshim bindings and whether the build script's `cargo:` outputs or OUT_DIR contents reach the lib unit. |
+| 2026-12-17 | Blocker 4 root cause and fix | cargo-dyndrv set `CARGO_FEATURE_*` to an empty string, cargo sets `1`. `pgrx-bindgen` compares `CARGO_FEATURE_CSHIM == "1"`, so the cshim (static inline wrappers such as `list_nth_cell`) was never generated. Fixed in `container/cargo-dyndrv.patch`. |
+| 2026-12-17 | Blockers 5 and 6 | cargo-dyndrv only exposed `lib` and `proc-macro` crates as `--extern`, so `pgrx` (declared `rlib`) was invisible to `pg_jsonschema`. Also a `cdylib` needs `.rlib` externs, not `.rmeta`. Both fixed in the same patch. |
+| 2026-12-17 | **pg_jsonschema 0.3.3 (pg15) builds end to end with cargo-dyndrv** | Output `libpg_jsonschema.so` (about 69 MB, profile not yet matched to the real build). Four patches to cargo-dyndrv (cap-lints, feature env, rlib extern, cdylib rlib), `cdylib`-only crate type, and one `extern.json` entry. |
+| 2026-12-17 | S1, one-line source edit, rebuilt derivations | 1 (the extension crate only). Two edits in a row: 1 and 1. Baseline `buildRustPackage` rebuilds the whole crate graph, 180 units. Baseline count not yet measured on this machine. |
 
 ### Crate overlap (2026-12-17, develop at 4fdbe476)
 
@@ -54,7 +58,7 @@ Run: `nix shell nixpkgs#python3 -c python3 -I nix/experiments/cargo-dyndrv/lock_
 
 ## Next
 
-1. Resolve blocker 4 (`list_nth_cell`), then get `pg_jsonschema` to build.
-2. Decide how to handle `cdylib` plus `lib` (patch cargo-dyndrv or build `cdylib` only) and check `cargo pgrx package`.
-3. Run S0 to S5 for baseline and experiment.
+1. Measure the `buildRustPackage` baseline in the same container for S0 and S1.
+2. Decide how to handle `cdylib` plus `lib` (check `cargo pgrx package` and schema generation) (patch cargo-dyndrv or build `cdylib` only) and check `cargo pgrx package`.
+3. Run S2 to S5 (dependency bump, version bump, rustc bump, second extension).
 4. Decide: continue, switch to nix-cargo-unit, or drop.
