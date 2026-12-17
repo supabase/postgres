@@ -10,10 +10,7 @@ let
   cfg = config.supabase.services.gotrue;
 in
 {
-  imports = [
-    # TODO: actually open the ports it needs with ufw
-    ./dummy-firewall.nix
-  ];
+  # TODO: actually open the ports it needs with ufw
 
   options = {
     supabase.services.gotrue = {

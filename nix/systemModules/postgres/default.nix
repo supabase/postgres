@@ -227,7 +227,7 @@ in
       "L+ /usr/lib/postgresql/bin - - - - ${cfg.package}/bin"
       "L+ /usr/lib/postgresql/share - - - - ${cfg.package}/share"
       "L+ /usr/lib/postgresql/lib - - - - ${cfg.package}/lib"
-      "L+ /etc/postgresql-custom/extension-custom-scripts - - - - ${./extension-custom-scripts}"
+      "L+ /etc/postgresql-custom/extension-custom-scripts - - - - ${../../../ansible/files/postgresql_extension_custom_scripts}"
 
       # Copy configuration files
       "C /etc/postgresql/pg_hba.conf 0440 ${defaultUser} ${defaultGroup} - ${pg_hba}"
