@@ -183,7 +183,9 @@
       become: yes
       register: fail2ban_checks
       shell: |
-        systemctl start fail2ban.service
+        systemctl start fail2ban.service || echo "fail2ban start failed: rc=$?"
+        systemctl status fail2ban.service --no-pager || true
+        journalctl -u fail2ban.service --no-pager -n 30 || true
         /usr/bin/python3 /tmp/ansible-playbook/ansible/files/fail2ban_check.py
         systemctl stop fail2ban.service
         # Diagnostics: the audit baseline expects nftables to be running here
