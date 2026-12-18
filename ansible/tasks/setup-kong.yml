@@ -16,6 +16,7 @@
   ansible.builtin.apt:
     pkg:
       - libpcre3
+      - libyaml-0-2
       - openssl
       - perl
       - procps
