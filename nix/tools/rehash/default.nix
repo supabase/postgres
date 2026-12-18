@@ -1,4 +1,6 @@
 {
+  coreutils,
+  curl,
   gitMinimal,
   gnugrep,
   gnused,
@@ -27,6 +29,8 @@ writeShellApplication {
 
   runtimeInputs = [
     add-ext-version
+    coreutils
+    curl
     gitMinimal
     gnugrep
     gnused

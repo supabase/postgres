@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
-readonly version=2.35.3
+# Version, installer checksum and shared nix.conf come from the repo checkout.
+installer_dir=${GITHUB_WORKSPACE:?}/ansible/files/nix_installer
+# shellcheck source=/dev/null
+. "$installer_dir/version.env"
 set -euo pipefail
 
 if [[ ${SINGLE_USER:-false} != true ]] && { systemctl whoami &>/dev/null || [[ $(uname) == Darwin ]]; }; then
@@ -27,11 +30,9 @@ else
 fi
 
 maybesudo mkdir -p "$nixconfdir"
-cat >"$tmpdir/nix.conf" <<-EOF
+cp "$installer_dir/nix.conf" "$tmpdir/nix.conf"
+cat >>"$tmpdir/nix.conf" <<-EOF
 	always-allow-substitutes = true
-	extra-experimental-features = flakes nix-command
-	extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
-	extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 	max-jobs = 5
 EOF
 
@@ -53,7 +54,13 @@ fi
 
 maybesudo NIXCONFDIR="$nixconfdir" ./setup-github-access.sh >>"$tmpdir/nix.conf"
 
-curl -L https://releases.nixos.org/nix/nix-$version/install | sh -s -- $daemon --yes --nix-extra-conf-file "$tmpdir/nix.conf"
+installer=$(mktemp)
+curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o "$installer"
+# macOS runners have shasum, not sha256sum
+if command -v sha256sum >/dev/null; then sum=(sha256sum); else sum=(shasum -a 256); fi
+echo "$NIX_INSTALLER_SHA256  $installer" | "${sum[@]}" -c -
+sh "$installer" $daemon --yes --nix-extra-conf-file "$tmpdir/nix.conf"
+rm -f "$installer"
 cat "$nixconfdir/nix.conf"
 
 # Add nix to PATH for subsequent steps

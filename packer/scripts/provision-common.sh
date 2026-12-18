@@ -16,40 +16,20 @@ function install_ansible {
 	ansible-galaxy collection install community.general
 }
 
+# Installs Nix. The version, installer checksum and nix.conf all come from
+# ansible/files/nix_installer, the one place they are defined.
 function install_nix() {
-	local nix_version=2.35.3
-	local nix_installer_sha256=69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9
-	local nix_installer
+	local conf_dir=${NIX_INSTALLER_DIR:-ansible/files/nix_installer}
+	local NIX_VERSION NIX_INSTALLER_SHA256 nix_installer
+	# shellcheck source=/dev/null
+	. "$conf_dir/version.env"
 	nix_installer=$(mktemp)
-	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
-	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
+	curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$nix_installer"
+	echo "${NIX_INSTALLER_SHA256}  ${nix_installer}" | sha256sum -c -
 	# --no-channel-add: skips the root nixpkgs channel download and the
-	# ~/.nix-channels state; nix-path below replaces it for nix-shell.
-	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
-		cat <<-EOF
-			extra-experimental-features = nix-command flakes
-			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
-			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
-
-			# Debug convenience: "nix run nixpkgs#foo" and "nix-shell -p foo"
-			# (via nix-path) resolve nixpkgs through a registry pinned to the
-			# repo's nixpkgs, so tools match the build. No channel needed.
-			flake-registry = /etc/nix/registry.json
-			nix-path = nixpkgs=flake:nixpkgs
-			# Fail fast and fall back to building when the cache is unreachable.
-			connect-timeout = 10
-			stalled-download-timeout = 60
-			fallback = true
-			# The root volume is small: the daemon collects garbage itself when
-			# free space drops below 1 GiB, until 3 GiB are free. Only unrooted
-			# paths are removed (profiles are GC roots).
-			min-free = 1073741824
-			max-free = 3221225472
-			auto-optimise-store = true
-			sandbox = true
-			log-lines = 50
-		EOF
-	)
+	# ~/.nix-channels state; nix-path in nix-host.conf replaces it for nix-shell.
+	sh "$nix_installer" --yes --daemon --no-channel-add \
+		--nix-extra-conf-file <(cat "$conf_dir/nix.conf" "$conf_dir/nix-host.conf")
 	rm -f "$nix_installer"
 
 	# shellcheck disable=SC1091
