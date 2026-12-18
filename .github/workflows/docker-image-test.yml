@@ -22,7 +22,8 @@ permissions:
 jobs:
   check-changes:
     name: 🐳Changes
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    # 8 vCPU: these jobs evaluate the image closure and may build the per-crate pgrx extension (OOM-killed on 2 vCPU)
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       input_hash: ${{ steps.check.outputs.input_hash }}
