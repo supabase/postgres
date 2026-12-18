@@ -62,17 +62,11 @@
     owner: adminapi
     state: directory
 
-- name: adminapi - supabase-admin-agent log dir
-  file:
-    path: /var/log/supabase-admin-agent
-    owner: adminapi
-    group: adminapi
-    mode: "0750"
-    state: directory
-
-- name: adminapi - tmpfiles.d rule for /run/supabase-admin-agent
+- name: adminapi - tmpfiles.d rules for supabase-admin-agent log and run dirs
   copy:
-    content: "d /run/supabase-admin-agent 0750 adminapi adminapi -\n"
+    content: |
+      d /var/log/supabase-admin-agent 0750 adminapi adminapi -
+      d /run/supabase-admin-agent 0750 adminapi adminapi -
     dest: /etc/tmpfiles.d/supabase-admin-agent.conf
     mode: "0644"
 
