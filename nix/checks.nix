@@ -290,6 +290,9 @@
                 # Export the port for use in SQL tests
                 export HTTP_MOCK_PORT
 
+                # The continuity suite's ext_pg_net case uses the same mock as its echo server
+                export CONTINUITY_ECHO_URL="http://localhost:$HTTP_MOCK_PORT"
+
                 #First we need to create a generic pg cluster for pgtap tests and run those
                 export GRN_PLUGINS_DIR=${self'.packages.supabase-groonga}/lib/groonga/plugins
                 PGTAP_CLUSTER=$(mktemp -d)
@@ -400,7 +403,8 @@
 
                 log info "Starting PostgreSQL server for pg_regress tests"
                 unset GRN_PLUGINS_DIR
-                if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} --daemonize; then
+                REGRESS_DATDIR=$(mktemp -d)
+                if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} --daemonize --datdir "$REGRESS_DATDIR"; then
                   log error "Failed to start PostgreSQL server for pg_regress tests"
                   exit 1
                 fi
@@ -493,6 +497,35 @@
                   exit 1
                 fi
                 log info "Smoke tests completed successfully"
+
+                # Done with this cluster: stop it so a later suite can start a fresh one on the same port
+                log_cmd pg_ctl -D "$REGRESS_DATDIR" stop -m fast
+
+                # The continuity suite assumes heap tables; the orioledb cluster
+                # creates orioledb-AM tables by default, so skip it there for now.
+                if ${lib.boolToString isOrioleDB}; then
+                  log info "Skipping continuity suite conformance on orioledb"
+                else
+                  # The suite checks what a fresh project sees, so it gets its own cluster:
+                  # the one above has prime.sql's extensions (created as supabase_admin) and
+                  # whatever the regress, migrations and smoke tests left behind.
+                  log info "Starting a fresh PostgreSQL server for continuity conformance"
+                  if ! log_cmd ${start-postgres-server-bin}/bin/start-postgres-server ${pgpkg.version} --daemonize --datdir "$(mktemp -d)"; then
+                    log error "Failed to start PostgreSQL server for continuity conformance"
+                    exit 1
+                  fi
+                  check_postgres_ready
+
+                  log info "Running continuity suite conformance"
+                  if ! PGHOST=localhost PGPORT=${pgPort} PGUSER=postgres PGDATABASE=postgres \
+                    log_cmd bash ${../tests/continuity}/conform.sh; then
+                    log error "Continuity conformance failed"
+                    exit 1
+                  fi
+                  log info "Continuity conformance completed successfully"
+                  # log_cmd keeps output in debug.log, so surface the summary and n/a cases
+                  grep -E "^conform(:| .*: n/a)" debug.log | while read -r line; do log info "$line"; done
+                fi
               '';
             };
         in

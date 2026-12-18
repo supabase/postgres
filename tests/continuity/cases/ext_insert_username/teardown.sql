@@ -1,0 +1,2 @@
+-- ext_insert_username teardown: intentionally empty. Extensions are environment and are
+-- never dropped by teardown; setup creates nothing else. Exits 0, safe to repeat.
