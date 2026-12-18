@@ -190,6 +190,8 @@ declare
     http_functions regprocedure[];
     http_function regprocedure;
     api_role name;
+    -- From 0.12.0 the http functions run as the caller, so the caller needs the tables itself.
+    callers_need_tables boolean;
 begin
     if not exists (select from pg_extension where extname = 'pg_net') then
         return;
@@ -204,6 +206,11 @@ begin
         raise warning 'apply_pg_net_grants: postgres is a superuser, nothing changed';
         return;
     end if;
+
+    select string_to_array(extversion, '.')::int[] >= array[0, 12, 0]
+    into callers_need_tables
+    from pg_extension
+    where extname = 'pg_net';
 
     -- The http functions are found by name. Earlier the script found them by argument list, which
     -- breaks when pg_net changes one.
@@ -226,8 +233,7 @@ begin
     --    From 0.12.0 PUBLIC holds the table and sequence grants, so the functions run as the
     --    caller like on every other project, and a trigger on the queue no longer runs as the
     --    extension owner.
-    if (select string_to_array(extversion, '.')::int[] >= array[0, 12, 0]
-        from pg_extension where extname = 'pg_net') then
+    if callers_need_tables then
         foreach http_function in array http_functions loop
             execute format('alter function %s security invoker reset search_path', http_function);
         end loop;
@@ -245,6 +251,15 @@ begin
     --    as the worker, which connects as postgres, so no role other than postgres may create one.
     revoke trigger, references, truncate on all tables in schema net from public;
     grant trigger, truncate on all tables in schema net to postgres with grant option;
+
+    --    The worker connects as postgres, and so do the customer's own functions and cron jobs.
+    --    Up to pg_net 0.20 they reach the tables through PUBLIC. 1.0.0 takes that away, so postgres
+    --    holds the tables and the sequence itself, with grant option so it can hand them to its
+    --    own roles.
+    if callers_need_tables then
+        grant select, insert, update, delete on all tables in schema net to postgres with grant option;
+        grant usage on all sequences in schema net to postgres with grant option;
+    end if;
 
     -- 2. The three API roles get their grants from postgres.
     --
@@ -265,6 +280,14 @@ begin
         execute format('grant usage on schema net to %I', api_role);
         if http_functions <> '{}' then
             execute format('grant execute on function %s to %I', array_to_string(http_functions, ', '), api_role);
+        end if;
+        -- A caller of the http functions adds a row to the queue, reads back its id and later
+        -- reads its response.
+        if (select string_to_array(extversion, '.')::int[] >= array[0, 12, 0]
+            from pg_extension where extname = 'pg_net') then
+            execute format('grant insert, select (id) on net.http_request_queue to %I', api_role);
+            execute format('grant usage on all sequences in schema net to %I', api_role);
+            execute format('grant select on net._http_response to %I', api_role);
         end if;
     end;
     $helper$;
@@ -318,6 +341,11 @@ begin
         foreach http_function in array http_functions loop
             execute format('grant execute on function %s to supabase_functions_admin', http_function);
         end loop;
+        if callers_need_tables then
+            grant insert, select (id) on net.http_request_queue to supabase_functions_admin;
+            grant usage on all sequences in schema net to supabase_functions_admin;
+            grant select on net._http_response to supabase_functions_admin;
+        end if;
     end if;
 end;
 $_$;
