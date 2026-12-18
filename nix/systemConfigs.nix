@@ -31,5 +31,8 @@ let
   };
 in
 {
+  # Exposed so the container test can add test-only packages to the same modules.
+  flake.lib.systemManagerModules = mkModules;
+
   flake.systemConfigs = builtins.listToAttrs (map mkSystemConfig systems);
 }

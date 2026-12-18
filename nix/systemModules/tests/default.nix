@@ -10,7 +10,17 @@
       checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         check-system-manager =
           let
-            toplevel = self.systemConfigs.${pkgs.system}.default;
+            # Same modules as the image, plus logrotate itself: on the image it comes from
+            # the Ubuntu package, which the container does not have.
+            toplevel = inputs.system-manager.lib.makeSystemConfig {
+              modules = self.lib.systemManagerModules pkgs.stdenv.hostPlatform.system ++ [
+                { environment.systemPackages = [ pkgs.logrotate ]; }
+              ];
+              extraSpecialArgs = {
+                inherit self;
+                system = pkgs.stdenv.hostPlatform.system;
+              };
+            };
           in
           inputs.system-manager.lib.containerTest.makeContainerTest {
             hostPkgs = pkgs;
@@ -47,7 +57,7 @@
                       assert f.mode == 0o700, f"{fname} should have permissions 700 but has {oct(f.mode)}"
                   # logrotate-pgbackrest.conf creates files as pgbackrest:postgres, which exist on the image
                   machine.succeed("groupadd -f postgres && useradd --system --gid postgres pgbackrest || true")
-                  result = machine.run("${pkgs.logrotate}/bin/logrotate --debug /etc/logrotate.conf 2>&1")
+                  result = machine.run("/run/system-manager/sw/bin/logrotate --debug /etc/logrotate.conf 2>&1")
                   output = result.stdout.strip()
                   assert result.rc == 0, f"Failed to run logrotate in debug mode: {output}"
                   assert "error" not in output.lower(), f"logrotate debug output should not contain 'error' but it contains: {output}"
