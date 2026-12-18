@@ -27,7 +27,9 @@ function install_initial_packages {
 		echo 'grub-pc grub-pc/install_devices_empty select true' | debconf-set-selections
 		echo 'grub-pc grub-pc/install_devices select' | debconf-set-selections
 		packages+=(
-			linux-aws
+			# EXPERIMENT: linux-image-aws, not the linux-aws metapackage, which hard-depends on
+			# linux-headers-aws (kernel headers, never used on a running DB host)
+			linux-image-aws
 			grub-pc
 		)
 	else
@@ -74,9 +76,10 @@ function install_initial_packages {
 			fdisk
 			grub-efi-arm64
 			efibootmgr
-			# linux-aws is installed separately between amd64 and arm64 because of --no-install-recommends is needed for arm64
+			# linux-image-aws is installed separately between amd64 and arm64 because of --no-install-recommends is needed for arm64
 			# otherwise we bring in grub-efi-arm64-signed which fails to boot
-			linux-aws
+			# EXPERIMENT: not the linux-aws metapackage, it hard-depends on linux-headers-aws
+			linux-image-aws
 		)
 	fi
 

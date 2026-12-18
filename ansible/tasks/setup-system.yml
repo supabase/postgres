@@ -49,14 +49,15 @@
           - bwm-ng
           - fail2ban
           - htop
-          - linux-libc-dev
           - ncdu
           - net-tools
           - nftables
           - ngrep
           - sysstat
+          - tree
           - tzdata
-          - vim
+          # EXPERIMENT: vim-tiny (what salt installs on project instances) instead of vim + vim-runtime
+          - vim-tiny
     # SEE https://github.com/georchestra/ansible/issues/55#issuecomment-588313638
     # Without this, a similar error is faced
 
