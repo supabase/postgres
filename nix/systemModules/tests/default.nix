@@ -56,9 +56,11 @@
                       assert f.user == "root", f"{fname} should be owned by root but is owned by {f.user}"
                       assert f.group == "root", f"{fname} should be owned by root group but is owned by {f.group}"
                       assert f.mode == 0o644, f"{fname} should have permissions 644 but has {oct(f.mode)}"
-                  result = machine.run("logrotate --debug /etc/logrotate.conf")
-                  assert result.rc == 0, "Failed to run logrotate in debug mode"
+                  # logrotate-pgbackrest.conf creates files as pgbackrest:postgres, which exist on the image
+                  machine.succeed("groupadd -f postgres && useradd --system --gid postgres pgbackrest || true")
+                  result = machine.run("logrotate --debug /etc/logrotate.conf 2>&1")
                   output = result.stdout.strip()
+                  assert result.rc == 0, f"Failed to run logrotate in debug mode: {output}"
                   assert "error" not in output.lower(), f"logrotate debug output should not contain 'error' but it contains: {output}"
             '';
           };

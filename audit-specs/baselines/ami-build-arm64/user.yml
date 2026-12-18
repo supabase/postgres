@@ -5,7 +5,7 @@ user:
   root:
     exists: true
     home: /root
-    shell: /run/system-manager/sw/bin/bash
+    shell: /bin/bash
   ubuntu:
     exists: true
     home: /home/ubuntu
@@ -14,7 +14,7 @@ user:
     gid: 1014
   nobody:
     exists: true
-    shell: /run/system-manager/sw/bin/nologin
+    shell: /usr/sbin/nologin
 
   # PostgreSQL ecosystem
   postgres:

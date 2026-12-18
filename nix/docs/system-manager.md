@@ -120,17 +120,10 @@ The `check-system-manager` derivation is part of the flake's `checks` output, so
 ## Runtime effects
 
 After the config is activated, managed software is available under `/run/system-manager/sw/`.
-This affects paths throughout the system.
-For example, the audit baseline `audit-specs/baselines/ami-build/user.yml` references these paths for user shells:
+That directory only exists once the system-manager services have run at boot, so nothing persistent (such as a login shell in `/etc/passwd`) may point into it.
 
-```yaml
-root:
-  exists: true
-  home: /root
-  shell: /run/system-manager/sw/bin/bash
-nobody:
-  exists: true
-  shell: /run/system-manager/sw/bin/nologin
-```
+`services.userborn` is disabled in `nix/systemConfigs.nix`.
+Left on, it rewrites `/etc/passwd` and moves the root and nobody shells into `/run/system-manager/sw/bin`, which breaks the `supascan` user baselines and leaves root without a shell until the services start.
+Users stay managed by ansible and the base image.
 
-When adding new services or modifying system-manager configuration, update the audit baselines accordingly to reflect any changes to user shells, service users, or file paths that `supascan` validates during AMI builds.
+When adding services, check the `supascan` baselines in `audit-specs/baselines/` for service users and file paths that change.
