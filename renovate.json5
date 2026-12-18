@@ -19,6 +19,14 @@
   customManagers: [
     {
       customType: "regex",
+      description: "Nix installer version in ansible/files/nix_installer/version.env. The checksum is refreshed by the `renovate-rehash` workflow",
+      managerFilePatterns: ["/^ansible/files/nix_installer/version\\.env$/"],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nNIX_VERSION=(?<currentValue>\\S+)",
+      ],
+    },
+    {
+      customType: "regex",
       description: [
         "Any .nix file.",
         "A '# renovate: datasource=... depName=... [packageName=...] [versioning=...] [extractVersion=...] [depType=...]' comment on the line above a 'name = \"value\";' line marks a dependency.",
@@ -61,6 +69,11 @@
       enabled: true,
       matchDepNames: ["salt"],
       matchFileNames: ["ansible/vars.yml"],
+    },
+    {
+      description: "Nix installer: allow regular updates. The checksum is refreshed by the `renovate-rehash` workflow",
+      enabled: true,
+      matchFileNames: ["ansible/files/nix_installer/version.env"],
     },
     {
       description: "ansible/vars.yml artifacts: allow regular (non-security) updates. Checksums are refreshed by the `renovate-rehash` workflow",

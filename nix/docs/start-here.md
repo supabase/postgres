@@ -50,15 +50,9 @@ Your Nix installation is now configured with the proper build caches and should 
 
 We'll use the official Nix installer (see also [nix.dev](https://nix.dev/install-nix)) with a custom configuration that includes our build caches and settings. This works on many platforms, including **aarch64 Linux**, **x86_64 Linux**, and **macOS**.
 
-### Step 1: Create nix.conf.extra
+### Step 1: The shared configuration
 
-First, create a file named `nix.conf.extra` with the following content:
-
-```conf
-experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
-extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
-```
+The settings live in [`ansible/files/nix_installer/nix.conf`](../../ansible/files/nix_installer/nix.conf), the single file used by CI, the AMI, the QEMU image and the Docker images. It enables flakes and adds our build cache. Do not copy it anywhere: the next step uses it in place.
 
 > [!CAUTION]
 > DO NOT add anyone to `trusted-users` in `/etc/nix/nix.conf` as it [grants root without password](https://nix.dev/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users). Instead, add the binary cache to `extra-substituters` and `extra-trusted-public-keys`.
@@ -67,12 +61,13 @@ Read about the binary cache in [/nix/docs/binary-cache.md](/nix/docs/binary-cach
 
 ### Step 2: Install Nix
 
-Run the following command to install the Nix version used in CI (pinned in `.github/actions/install-nix/setup-nix.sh`) with the custom configuration:
+Run the following commands from the repository root to install the Nix version used everywhere in this repo (CI, images, Docker) with the shared configuration. Version, installer checksum and `nix.conf` settings are defined only in `ansible/files/nix_installer/`:
 
 ```bash
-curl -fsSL https://releases.nixos.org/nix/nix-2.35.3/install -o nix-install
-echo "69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9  nix-install" | sha256sum -c -
-sh nix-install --daemon --yes --nix-extra-conf-file ./nix.conf.extra
+. ansible/files/nix_installer/version.env
+curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o nix-install
+echo "$NIX_INSTALLER_SHA256  nix-install" | sha256sum -c -
+sh nix-install --daemon --yes --nix-extra-conf-file ansible/files/nix_installer/nix.conf
 ```
 
 The checksum check makes sure the installer script is the one we pinned. On macOS, use `shasum -a 256 -c -` instead of `sha256sum -c -`.

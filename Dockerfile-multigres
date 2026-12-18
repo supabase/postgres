@@ -23,16 +23,12 @@ RUN addgroup -S postgres && \
     addgroup -S wal-g && \
     adduser -S -s /bin/bash -G wal-g wal-g
 
-RUN cat <<EOF > /tmp/extra-nix.conf
-extra-experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
-extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
-EOF
-ARG NIX_VERSION=2.35.3
-ARG NIX_INSTALLER_HASH=69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9
-RUN curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o /tmp/nix-install && \
-    echo "$NIX_INSTALLER_HASH  /tmp/nix-install" | sha256sum -c - && \
-    sh /tmp/nix-install --daemon --no-channel-add --yes --nix-extra-conf-file /tmp/extra-nix.conf && \
+# Nix version, installer checksum and nix.conf: one place for all images
+COPY ansible/files/nix_installer /tmp/nix-installer
+RUN . /tmp/nix-installer/version.env && \
+    curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o /tmp/nix-install && \
+    echo "$NIX_INSTALLER_SHA256  /tmp/nix-install" | sha256sum -c - && \
+    sh /tmp/nix-install --daemon --no-channel-add --yes --nix-extra-conf-file /tmp/nix-installer/nix.conf && \
     rm /tmp/nix-install
 ENV PATH="${PATH}:/nix/var/nix/profiles/default/bin"
 RUN nix --version

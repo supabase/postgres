@@ -48,6 +48,23 @@ rehash_tzdata() {
 	done
 }
 
+# Refreshes the Nix installer checksum in ansible/files/nix_installer/version.env.
+# Renovate bumps NIX_VERSION there. initiate.sh keeps its own copy of the pin
+# because it runs on customer instances, so we update it here too.
+rehash_nix_installer() {
+	local dir=ansible/files/nix_installer
+	local initiate=ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh
+	local NIX_VERSION sha
+	# shellcheck source=/dev/null
+	. "$dir/version.env"
+	sha=$(curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" | sha256sum | cut -d' ' -f1)
+	echo "nix $NIX_VERSION -> $sha" >&2
+	sed -Ei "s|^NIX_INSTALLER_SHA256=.*|NIX_INSTALLER_SHA256=$sha|" "$dir/version.env"
+	sed -Ei \
+		-e "s|^NIX_VERSION=.*|NIX_VERSION=\"$NIX_VERSION\"|" \
+		-e "s|^NIX_OFFICIAL_INSTALLER_SHA256=.*|NIX_OFFICIAL_INSTALLER_SHA256=\"$sha\"|" "$initiate"
+}
+
 # Refreshes the checksums in ansible/vars.yml for each *_release line the PR changed.
 # BASE_REF is the PR's base branch.
 rehash_ansible_artifacts() {
@@ -73,6 +90,7 @@ if false; then
 	# just here to quiet down some not-so-smart editor tooling
 	false
 	rehash_ansible_artifacts
+	rehash_nix_installer
 	rehash_tzdata
 	is_ext_version_bump non-existent
 	nix_update_by_file_name non-existent
@@ -81,6 +99,7 @@ fi
 
 # Files whose name does not give the package, or that need a different command.
 declare -A table=(
+	['ansible/files/nix_installer/version.env']=rehash_nix_installer
 	['ansible/vars.yml']=rehash_ansible_artifacts
 	['nix/ext/pgroonga/groonga.nix']='nix_update supabase-groonga'
 	['nix/ext/supautils.nix']='nix_update legacyPackages.@system@.psql_17.exts.supautils'
