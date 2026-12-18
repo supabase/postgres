@@ -145,9 +145,6 @@ in
     };
 
     environment.etc = {
-      # Regular file with the permissions of the old Ansible setup, not a symlink
-      # into the nix store (see audit-specs/baselines/*/files-security.yml).
-      "fail2ban/jail.local".mode = "0644";
       # The nixpkgs module links these two directories with a *.conf glob, which
       # system-manager does not expand, and it cannot mix a directory link with
       # single files in it. Provide complete directories instead.

@@ -13,11 +13,22 @@
       {{ nix_store_paths['system-manager'] }} \
       {{ nix_store_paths['system-config'] }}
     echo "vm.swappiness before system-manager: $(sysctl -n vm.swappiness)"
+    echo "tuned profile: $(tuned-adm active 2>&1 || true)"
+    ls -la /etc/tuned/profiles/postgresql/ 2>&1 || true
     # Put the files and systemd units in place, but do not start any service
     # while the image is being built.
     {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
       --store-path {{ nix_store_paths['system-config'] }}
     systemctl daemon-reload
+    # system-manager links jail.local into the nix store; the audit baseline
+    # expects a regular 0644 file (see audit-specs/baselines/*/files-security.yml).
+    ls -la /etc/fail2ban/jail.local
+    if [ -L /etc/fail2ban/jail.local ]; then
+      jail_src="$(readlink -f /etc/fail2ban/jail.local)"
+      install -m 0644 -o root -g root "$jail_src" /etc/fail2ban/jail.local.tmp
+      mv -f /etc/fail2ban/jail.local.tmp /etc/fail2ban/jail.local
+    fi
+    ls -la /etc/fail2ban/jail.local
     # Like the previous Ansible setup, leave fail2ban installed but disabled in the
     # image, as the audit baseline expects.
     systemctl disable fail2ban.service
