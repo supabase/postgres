@@ -42,7 +42,7 @@
         > /etc/systemd/system/fail2ban.service.d/overrides.conf
       systemctl daemon-reload
     fi
-    systemctl cat fail2ban.service | head -30
+    systemctl cat fail2ban.service
     # Like the previous Ansible setup, leave fail2ban installed but disabled in the
     # image, as the audit baseline expects.
     systemctl disable fail2ban.service
