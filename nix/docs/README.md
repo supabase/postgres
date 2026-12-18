@@ -20,6 +20,7 @@ learn how to play with `postgres` in the [build guide](./build-postgres.md).
 - **[Multigres image](https://github.com/supabase/postgres/blob/develop/docs/multigres-image.md)** - Building the multigres Docker image
 - **[Docker Image Size Analyzer](./image-size-analyzer-usage.md)** - Tool to analyze the Docker image sizes
 - **[Formatting and pre-commit hooks](./nix-formatter.md)** - Code formatting with treefmt and git hooks
+- **[System Manager](./system-manager.md)** - Declarative system configuration with system-manager
 - **[Create a New pgrx Extension](./creating-pgrx-extension.md)** - How to set up a new cargo pgrx extension
 - **[Updating pgrx Extensions](./updating-pgrx-extensions.md)** - How to upgrade the cargo pgrx extensions
 

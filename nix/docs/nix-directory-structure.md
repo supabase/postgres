@@ -16,7 +16,9 @@ nix/
  ├── ext/                     # PostgreSQL extensions
  ├── overlays/                # Nixpkgs overlays
  ├── packages/                # Custom packages
- └── postgresql/              # PostgreSQL packages
+ ├── postgresql/              # PostgreSQL packages
+ ├── systemConfigs.nix        # system-manager configuration definitions
+ └── systemModules/           # system-manager service modules
 ```
 
 ## Module Descriptions
@@ -144,6 +146,20 @@ PostgreSQL extensions:
 
 The overlay exposes the OrioleDB build as `postgresql_orioledb-17`, a separate patched Postgres fork.
 Build it with `nix build .#psql_orioledb-17.bin`.
+
+#### `nix/systemConfigs.nix`
+
+System configuration definitions for [system-manager](https://github.com/numtide/system-manager).
+Calls `system-manager.lib.makeSystemConfig` to produce a configuration for each supported architecture (`aarch64-linux`, `x86_64-linux`) from the enabled modules.
+See [System manager](./system-manager.md) for details.
+
+#### `nix/systemModules/`
+
+Service module definitions managed by system-manager:
+
+- `default.nix` - Module registry that exports modules under `flake.systemModules`
+- Individual `.nix` files - Service modules (e.g. logrotate) registered in `default.nix`
+- `tests/default.nix` - Container-based tests using `makeContainerTest`
 
 #### `nix/cargo-pgrx/`
 
