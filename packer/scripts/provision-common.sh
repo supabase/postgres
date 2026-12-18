@@ -23,16 +23,18 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
 	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	# --no-channel-add: flakes only. Skips the root nixpkgs channel download and
-	# the ~/.nix-channels and ~/.nix-defexpr state it leaves behind.
+	# --no-channel-add: skips the root nixpkgs channel download and the
+	# ~/.nix-channels state; nix-path below replaces it for nix-shell.
 	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
 			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 
-			# No flake registry fetch from GitHub; flake refs must be explicit.
-			flake-registry =
+			# Debug convenience: "nix run nixpkgs#foo" uses the default flake
+			# registry, and "nix-shell -p foo" resolves <nixpkgs> through it too,
+			# so no channel is needed. Binaries come from cache.nixos.org.
+			nix-path = nixpkgs=flake:nixpkgs
 			# Fail fast and fall back to building when the cache is unreachable.
 			connect-timeout = 10
 			stalled-download-timeout = 60
