@@ -9,6 +9,8 @@
 # Extensions to disable before running pg_upgrade.
 # Running an upgrade with these extensions enabled will result in errors due to
 # them depending on regtypes referencing system OIDs or outdated library files.
+# Never add "orioledb" here: DROP EXTENSION ... CASCADE would drop every
+# OrioleDB table.
 EXTENSIONS_TO_DISABLE=(
 	"amcheck" # avoids leaving 1.4-only functions ungranted after the version bump
 	"pg_backtrace"
@@ -376,6 +378,42 @@ EOF
 	done
 }
 
+# Copies the OrioleDB data (outside the regular relation files, so pg_upgrade
+# does not carry it) from the old data directory to the new one.
+# Copy, never move or link: the source must stay usable for rollback. Must run
+# after pg_upgrade, whose start/stop of the old cluster rewrites these dirs.
+function copy_orioledb_data {
+	local dir required_kb=0 dir_kb
+
+	log "12.1. Copying OrioleDB data to the new cluster"
+
+	if [ ! -d "$PGDATAOLD/orioledb_data" ]; then
+		log "ERROR: $PGDATAOLD/orioledb_data does not exist; cannot carry over OrioleDB data."
+		false # not exit: let the ERR trap run cleanup
+	fi
+
+	for dir in orioledb_data orioledb_undo; do
+		if [ -d "$PGDATAOLD/$dir" ]; then
+			dir_kb=$(du -skL "$PGDATAOLD/$dir" | cut -f1)
+			required_kb=$((required_kb + dir_kb))
+		fi
+	done
+
+	# 10% margin
+	required_kb=$((required_kb + required_kb / 10))
+	check_free_space "$required_kb" "$MOUNT_POINT"
+
+	rm -rf "$PGDATANEW/orioledb_data" "$PGDATANEW/orioledb_undo"
+
+	for dir in orioledb_data orioledb_undo; do
+		if [ -d "$PGDATAOLD/$dir" ]; then
+			cp -a "$PGDATAOLD/$dir" "$PGDATANEW/"
+			chown -R postgres:postgres "$PGDATANEW/$dir"
+		fi
+	done
+	sync
+}
+
 function initiate_upgrade {
 	# This runs in a background subshell, where the parent's traps do not apply.
 	trap on_exit EXIT
@@ -425,6 +463,21 @@ function initiate_upgrade {
 	fi
 
 	PGDATAOLD=$(grep '^[[:space:]]*data_directory' "$POSTGRES_CONFIG_PATH" | sed "s/data_directory = '\(.*\)'.*/\1/")
+
+	# OrioleDB source: orioledb is preloaded (whole entry, not a substring)
+	PG_FLAVOR="vanilla"
+	if [[ ",${SHARED_PRELOAD_LIBRARIES// /}," == *,orioledb,* ]]; then
+		PG_FLAVOR="orioledb"
+	fi
+	log "Source engine: $PG_FLAVOR"
+
+	if [ "$PG_FLAVOR" = "orioledb" ]; then
+		TABLESPACE_COUNT=$(run_sql -A -t -c "SELECT count(*) FROM pg_tablespace WHERE spcname NOT IN ('pg_default', 'pg_global');")
+		if [ "$TABLESPACE_COUNT" != "0" ]; then
+			log "ERROR: user tablespaces are not supported for OrioleDB upgrades: their OrioleDB data lives outside the data directory and would not be carried over."
+			false # not exit: let the ERR trap run cleanup
+		fi
+	fi
 
 	# Check if old cluster has data checksums enabled
 	CHECKSUM_VERSION=$("$PGBINOLD/pg_controldata" "$PGDATAOLD" | grep -i checksum | awk '{print $NF}')
@@ -516,9 +569,15 @@ EXTRA_NIX_CONF
 		fi
 
 		# Fetch store path from catalog (avoids expensive nix eval - prevents OOM on small instances)
-		# Each postgres version has its own catalog file: {git_sha}-psql_{version}.json
-		CATALOG_S3="s3://supabase-internal-artifacts/nix-catalog/${NIX_FLAKE_VERSION}-psql_${PGVERSION}-${SYSTEM}.json"
-		CATALOG_LOCAL="/tmp/nix-catalog-${NIX_FLAKE_VERSION}-psql_${PGVERSION}-${SYSTEM}.json"
+		# Each postgres version has its own catalog file: {git_sha}-{package}-{system}.json
+		# where package is psql_{version}, or psql_orioledb-{version} for OrioleDB sources
+		CATALOG_PACKAGE="psql_${PGVERSION}"
+		if [ "$PG_FLAVOR" = "orioledb" ]; then
+			CATALOG_PACKAGE="psql_orioledb-${PGVERSION}"
+		fi
+		log "Catalog package: $CATALOG_PACKAGE"
+		CATALOG_S3="s3://supabase-internal-artifacts/nix-catalog/${NIX_FLAKE_VERSION}-${CATALOG_PACKAGE}-${SYSTEM}.json"
+		CATALOG_LOCAL="/tmp/nix-catalog-${NIX_FLAKE_VERSION}-${CATALOG_PACKAGE}-${SYSTEM}.json"
 		log "Fetching catalog from: $CATALOG_S3"
 
 		if ! aws s3 cp "$CATALOG_S3" "$CATALOG_LOCAL" --region ap-southeast-1; then
@@ -570,6 +629,12 @@ EXTRA_NIX_CONF
 
 	PGBINNEW="$PG_UPGRADE_BIN_DIR/bin"
 	PGLIBNEW="$PG_UPGRADE_BIN_DIR/lib"
+
+	# Still before the source is stopped (step 9): failing here is harmless.
+	if [ "$PG_FLAVOR" = "orioledb" ] && [ ! -e "$PGLIBNEW/orioledb.so" ] && [ ! -e "$PGSHARENEW/extension/orioledb.control" ]; then
+		log "ERROR: the new binaries do not contain OrioleDB (no orioledb.so or orioledb.control in $PG_UPGRADE_BIN_DIR); cannot upgrade an OrioleDB source."
+		false # not exit: let the ERR trap run cleanup
+	fi
 
 	# copy upgrade-specific pgsodium_getkey script into the share dir
 	chmod +x "$SCRIPT_DIR/pgsodium_getkey.sh"
@@ -864,6 +929,12 @@ EOF
 		GRN_PLUGINS_DIR=/var/lib/postgresql/.nix-profile/lib/groonga/plugins LC_ALL=en_US.UTF-8 LC_CTYPE=$SERVER_LC_CTYPE LC_COLLATE=$SERVER_LC_COLLATE LANGUAGE=en_US.UTF-8 LANG=en_US.UTF-8 LOCALE_ARCHIVE=/usr/lib/locale/locale-archive su -pc "$UPGRADE_COMMAND" -s "$SHELL" postgres
 	fi
 
+	if [ "$PG_FLAVOR" = "orioledb" ]; then
+		copy_orioledb_data
+	fi
+
+	# The source must have stayed down while both pg_upgrade and
+	# copy_orioledb_data read its files.
 	if ! assert_source_stayed_down; then
 		false # not exit: let the ERR trap run cleanup
 	fi
