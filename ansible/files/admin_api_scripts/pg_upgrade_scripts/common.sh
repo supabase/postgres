@@ -294,14 +294,56 @@ EOSQL
 
 	retry 8 pg_isready -h localhost -U supabase_admin
 
-	run_sql <<'EOSQL'
+	# Role names are cluster-wide but ownership, ACLs, default privileges and init
+	# privileges live in each database's own catalogs. The roles are renamed (and the
+	# shared catalogs fixed) only in the `postgres` pass; every other database is then
+	# processed with the same SQL, after the rename. Its snapshot reads owners and ACLs
+	# with the two names swapped back (pg_temp.pre_rename_*), so the restore code below
+	# sees exactly what it would have seen before the rename.
+	local swap_sql
+	swap_sql=$(
+		cat <<'EOSQL'
 set statement_timeout = '600s';
+-- superusers bypass datconnlimit, so clients may have reconnected to this database
+set lock_timeout = '10s';
+set swap.rename = :'swap_rename';
+do $$ begin
+  perform pg_terminate_backend(pid) from pg_stat_activity
+  where datname = current_database() and backend_type = 'client backend' and pid <> pg_backend_pid();
+end $$;
 begin;
+
+create function pg_temp.pre_rename_role(r name) returns name language sql as $f$
+  select case
+    when current_setting('swap.rename') = 'on' then r
+    when r = 'postgres' then 'supabase_admin'
+    when r = 'supabase_admin' then 'postgres'
+    else r
+  end::name
+$f$;
+create function pg_temp.pre_rename_acl(acl aclitem[]) returns text language sql as $f$
+  -- grantees follow '{' or ',' and precede '='; grantors follow '/'. An element
+  -- that mentions a role needing quotes is itself double-quoted, hence '"'.
+  select case
+    when current_setting('swap.rename') = 'on' then acl::text
+    else regexp_replace(regexp_replace(regexp_replace(acl::text,
+      '([{,/"])supabase_admin(?=[=/,}"])', '\1#SA#', 'g'),
+      '([{,/"])postgres(?=[=/,}"])', '\1supabase_admin', 'g'),
+      '#SA#', 'postgres', 'g')
+  end
+$f$;
+
 create role supabase_tmp superuser;
 set session authorization supabase_tmp;
 
 -- to handle snowflakes that happened in the past
-revoke supabase_admin from authenticator;
+do $$
+begin
+  if current_setting('swap.rename') = 'on' then
+    revoke supabase_admin from authenticator;
+  end if;
+end
+$$;
 
 do $$
 begin
@@ -322,9 +364,9 @@ declare
     join pg_authid a on a.oid = s.setrole
     where a.rolname in ('postgres', 'supabase_admin')
   );
-  event_triggers jsonb[] := (select coalesce(array_agg(jsonb_build_object('name', evtname)), '{}') from pg_event_trigger where evtowner = 'postgres'::regrole);
+  event_triggers jsonb[] := (select coalesce(array_agg(jsonb_build_object('name', evtname)), '{}') from pg_event_trigger where pg_temp.pre_rename_role(pg_get_userbyid(evtowner)) = 'postgres');
   user_mappings jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', um.oid, 'role', a.rolname, 'server', s.srvname, 'options', um.umoptions)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', um.oid, 'role', pg_temp.pre_rename_role(a.rolname), 'server', s.srvname, 'options', um.umoptions)), '{}')
     from pg_user_mapping um
     join pg_authid a on a.oid = um.umuser
     join pg_foreign_server s on s.oid = um.umserver
@@ -336,18 +378,18 @@ declare
   -- privileges using the GRANT system. (https://www.postgresql.org/docs/current/catalog-pg-init-privs.html)
   -- We only care about swapping init_privs for extensions.
   init_privs jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('objoid', objoid, 'classoid', classoid, 'initprivs', initprivs::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('objoid', objoid, 'classoid', classoid, 'initprivs', pg_temp.pre_rename_acl(initprivs))), '{}')
     from pg_init_privs
     where privtype = 'e'
   );
   default_acls jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', d.oid, 'role', a.rolname, 'schema', n.nspname, 'objtype', d.defaclobjtype, 'acl', defaclacl::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', d.oid, 'role', pg_temp.pre_rename_role(a.rolname), 'schema', n.nspname, 'objtype', d.defaclobjtype, 'acl', pg_temp.pre_rename_acl(defaclacl))), '{}')
     from pg_default_acl d
     join pg_authid a on a.oid = d.defaclrole
     left join pg_namespace n on n.oid = d.defaclnamespace
   );
   schemas jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', n.oid, 'owner', a.rolname, 'acl', nspacl::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', n.oid, 'owner', pg_temp.pre_rename_role(a.rolname), 'acl', pg_temp.pre_rename_acl(nspacl))), '{}')
     from pg_namespace n
     join pg_authid a on a.oid = n.nspowner
     where true
@@ -355,7 +397,7 @@ declare
       and not starts_with(n.nspname, 'pg_')
   );
   types jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', t.oid, 'owner', a.rolname, 'acl', t.typacl::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', t.oid, 'owner', pg_temp.pre_rename_role(a.rolname), 'acl', pg_temp.pre_rename_acl(t.typacl))), '{}')
     from pg_type t
     join pg_namespace n on n.oid = t.typnamespace
     join pg_authid a on a.oid = t.typowner
@@ -383,7 +425,7 @@ declare
       )
   );
   functions jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', p.oid, 'owner', a.rolname, 'kind', p.prokind, 'acl', p.proacl::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', p.oid, 'owner', pg_temp.pre_rename_role(a.rolname), 'kind', p.prokind, 'acl', pg_temp.pre_rename_acl(p.proacl))), '{}')
     from pg_proc p
     join pg_namespace n on n.oid = p.pronamespace
     join pg_authid a on a.oid = p.proowner
@@ -392,7 +434,7 @@ declare
       and not starts_with(n.nspname, 'pg_')
   );
   relations jsonb[] := (
-    select coalesce(array_agg(jsonb_build_object('oid', c.oid, 'owner', a.rolname, 'acl', c.relacl::text)), '{}')
+    select coalesce(array_agg(jsonb_build_object('oid', c.oid, 'owner', pg_temp.pre_rename_role(a.rolname), 'acl', pg_temp.pre_rename_acl(c.relacl))), '{}')
     from (
       -- Sequences must appear after tables, so we order by relkind
       select * from pg_class order by relkind desc
@@ -413,6 +455,8 @@ begin
     alter event trigger pgsodium_trg_mask_update disable;
   end if;
 
+  -- cluster-wide catalogs: roles, memberships, passwords, settings
+  if current_setting('swap.rename') = 'on' then
   alter role postgres rename to supabase_admin_;
   alter role supabase_admin rename to postgres;
   alter role supabase_admin_ rename to supabase_admin;
@@ -477,7 +521,11 @@ begin
       ));
     end loop;
   end loop;
+  end if;
 
+  -- per-database from here on. In non-postgres databases this also moves the
+  -- databases (shared objects) to supabase_admin; the databases loop below sets
+  -- them back to postgres.
   reassign owned by postgres to supabase_admin;
 
   -- databases
@@ -750,6 +798,41 @@ grant pg_signal_backend to postgres;
 
 set session authorization supabase_admin;
 drop role supabase_tmp;
-commit;
+:swap_end;
 EOSQL
+	)
+
+	local dbs db
+	# No datallowconn filter: pg_upgrade rejects such databases anyway, so let the
+	# dry run fail on them before anything is committed.
+	dbs=$(run_sql -X -A -t -c "select datname from pg_database where datname not in ('postgres', 'template0') order by datname") || return 1
+
+	# Dry run: rename and fix each database inside a transaction that rolls back, so
+	# a database that cannot be fixed aborts the upgrade before anything is committed.
+	# Once the postgres pass commits, a re-run of initiate.sh skips the swap entirely.
+	while IFS= read -r db; do
+		[ -z "$db" ] && continue
+		run_swap_sql "$db" on rollback || {
+			log "ERROR: role swap dry run failed in database $db; nothing committed"
+			return 1
+		}
+	done <<<"$dbs"
+
+	run_swap_sql postgres on commit || return 1
+
+	while IFS= read -r db; do
+		[ -z "$db" ] && continue
+		log "8.2. Fixing postgres/supabase_admin ownership in database: $db"
+		retry 3 run_swap_sql "$db" off commit || {
+			log "ERROR: roles already renamed; database $db and the ones after it in this list still need the swap: $(tr '\n' ' ' <<<"$dbs")"
+			return 1
+		}
+	done <<<"$dbs"
+}
+
+# Usage: run_swap_sql <db> <rename: on|off> <end: commit|rollback>
+# Reads swap_sql from the caller. The here-string lives here, not on the retry
+# line, so every retry attempt re-sends the SQL instead of an empty stdin.
+function run_swap_sql {
+	run_sql -q -v ON_ERROR_STOP=1 -v swap_rename="$2" -v swap_end="$3" -d "$(conninfo_for_db "$1")" <<<"$swap_sql"
 }
