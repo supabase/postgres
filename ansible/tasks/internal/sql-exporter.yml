@@ -1,0 +1,86 @@
+- name: UFW - Allow connections to exporter for prometheus
+  community.general.ufw:
+    rule: allow
+    port: "9187"
+
+# adminapi is in the postgres group, so it can replace queries pulled on demand.
+- name: Sql_exporter - directories
+  ansible.builtin.file:
+    state: directory
+    path: "{{ item }}"
+    owner: postgres
+    group: postgres
+    mode: "0775"
+  loop:
+    - /opt/sql_exporter
+    - /opt/sql_exporter/queries
+  become: true
+
+- name: Postgres_exporter - drop-in directory
+  ansible.builtin.file:
+    state: directory
+    path: /etc/systemd/system/postgres_exporter.service.d
+    owner: root
+    mode: "0755"
+
+- name: Sql_exporter - download
+  ansible.builtin.get_url:
+    url: "{{ sql_exporter_artifacts[platform]['url'] }}"
+    checksum: "{{ sql_exporter_artifacts[platform]['checksum'] }}"
+    dest: /tmp/sql_exporter.tar.gz
+    mode: "0644"
+    timeout: 60
+  register: download_result
+  until: download_result is succeeded
+  retries: 3
+  delay: 2
+
+- name: Sql_exporter - expand binary
+  ansible.builtin.unarchive:
+    remote_src: true
+    src: /tmp/sql_exporter.tar.gz
+    dest: /opt/sql_exporter
+    extra_opts: [--strip-components=1, --wildcards, "*/sql_exporter"]
+    owner: root
+    group: root
+  become: true
+
+- name: Sql_exporter - config renderer
+  ansible.builtin.copy:
+    src: files/sql_exporter/render-config.sh
+    dest: /opt/sql_exporter/render-config.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Sql_exporter - queries
+  ansible.builtin.copy:
+    src: files/sql_exporter/queries/
+    dest: /opt/sql_exporter/queries/
+    owner: postgres
+    group: postgres
+    mode: "0664"
+
+# Salt reinstalls postgres_exporter when its binary is missing; this keeps it off :9187.
+- name: Postgres_exporter - never start alongside sql_exporter
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/postgres_exporter.service.d/sql_exporter.conf
+    content: |
+      [Unit]
+      ConditionPathExists=!/opt/sql_exporter/sql_exporter
+    owner: root
+    mode: "0644"
+
+- name: Sql_exporter - service
+  ansible.builtin.copy:
+    src: files/sql_exporter/sql_exporter.service
+    dest: /etc/systemd/system/sql_exporter.service
+    owner: root
+    mode: "0644"
+
+- name: Sql_exporter - enable service
+  ansible.builtin.systemd:
+    enabled: true
+    name: sql_exporter
+    daemon_reload: true
+    state: stopped

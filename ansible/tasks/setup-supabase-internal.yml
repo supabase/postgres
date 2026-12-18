@@ -86,9 +86,9 @@
     replace: "include = '/etc/postgresql-custom/custom-overrides.conf'"
   become: true
 
-- name: Install Postgres exporter
+- name: Install sql_exporter
   ansible.builtin.import_tasks:
-    file: internal/postgres-exporter.yml
+    file: internal/sql-exporter.yml
 
 - name: Install admin-mgr
   ansible.builtin.import_tasks:

@@ -19,8 +19,11 @@ GNU/Linux) accel=kvm ;;
 *) echo "Error: Invalid os '$(uname -o)'. Must be Darwin or Linux" >&2 && exit 1 ;;
 esac
 
+# macOS reports arm64 where Linux reports aarch64
+host_machine=$(uname -m)
+[[ $host_machine == arm64 ]] && host_machine=aarch64
 declare -A host2arch=([aarch64]=arm64 [x86_64]=amd64)
-host=${host2arch[$(uname -m)]}
+host=${host2arch[$host_machine]}
 arch=${2:-$host}
 case $arch in
 amd64)
@@ -36,7 +39,7 @@ arm64)
 *) echo "Error: Invalid arch '$arch'. Must be 'amd64' or 'arm64'" >&2 && exit 1 ;;
 esac
 
-case $arch:$(uname -m) in
+case $arch:$host_machine in
 amd64:aarch64) machine=q35 cpu=qemu64 ;;
 amd64:x86_64) machine=q35 cpu=host ;;
 arm64:aarch64) machine=virt,gic-version=max,highmem=on cpu=host ;;
