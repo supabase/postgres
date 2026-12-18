@@ -183,11 +183,22 @@
       become: yes
       register: fail2ban_checks
       shell: |
+        # fail2ban 1.1 refuses to start without the postgresql jail log file; the
+        # instance init script creates it at boot, so create (and remove) it here.
+        created_log=false
+        if [ ! -e /var/log/postgresql/auth-failures.csv ]; then
+          install -d -o postgres -g postgres -m 1775 /var/log/postgresql
+          install -o postgres -g postgres -m 0640 /dev/null /var/log/postgresql/auth-failures.csv
+          created_log=true
+        fi
         systemctl start fail2ban.service || echo "fail2ban start failed: rc=$?"
         systemctl status fail2ban.service --no-pager || true
         journalctl -u fail2ban.service --no-pager -n 30 || true
         /usr/bin/python3 /tmp/ansible-playbook/ansible/files/fail2ban_check.py
         systemctl stop fail2ban.service
+        if [ "$created_log" = true ]; then
+          rm -f /var/log/postgresql/auth-failures.csv
+        fi
         # Diagnostics: the audit baseline expects nftables to be running here
         systemctl is-active nftables.service || true
         systemctl status nftables.service --no-pager || true

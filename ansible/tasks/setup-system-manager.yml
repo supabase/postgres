@@ -48,6 +48,11 @@
       systemctl daemon-reload
     fi
     systemctl cat fail2ban.service
+    # system-manager enables the unit through system-manager.target; the image keeps
+    # fail2ban disabled (audit baseline), so drop only the .wants link, the unit
+    # keeps its [Install] section and can still be enabled later.
+    find /etc/systemd/system -path '*.wants/fail2ban.service' -print -delete
+    systemctl daemon-reload
     systemctl is-enabled fail2ban.service || true
     echo "vm.swappiness after system-manager: $(sysctl -n vm.swappiness)"
   args:
