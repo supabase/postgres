@@ -23,11 +23,28 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
 	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	sh "$nix_installer" --yes --daemon --nix-extra-conf-file <(
+	# --no-channel-add: flakes only. Skips the root nixpkgs channel download and
+	# the ~/.nix-channels and ~/.nix-defexpr state it leaves behind.
+	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
 			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
+
+			# No flake registry fetch from GitHub; flake refs must be explicit.
+			flake-registry =
+			# Fail fast and fall back to building when the cache is unreachable.
+			connect-timeout = 10
+			stalled-download-timeout = 60
+			fallback = true
+			# The root volume is small: the daemon collects garbage itself when
+			# free space drops below 1 GiB, until 3 GiB are free. Only unrooted
+			# paths are removed (profiles are GC roots).
+			min-free = 1073741824
+			max-free = 3221225472
+			auto-optimise-store = true
+			sandbox = true
+			log-lines = 50
 		EOF
 	)
 	rm -f "$nix_installer"
