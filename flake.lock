@@ -318,6 +318,7 @@
         "nixpkgs-glibc-reference": "nixpkgs-glibc-reference",
         "nixpkgs-oldstable": "nixpkgs-oldstable",
         "rust-overlay": "rust-overlay",
+        "system-manager": "system-manager",
         "treefmt-nix": "treefmt-nix"
       }
     },
@@ -338,6 +339,27 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "system-manager": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1757363884,
+        "narHash": "sha256-lGG/LBllfniQvA6RrW2IRspX7p6lxM0NS8gKdQj7ilU=",
+        "owner": "numtide",
+        "repo": "system-manager",
+        "rev": "f35f51dc902264c2ccca010c313099bc53838601",
+        "type": "github"
+      },
+      "original": {
+        "owner": "numtide",
+        "ref": "users",
+        "repo": "system-manager",
         "type": "github"
       }
     },

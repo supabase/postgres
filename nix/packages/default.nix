@@ -163,6 +163,14 @@
           inherit (supascan-pkgs) goss supascan supascan-specs;
           inherit (pg-startup-profiler-pkgs) pg-startup-profiler;
         }
+        # system-manager and the Ansible test image only support Linux
+        // lib.optionalAttrs pkgs.stdenv.isLinux {
+          system-manager = inputs'.system-manager.packages.default;
+          docker-image-ubuntu = pkgs.callPackage ./docker-ubuntu.nix { };
+          ansible-test = pkgs.callPackage ./ansible-test.nix {
+            inherit (self'.packages) docker-image-ubuntu;
+          };
+        }
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {
             inherit inputs self;

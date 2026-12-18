@@ -1,0 +1,8 @@
+---
+- name: Install nix and deploy the system manager configuration
+  hosts: localhost
+  tasks:
+    - name: Install nix
+      ansible.builtin.import_tasks: ../tasks/setup-nix.yml
+    - name: Deploy system manager
+      ansible.builtin.import_tasks: ../tasks/setup-system-manager.yml

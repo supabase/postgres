@@ -1,9 +1,11 @@
+{ self, ... }:
 {
   perSystem =
     {
       lib,
       pkgs,
       self',
+      system,
       ...
     }:
     let
@@ -68,17 +70,25 @@
       makeNixStorePaths =
         version:
         pkgs.writeText "nix-store-paths-${version}.json" (
-          builtins.toJSON {
-            inherit (self'.packages)
-              supascan
-              pgbouncer
-              pg-backrest
-              wal-g-2
-              wal-g-3
-              ;
-            postgres-env = self'.packages."postgres-env-${version}";
-            site-env = self'.packages."site-env-${version}";
-          }
+          builtins.toJSON (
+            {
+              inherit (self'.packages)
+                supascan
+                pgbouncer
+                pg-backrest
+                wal-g-2
+                wal-g-3
+                ;
+              postgres-env = self'.packages."postgres-env-${version}";
+              site-env = self'.packages."site-env-${version}";
+            }
+            # system-manager only supports Linux. These are applied in stage 2 of the
+            # image build by ansible/tasks/setup-system-manager.yml.
+            // lib.optionalAttrs pkgs.stdenv.isLinux {
+              inherit (self'.packages) system-manager;
+              system-config = self.systemConfigs.${system}.default;
+            }
+          )
         );
     in
     {
