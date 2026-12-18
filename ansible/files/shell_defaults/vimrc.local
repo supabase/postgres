@@ -1,0 +1,17 @@
+" Defaults for the vim on the image. Debian's /etc/vim/vimrc reads this file
+" after its own defaults.
+
+" No mouse: with mouse=a (the default) selecting text over ssh or tmux and
+" pasting does not work as expected.
+set mouse=
+
+" Search
+set ignorecase
+set smartcase
+set incsearch
+set hlsearch
+
+" Always show the status line and the cursor position
+set laststatus=2
+set ruler
+set wildmenu
