@@ -104,6 +104,7 @@ execute_playbook
 
 install_nix
 install_nix_registry
+install_nix_debug_helpers
 execute_stage2_playbook
 check_supa_tripwire
 clean_legacy_things
