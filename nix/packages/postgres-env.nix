@@ -65,6 +65,28 @@
           ];
         };
 
+      # Registry for /etc/nix/registry.json on the images: "nixpkgs" resolves to
+      # the exact nixpkgs locked in flake.lock, so `nix run nixpkgs#foo` and
+      # `nix-shell -p foo` give debug tools that match the build.
+      nix-registry =
+        let
+          lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
+        in
+        pkgs.writeText "registry.json" (
+          builtins.toJSON {
+            version = 2;
+            flakes = [
+              {
+                from = {
+                  type = "indirect";
+                  id = "nixpkgs";
+                };
+                to = lock.nodes.${lock.nodes.root.inputs.nixpkgs}.locked;
+              }
+            ];
+          }
+        );
+
       makeNixStorePaths =
         version:
         pkgs.writeText "nix-store-paths-${version}.json" (
@@ -76,6 +98,7 @@
               wal-g-2
               wal-g-3
               ;
+            nix-registry = self'.packages.nix-registry;
             postgres-env = self'.packages."postgres-env-${version}";
             site-env = self'.packages."site-env-${version}";
           }
@@ -83,6 +106,7 @@
     in
     {
       packages = {
+        inherit nix-registry;
         postgres-env-15 = makePostgresEnv "15";
         postgres-env-17 = makePostgresEnv "17";
         postgres-env-orioledb-17 = makePostgresEnv "orioledb-17";

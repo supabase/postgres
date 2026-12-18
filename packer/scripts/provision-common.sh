@@ -52,14 +52,19 @@ function install_nix() {
 	)
 	rm -f "$nix_installer"
 
-	# Keep in sync with the nixpkgs node in flake.lock (rev fb7944c166a3).
-	cat >/etc/nix/registry.json <<-EOF
-		{"version":2,"flakes":[{"from":{"type":"indirect","id":"nixpkgs"},"to":{"type":"tarball","url":"https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz","narHash":"sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4="}}]}
-	EOF
-
 	# shellcheck disable=SC1091
 	. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 	nix --version
+}
+
+# Installs the nixpkgs registry generated from flake.lock (package nix-registry,
+# passed in NIX_STORE_PATHS) as /etc/nix/registry.json. Copied, not linked, so
+# garbage collection cannot remove it.
+function install_nix_registry {
+	local registry
+	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"]["nix-registry"])' "$NIX_STORE_PATHS")
+	nix-store --realise "$registry"
+	install -m 0644 "$registry" /etc/nix/registry.json
 }
 
 function run_playbook {
