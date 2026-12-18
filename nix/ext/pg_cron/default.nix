@@ -12,7 +12,7 @@ let
   pname = "pg_cron";
 
   # renovate: datasource=github-tags depName=pg_cron packageName=citusdata/pg_cron extractVersion=^v(?<version>.+)$
-  upstreamLatestVersion = "1.6.4";
+  upstreamLatestVersion = "1.6.8";
   allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
