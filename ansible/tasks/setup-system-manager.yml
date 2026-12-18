@@ -15,6 +15,11 @@
     echo "vm.swappiness before system-manager: $(sysctl -n vm.swappiness)"
     echo "tuned profile: $(tuned-adm active 2>&1 || true)"
     ls -la /etc/tuned/profiles/postgresql/ 2>&1 || true
+    # Like the previous Ansible setup, leave fail2ban installed but disabled in the
+    # image, as the audit baseline expects. Do this before pre-populate: disabling
+    # afterwards removes the /etc/systemd/system/fail2ban.service link that
+    # system-manager creates, and systemd falls back to the apt unit.
+    systemctl disable fail2ban.service
     # Put the files and systemd units in place, but do not start any service
     # while the image is being built.
     {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
@@ -43,9 +48,7 @@
       systemctl daemon-reload
     fi
     systemctl cat fail2ban.service
-    # Like the previous Ansible setup, leave fail2ban installed but disabled in the
-    # image, as the audit baseline expects.
-    systemctl disable fail2ban.service
+    systemctl is-enabled fail2ban.service || true
     echo "vm.swappiness after system-manager: $(sysctl -n vm.swappiness)"
   args:
     executable: /bin/bash
