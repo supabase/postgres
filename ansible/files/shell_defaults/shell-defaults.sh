@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Interactive shell defaults for whoever opens a shell on the image.
 # Installed as /etc/profile.d/14-shell-defaults.sh. Plain sh, login shells only.
 case "$-" in
