@@ -31,9 +31,10 @@ function install_nix() {
 			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 
-			# Debug convenience: "nix run nixpkgs#foo" uses the default flake
-			# registry, and "nix-shell -p foo" resolves <nixpkgs> through it too,
-			# so no channel is needed. Binaries come from cache.nixos.org.
+			# Debug convenience: "nix run nixpkgs#foo" and "nix-shell -p foo"
+			# (via nix-path) resolve nixpkgs through a registry pinned to the
+			# repo's nixpkgs, so tools match the build. No channel needed.
+			flake-registry = /etc/nix/registry.json
 			nix-path = nixpkgs=flake:nixpkgs
 			# Fail fast and fall back to building when the cache is unreachable.
 			connect-timeout = 10
@@ -50,6 +51,11 @@ function install_nix() {
 		EOF
 	)
 	rm -f "$nix_installer"
+
+	# Keep in sync with the nixpkgs node in flake.lock (rev fb7944c166a3).
+	cat >/etc/nix/registry.json <<-EOF
+		{"version":2,"flakes":[{"from":{"type":"indirect","id":"nixpkgs"},"to":{"type":"tarball","url":"https://releases.nixos.org/nixos/unstable/nixos-26.05pre921484.fb7944c166a3/nixexprs.tar.xz","narHash":"sha256-3xDI4xtzovwqE/eAxCwmXxUqBg6Yoam2L1u0IwRNhW4="}}]}
+	EOF
 
 	# shellcheck disable=SC1091
 	. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
