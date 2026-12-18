@@ -301,7 +301,6 @@
       "hash": "sha256-QC77AnPGpPQGEWi6JtJdiNsB2su5+aV2pKg5ImR2B0k="
     }
   },
-
   "pgsodium": {
     "3.0.4": {
       "postgresql": ["15", "17"],
@@ -322,6 +321,10 @@
     "3.1.8": {
       "postgresql": ["15", "17"],
       "hash": "sha256-j5F1PPdwfQRbV8XJ8Mloi8FvZF0MTl4eyIJcBYQy1E4="
+    },
+    "3.1.11": {
+      "postgresql": ["15", "17"],
+      "hash": "sha256-2Hv4rc7Q0jdd112KRm7SsdfAzFDSC8LYIDAObuA7yUg="
     }
   },
   "plpgsql_check": {
