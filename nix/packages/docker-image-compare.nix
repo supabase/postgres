@@ -1,0 +1,95 @@
+{
+  writeShellApplication,
+  coreutils,
+  diffutils,
+  jq,
+}:
+# Compares two already-loaded images (Dockerfile-built vs Nix-built) on what matters:
+# config (user, env, entrypoint, cmd, ports, healthcheck, stop signal), Postgres version,
+# extension list, and key paths. Prints differences; layer/digest differences are ignored.
+# Exit code: 0 always unless --strict is given (then 1 when differences were found).
+writeShellApplication {
+  name = "docker-image-compare";
+  runtimeInputs = [
+    coreutils
+    diffutils
+    jq
+  ];
+  text = ''
+    STRICT=false
+    if [[ "''${1:-}" == "--strict" ]]; then STRICT=true; shift; fi
+    if [[ $# -ne 2 ]]; then
+      echo "Usage: docker-image-compare [--strict] <dockerfile-image> <nix-image>" >&2
+      exit 2
+    fi
+    A="$1"
+    B="$2"
+    WORK="$(mktemp -d)"
+    trap 'rm -rf "$WORK"' EXIT
+    DIFFS=0
+
+    cfg() { # image jq-filter
+      docker image inspect "$1" | jq -S "$2"
+    }
+
+    compare() { # label file-a file-b
+      if diff -u --label "dockerfile" --label "nix" "$2" "$3" > "$WORK/d"; then
+        echo "[same] $1"
+      else
+        echo "[DIFF] $1"
+        sed 's/^/    /' "$WORK/d"
+        DIFFS=$((DIFFS + 1))
+      fi
+    }
+
+    # Env: compare sorted, ignoring PATH ordering noise from the different base layers
+    for pair in "a:$A" "b:$B"; do
+      tag="''${pair%%:*}"; img="''${pair#*:}"
+      cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal, WorkingDir,
+        Healthcheck: (.Healthcheck // null)}' > "$WORK/$tag.config"
+      cfg "$img" '[.[0].Config.Env[] | select(startswith("PATH=") | not)] | sort' > "$WORK/$tag.env"
+      cfg "$img" '.[0] | {Os: .Os, Architecture: .Architecture}' > "$WORK/$tag.platform"
+    done
+    compare "platform" "$WORK/a.platform" "$WORK/b.platform"
+    compare "config (user/entrypoint/cmd/ports/healthcheck/stopsignal)" "$WORK/a.config" "$WORK/b.config"
+    compare "env (excluding PATH)" "$WORK/a.env" "$WORK/b.env"
+
+    # Runtime facts, gathered in throwaway containers (no postgres started)
+    probe() { # image outfile
+      docker run --rm --entrypoint sh "$1" -c '
+        pg_config --version 2>/dev/null || postgres --version
+        echo "--- id postgres"; id postgres
+        echo "--- id wal-g"; id wal-g
+        echo "--- extension control files"
+        ls /nix/var/nix/profiles/default/share/postgresql/extension/*.control 2>/dev/null \
+          | xargs -n1 basename | sort
+        echo "--- key paths"
+        for p in /etc/postgresql/postgresql.conf /etc/postgresql/pg_hba.conf \
+          /etc/postgresql-custom/supautils.conf /etc/postgresql-custom/wal-g.conf \
+          /usr/lib/postgresql/bin/pgsodium_getkey.sh /usr/local/bin/docker-entrypoint.sh \
+          /docker-entrypoint-initdb.d/init-scripts/00-schema.sql \
+          /docker-entrypoint-initdb.d/migrations/00-extension.sql \
+          /var/lib/postgresql/data /var/run/postgresql /usr/lib/groonga/plugins; do
+          if [ -e "$p" ]; then echo "present $p"; else echo "MISSING $p"; fi
+        done
+        echo "--- postgresql.conf (non-comment)"
+        grep -v -E "^[[:space:]]*(#|$)" /etc/postgresql/postgresql.conf | sort
+        echo "--- supautils.conf (non-comment)"
+        grep -v -E "^[[:space:]]*(#|$)" /etc/postgresql-custom/supautils.conf | sort
+        echo "--- initdb.d file list"
+        cd /docker-entrypoint-initdb.d && find . -type f | sort
+      ' > "$2" 2>&1 || true
+    }
+    probe "$A" "$WORK/a.probe"
+    probe "$B" "$WORK/b.probe"
+    compare "runtime probe (pg version, users, extensions, key paths, configs, initdb.d)" "$WORK/a.probe" "$WORK/b.probe"
+
+    echo
+    if [[ $DIFFS -eq 0 ]]; then
+      echo "No differences in compared aspects."
+    else
+      echo "$DIFFS aspect(s) differ (see above)."
+      if $STRICT; then exit 1; fi
+    fi
+  '';
+}
