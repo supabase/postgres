@@ -90,6 +90,7 @@
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
           };
+          docker-image-compare = pkgs.callPackage ./docker-image-compare.nix { };
           docs = pkgs.callPackage ./docs.nix { };
           pgbouncer = pkgs.callPackage ../pgbouncer.nix { };
           github-matrix = pkgs.callPackage ./github-matrix {
@@ -163,6 +164,24 @@
           inherit (supascan-pkgs) goss supascan supascan-specs;
           inherit (pg-startup-profiler-pkgs) pg-startup-profiler;
         }
+        // lib.optionalAttrs pkgs.stdenv.isLinux (
+          lib.listToAttrs (
+            map
+              (version: {
+                name = "docker-image-nix-${version}";
+                value = pkgs.callPackage ./docker-image-nix.nix {
+                  inherit version;
+                  psql = self'.packages."psql_${version}/bin";
+                  inherit (self'.packages) supabase-groonga;
+                };
+              })
+              [
+                "15"
+                "17"
+                "orioledb-17"
+              ]
+          )
+        )
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {
             inherit inputs self;
