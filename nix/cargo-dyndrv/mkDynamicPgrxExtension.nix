@@ -141,6 +141,8 @@ let
     runCommand "${pname}-${version}.sql"
       {
         CARGO_PKG_VERSION = version;
+        # the embed binary reads ${pname}.control from the source at run time; make it an input of the sandbox
+        PGRX_CONTROL_SRC = src;
       }
       ''
         bin=$(find -L ${embed} -type f -executable | head -n1)
