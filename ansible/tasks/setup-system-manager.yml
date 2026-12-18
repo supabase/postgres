@@ -19,3 +19,26 @@
       . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
       {{ nix_store_paths['system-manager-config'] }}/bin/activate 2>&1 | tee /var/log/system-manager-activate.log
   changed_when: true
+
+# system-manager logs link conflicts (for example an unmanaged /etc directory)
+# as errors but still exits 0, so check the result explicitly.
+- name: Verify system-manager deployed its files
+  become: true
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o errexit
+      if grep -q ' ERROR ' /var/log/system-manager-activate.log; then
+        grep ' ERROR ' /var/log/system-manager-activate.log
+        exit 1
+      fi
+      for f in \
+        /etc/logrotate.d/logrotate-postgres.conf \
+        /etc/logrotate.d/logrotate-postgres-auth.conf \
+        /etc/logrotate.d/logrotate-postgres-csv.conf \
+        /etc/logrotate.d/logrotate-walg.conf \
+        /etc/logrotate.d/logrotate-pgbackrest.conf \
+        /etc/systemd/system/logrotate.timer.d/override.conf; do
+        test -f "$f" || { echo "missing: $f"; exit 1; }
+      done
+  changed_when: false
