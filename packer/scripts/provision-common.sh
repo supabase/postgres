@@ -23,11 +23,31 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
 	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	sh "$nix_installer" --yes --daemon --nix-extra-conf-file <(
+	# --no-channel-add: skips the root nixpkgs channel download and the
+	# ~/.nix-channels state; nix-path below replaces it for nix-shell.
+	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
 			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
+
+			# Debug convenience: "nix run nixpkgs#foo" and "nix-shell -p foo"
+			# (via nix-path) resolve nixpkgs through a registry pinned to the
+			# repo's nixpkgs, so tools match the build. No channel needed.
+			flake-registry = /etc/nix/registry.json
+			nix-path = nixpkgs=flake:nixpkgs
+			# Fail fast and fall back to building when the cache is unreachable.
+			connect-timeout = 10
+			stalled-download-timeout = 60
+			fallback = true
+			# The root volume is small: the daemon collects garbage itself when
+			# free space drops below 1 GiB, until 3 GiB are free. Only unrooted
+			# paths are removed (profiles are GC roots).
+			min-free = 1073741824
+			max-free = 3221225472
+			auto-optimise-store = true
+			sandbox = true
+			log-lines = 50
 		EOF
 	)
 	rm -f "$nix_installer"
@@ -35,6 +55,16 @@ function install_nix() {
 	# shellcheck disable=SC1091
 	. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 	nix --version
+}
+
+# Installs the nixpkgs registry generated from flake.lock (package nix-registry,
+# passed in NIX_STORE_PATHS) as /etc/nix/registry.json. Copied, not linked, so
+# garbage collection cannot remove it.
+function install_nix_registry {
+	local registry
+	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"]["nix-registry"])' "$NIX_STORE_PATHS")
+	nix-store --realise "$registry"
+	install -m 0644 "$registry" /etc/nix/registry.json
 }
 
 function run_playbook {
