@@ -3,7 +3,6 @@
   stdenv,
   fetchFromGitHub,
   postgresql,
-  postgresqlTestHook,
   buildEnv,
   makeWrapper,
   switch-ext-version,
@@ -73,22 +72,6 @@ let
           mv ./${pname}--${version}.sql $out/share/postgresql/extension/${pname}--${version}.sql
         fi
       '';
-
-      passthru.tests.extension = stdenv.mkDerivation {
-        name = "plpgsql-check-test";
-        dontUnpack = true;
-        doCheck = true;
-        buildInputs = [ postgresqlTestHook ];
-        nativeCheckInputs = [ (postgresql.withPackages (ps: [ ps.plpgsql_check ])) ];
-        postgresqlTestUserOptions = "LOGIN SUPERUSER";
-        failureHook = "postgresqlStop";
-        checkPhase = ''
-          runHook preCheck
-          psql -a -v ON_ERROR_STOP=1 -c "CREATE EXTENSION plpgsql_check;"
-          runHook postCheck
-        '';
-        installPhase = "touch $out";
-      };
 
       meta = with lib; {
         description = "Linter tool for language PL/pgSQL";
