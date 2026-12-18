@@ -29,7 +29,7 @@
                   assert f.exists, "timer drop-in should exist"
                   assert f.user == "root" and f.group == "root", "timer drop-in should be owned by root"
                   assert f.mode == 0o644, f"timer drop-in should have mode 644 but has {oct(f.mode)}"
-                  assert f.contains("OnCalendar=*:0/5"), "timer drop-in should run logrotate every 5 minutes"
+                  machine.succeed("grep -Fx 'OnCalendar=*:0/5' /etc/systemd/system/logrotate.timer.d/override.conf")
 
               with subtest("Verify logrotate configuration"):
                   for fname in [

@@ -8,6 +8,9 @@ let
       # shells point into /run/system-manager, which only exists after boot).
       # Users are managed by ansible and the base image, not by system-manager.
       services.userborn.enable = false;
+      # The image installs nix itself and owns /etc/nix/nix.conf; system-manager would
+      # otherwise try to link its own and fail on the existing file.
+      nix.enable = false;
       supabase.services.logrotate.enable = true;
     }
   ];
