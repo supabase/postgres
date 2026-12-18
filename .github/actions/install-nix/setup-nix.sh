@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-readonly version=2.35.3
+# cargo-dyndrv (nix/cargo-dyndrv) needs the builder RPC of Nix >= 2.36
+readonly version=2.36.1
 set -euo pipefail
 
 if [[ ${SINGLE_USER:-false} != true ]] && { systemctl whoami &>/dev/null || [[ $(uname) == Darwin ]]; }; then
@@ -29,7 +30,7 @@ fi
 maybesudo mkdir -p "$nixconfdir"
 cat >"$tmpdir/nix.conf" <<-EOF
 	always-allow-substitutes = true
-	extra-experimental-features = flakes nix-command
+	extra-experimental-features = flakes nix-command ca-derivations dynamic-derivations recursive-nix
 	extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 	extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 	max-jobs = 5
@@ -44,6 +45,11 @@ elif [[ $(uname -s) == Linux ]]; then
 	# Claim the feature anyway so VM tests can build.
 	# QEMU then falls back to slow software emulation.
 	echo 'extra-system-features = kvm' >>"$tmpdir/nix.conf"
+fi
+
+if [[ $(uname -s) == Linux ]]; then
+	# cargo-dyndrv builds (nix/cargo-dyndrv) run as dynamic derivations that call back into nix
+	echo 'extra-system-features = builder-rpc-v0' >>"$tmpdir/nix.conf"
 fi
 
 if [[ ${PUSH_TO_CACHE:?} == true ]]; then

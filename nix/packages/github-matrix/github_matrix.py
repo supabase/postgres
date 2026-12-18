@@ -90,7 +90,6 @@ def build_nix_eval_command(
         ".",
         "--check-cache-status",
         "--force-recurse",
-        "--quiet",
         "--option",
         "eval-cache",
         "false",
@@ -207,6 +206,17 @@ def run_nix_eval_jobs(
             warnings_list.append(line[8:].strip())
 
     if process.returncode != 0:
+        # nix-eval-jobs reports why on stderr; show the tail, without the warnings
+        tail = [
+            line
+            for line in stderr_data.splitlines()
+            if not line.strip().startswith("warning:")
+        ][-60:]
+        print(
+            f"nix-eval-jobs exited with {process.returncode}; stderr tail:\n"
+            + "\n".join(tail),
+            file=sys.stderr,
+        )
         error(
             "nix-eval-jobs process failed with non-zero exit code",
             title="Process Failure",
