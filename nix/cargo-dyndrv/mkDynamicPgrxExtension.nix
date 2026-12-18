@@ -124,6 +124,13 @@ let
     common
     // {
       pname = "${pname}-pgrx-embed";
+      # This binary only prints the SQL schema: skip fat LTO and single-codegen-unit
+      # linking, which got the build OOM-killed on CI runners.
+      env = common.env // {
+        CARGO_PROFILE_RELEASE_LTO = "off";
+        CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+        CARGO_PROFILE_RELEASE_DEBUG = "0";
+      };
       postPatch = ''
         ${narrowCrateType "lib"}
         cp ${embedMain} src/bin/pgrx_embed.rs
