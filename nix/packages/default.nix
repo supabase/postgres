@@ -44,7 +44,7 @@
         psql_17 = self'.packages."psql_17/bin";
         psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
         inherit (self'.packages) supabase-groonga;
-        inherit (self.supabase) defaults;
+        inherit (self.supabase.postgres) defaults;
       };
       # one port each so the schema checks can also run side by side outside the linux sandbox
       schemaPorts = {
@@ -55,7 +55,7 @@
       makeSchemaDump =
         version:
         pkgs.callPackage ./schema-dump {
-          inherit (self.supabase) defaults;
+          inherit (self.supabase.postgres) defaults;
           inherit version;
           port = schemaPorts.${version};
           postgresql = self'.packages."psql_${version}/bin";
@@ -104,6 +104,7 @@
           local-infra-bootstrap = pkgs.callPackage ./local-infra-bootstrap.nix { };
           mecab-naist-jdic = pkgs.callPackage ./mecab-naist-jdic.nix { };
           migrate-tool = pkgs.callPackage ./migrate-tool.nix { psql_15 = self'.packages."psql_15/bin"; };
+          pgsodium_getkey_readonly = pkgs.callPackage ./pgsodium_getkey_readonly.nix { };
           overlayfs-on-package = pkgs.callPackage ./overlayfs-on-package.nix { };
           packer = pkgs.callPackage ./packer.nix { inherit inputs; };
           pg-activity = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.pg_activity;
@@ -125,7 +126,7 @@
             psql_15 = self'.packages."psql_15/bin";
             psql_17 = self'.packages."psql_17/bin";
             psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
-            inherit (self.supabase) defaults;
+            inherit (self.supabase.postgres) defaults;
           };
           start-replica = pkgs.callPackage ./start-replica.nix {
             psql_15 = self'.packages."psql_15/bin";
@@ -140,6 +141,7 @@
             inherit (self'.packages) overlayfs-on-package;
           };
           sync-exts-versions = pkgs.callPackage ./sync-exts-versions.nix { inherit (inputs') nix-editor; };
+          system-manager = inputs'.system-manager.packages.default;
           trigger-nix-build = pkgs.callPackage ./trigger-nix-build.nix { };
           versions = pkgs.callPackage ./versions.nix {
             inherit (self.supabase) supportedPostgresVersions;
@@ -162,6 +164,12 @@
           inherit (pkgs.callPackage ./wal-g.nix { }) wal-g-2 wal-g-3;
           inherit (supascan-pkgs) goss supascan supascan-specs;
           inherit (pg-startup-profiler-pkgs) pg-startup-profiler;
+        }
+        // lib.optionalAttrs pkgs.stdenv.isLinux {
+          ansible-test = pkgs.callPackage ./ansible-test.nix {
+            inherit (self'.packages) docker-image-ubuntu;
+          };
+          docker-image-ubuntu = pkgs.callPackage ./docker-ubuntu.nix { };
         }
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {

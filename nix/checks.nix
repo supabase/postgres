@@ -13,7 +13,7 @@
         psql_17 = self'.packages."psql_17/bin";
         psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
         inherit (self'.packages) supabase-groonga;
-        inherit (self.supabase) defaults;
+        inherit (self.supabase.postgres) defaults;
       };
       bashlog = pkgs.fetchFromGitHub {
         owner = "Zordrak";
