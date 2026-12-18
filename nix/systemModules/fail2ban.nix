@@ -162,9 +162,20 @@ in
       wants = [ "nftables.service" ];
       # Let the group access the fail2ban socket (fail2ban-client without root).
       # The socket is created shortly after the daemon starts, hence the sleep.
-      serviceConfig.ExecStartPost = [
-        "/bin/bash -c \"sleep 5 && chmod g+w /run/fail2ban/fail2ban.sock\""
-      ];
+      serviceConfig = {
+        # The nixpkgs module takes these from the unit file shipped in the package
+        # through systemd.packages, which system-manager does not support.
+        Type = "simple";
+        ExecStart = "${fail2banPackage}/bin/fail2ban-server -xf start";
+        ExecStop = "${fail2banPackage}/bin/fail2ban-client stop";
+        ExecReload = "${fail2banPackage}/bin/fail2ban-client reload";
+        PIDFile = "/run/fail2ban/fail2ban.pid";
+        Restart = "on-failure";
+        RestartPreventExitStatus = "0 255";
+        ExecStartPost = [
+          "/bin/bash -c \"sleep 5 && chmod g+w /run/fail2ban/fail2ban.sock\""
+        ];
+      };
     };
   };
 }
