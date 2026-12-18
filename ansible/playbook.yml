@@ -181,10 +181,20 @@
     - name: Run fail2ban configuration checks
       when: stage2
       become: yes
+      register: fail2ban_checks
       shell: |
         systemctl start fail2ban.service
         /usr/bin/python3 /tmp/ansible-playbook/ansible/files/fail2ban_check.py
         systemctl stop fail2ban.service
+        # Diagnostics: the audit baseline expects nftables to be running here
+        systemctl is-active nftables.service || true
+        systemctl status nftables.service --no-pager || true
+        journalctl -u nftables.service --no-pager -n 20 || true
+
+    - name: Show the fail2ban configuration check output
+      when: stage2
+      ansible.builtin.debug:
+        var: fail2ban_checks.stdout_lines
 
     - name: Run supascan baseline validation
       when: stage2
