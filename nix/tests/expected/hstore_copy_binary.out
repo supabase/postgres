@@ -31,10 +31,17 @@ SELECT lo_from_bytea(81000,
 (1 row)
 
 SELECT lo_export(81000, '/tmp/pg_regress_hstore_dup.bin') AS exported;
-ERROR:  could not create server file "/tmp/pg_regress_hstore_dup.bin": Permission denied
+ exported 
+----------
+        1
+(1 row)
+
 -- Must not crash the backend; the duplicate key is de-duplicated on receive.
 COPY hstore_dst FROM '/tmp/pg_regress_hstore_dup.bin' WITH (FORMAT binary);
-ERROR:  current transaction is aborted, commands ignored until end of transaction block
 SELECT h AS received, akeys(h) AS keys FROM hstore_dst;
-ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ received | keys 
+----------+------
+ "a"=>"1" | {a}
+(1 row)
+
 ROLLBACK;
