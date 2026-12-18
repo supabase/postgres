@@ -119,18 +119,6 @@ in
             mode = "aggressive";
           };
         };
-        postgresql = {
-          settings = {
-            enabled = true;
-            port = "5432";
-            protocol = "tcp";
-            filter = "postgresql";
-            logpath = "/var/log/postgresql/auth-failures.csv";
-            maxretry = 3;
-            ignoreip = "192.168.0.0/16 172.17.1.0/20";
-            backend = "auto";
-          };
-        };
         pgbouncer = {
           settings = {
             enabled = true;
@@ -148,6 +136,19 @@ in
       # The nixpkgs module links these two directories with a *.conf glob, which
       # system-manager does not expand, and it cannot mix a directory link with
       # single files in it. Provide complete directories instead.
+      # The postgresql jail lives in its own jail.d file, as in the previous Ansible
+      # setup: the platform init script at instance boot expects this file to exist.
+      "fail2ban/jail.d/postgresql.conf".text = ''
+        [postgresql]
+        enabled = true
+        port    = 5432
+        protocol = tcp
+        filter = postgresql
+        logpath = /var/log/postgresql/auth-failures.csv
+        maxretry = 3
+        ignoreip = 192.168.0.0/16 172.17.1.0/20
+        backend = auto
+      '';
       "fail2ban/filter.d".source = lib.mkForce filterDir;
       "fail2ban/action.d".source = lib.mkForce "${fail2banPackage}/etc/fail2ban/action.d";
     };
