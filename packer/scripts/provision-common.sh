@@ -27,9 +27,9 @@ function install_nix() {
 	curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$nix_installer"
 	echo "${NIX_INSTALLER_SHA256}  ${nix_installer}" | sha256sum -c -
 	# --no-channel-add: skips the root nixpkgs channel download and the
-	# ~/.nix-channels state; nix-path in nix-host.conf replaces it for nix-shell.
+	# ~/.nix-channels state; nix-path in nix.conf replaces it for nix-shell.
 	sh "$nix_installer" --yes --daemon --no-channel-add \
-		--nix-extra-conf-file <(cat "$conf_dir/nix.conf" "$conf_dir/nix-host.conf")
+		--nix-extra-conf-file "$conf_dir/nix.conf"
 	rm -f "$nix_installer"
 
 	# shellcheck disable=SC1091
