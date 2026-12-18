@@ -13,6 +13,9 @@
 let
   pname = "pg_repack";
 
+  # renovate: datasource=github-tags depName=pg_repack packageName=reorg/pg_repack extractVersion=^ver_(?<version>.+)$
+  upstreamLatestVersion = "1.5.2";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -112,6 +115,9 @@ let
       };
     });
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;

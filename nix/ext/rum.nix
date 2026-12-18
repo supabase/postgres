@@ -11,6 +11,9 @@
 let
   pname = "rum";
 
+  # renovate: datasource=github-tags depName=rum packageName=postgrespro/rum
+  upstreamLatestVersion = "1.3.14";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ./versions.json)).${pname};
 
@@ -80,6 +83,9 @@ let
       };
     };
 in
+assert import ./check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;
