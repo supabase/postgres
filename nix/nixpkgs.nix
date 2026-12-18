@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
   perSystem =
     { system, ... }:
@@ -6,6 +6,7 @@
       _module.args.pkgs = import inputs.nixpkgs {
         inherit system;
         config.allowUnfree = true;
+        config.permittedInsecurePackages = [ "v8-9.7.106.18" ];
         overlays = [
           # Permanentish overlay
           # This one is for things that go into the overlay that we intend to keep along
@@ -140,14 +141,33 @@
               );
             }
           )
+          # Old packages that only the PG 15 extension versions need.
+          # When we stop shipping PG 15, the assertion below fails.
+          # Then delete this overlay and remove:
+          # - the extension versions in nix/ext/versions.json that support only PG 15
+          # - nix/packages/v8-9_7_106 and its "v8-9.7.106.18" entry in permittedInsecurePackages
+          # - the plv8 extension: every version supports only PG 15, so delete nix/ext/plv8 and its entries in nix/packages/postgres.nix
+          # - the nixpkgs-2211 input in flake.nix
+          # - the old pgrx branch of bindgenHook in nix/cargo-pgrx/mkPgrxExtension.nix
+          # The assertion is in the overlay function, not in an attribute.
+          # That way it runs even when nothing uses these packages.
           (
             let
-              # Provide older versions of packages required by some extensions
-              oldstable = import inputs.nixpkgs-oldstable { inherit system; };
               nixos2211 = import inputs.nixpkgs-2211 { inherit system; };
             in
-            _final: _prev: {
-              v8_oldstable = oldstable.v8;
+            _final: prev:
+            let
+              shippedMajors = prev.lib.concatMap prev.lib.attrNames (
+                prev.lib.attrValues config.flake.supabase.supportedPostgresVersions
+              );
+            in
+            assert prev.lib.assertMsg (prev.lib.elem "15" shippedMajors)
+              "We no longer ship PG 15. Delete the overlay of old packages in nix/nixpkgs.nix and remove what its comment lists.";
+            {
+              # plv8 before 3.2 needs an old V8. We build it ourselves against the current nixpkgs.
+              v8_9_7_106 = prev.callPackage ./packages/v8-9_7_106 { };
+              # Extensions built with pgrx before 0.11.3 (old pg_graphql and pg_jsonschema versions)
+              # need the clang and glibc headers from NixOS 22.11.
               clang11 = nixos2211.clang;
             }
           )
