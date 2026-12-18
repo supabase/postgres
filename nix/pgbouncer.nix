@@ -1,15 +1,8 @@
 {
   lib,
-  stdenv,
   fetchurl,
-  openssl,
-  libevent,
-  c-ares,
-  pkg-config,
+  pgbouncer,
   systemdLibs,
-  nixosTests,
-  pandoc,
-  python3,
 }:
 
 let
@@ -19,41 +12,19 @@ let
   # renovate: datasource=github-tags depName=pgbouncer packageName=pgbouncer/pgbouncer versioning=regex:^pgbouncer_(?<major>\d+)_(?<minor>\d+)_(?<patch>\d+)$
   tag = "pgbouncer_1_26_2";
 in
-stdenv.mkDerivation rec {
-  pname = "pgbouncer";
-  version = lib.replaceStrings [ "_" ] [ "." ] (lib.removePrefix "pgbouncer_" tag);
+# nixpkgs lags our version, so take its recipe and only change the source.
+# systemdLibs instead of systemd, like the PostgreSQL builder: we only need libsystemd.
+(pgbouncer.override { systemd = systemdLibs; }).overrideAttrs (
+  finalAttrs: prevAttrs: {
+    version = lib.replaceStrings [ "_" ] [ "." ] (lib.removePrefix "pgbouncer_" tag);
 
-  src = fetchurl {
-    url = "https://www.pgbouncer.org/downloads/files/${version}/${pname}-${version}.tar.gz";
-    hash = "sha256-vDxyQRYM2hZI00qJvqMXsqC+XbCidrQjK0qIDWA5Vtc=";
-  };
+    src = fetchurl {
+      url = "https://www.pgbouncer.org/downloads/files/${finalAttrs.version}/pgbouncer-${finalAttrs.version}.tar.gz";
+      hash = "sha256-vDxyQRYM2hZI00qJvqMXsqC+XbCidrQjK0qIDWA5Vtc=";
+    };
 
-  nativeBuildInputs = [
-    pkg-config
-    pandoc
-    python3
-  ];
-  buildInputs = [
-    libevent
-    openssl
-    c-ares
-  ]
-  ++ lib.optional stdenv.hostPlatform.isLinux systemdLibs;
-  enableParallelBuilding = true;
-  configureFlags = lib.optional stdenv.hostPlatform.isLinux "--with-systemd";
-
-  passthru.tests = {
-    pgbouncer = nixosTests.pgbouncer;
-  };
-
-  meta = with lib; {
-    homepage = "https://www.pgbouncer.org/";
-    mainProgram = "pgbouncer";
-    description = "Lightweight connection pooler for PostgreSQL";
-    changelog = "https://github.com/pgbouncer/pgbouncer/releases/tag/pgbouncer_${
-      replaceStrings [ "." ] [ "_" ] version
-    }";
-    license = licenses.isc;
-    platforms = platforms.all;
-  };
-}
+    meta = prevAttrs.meta // {
+      changelog = "https://github.com/pgbouncer/pgbouncer/releases/tag/${tag}";
+    };
+  }
+)
