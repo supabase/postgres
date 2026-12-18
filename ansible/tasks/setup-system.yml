@@ -54,6 +54,7 @@
           - nftables
           - ngrep
           - sysstat
+          - tree
           - tzdata
           # EXPERIMENT: vim-tiny (what salt installs on project instances) instead of vim + vim-runtime
           - vim-tiny
