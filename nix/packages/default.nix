@@ -99,7 +99,6 @@
           supabase-groonga = pkgs.callPackage ../ext/pgroonga/groonga.nix {
             inherit (self'.packages) mecab-naist-jdic;
           };
-          http-mock-server = pkgs.callPackage ./http-mock-server.nix { };
           image-size-analyzer = pkgs.callPackage ./image-size-analyzer.nix { };
           local-infra-bootstrap = pkgs.callPackage ./local-infra-bootstrap.nix { };
           mecab-naist-jdic = pkgs.callPackage ./mecab-naist-jdic.nix { };
