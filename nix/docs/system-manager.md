@@ -14,7 +14,7 @@ Nothing is evaluated or built on the image.
 - `flake.nix` declares the `system-manager` input (nixpkgs follows ours) and imports `nix/systemModules` and `nix/systemConfigs.nix`.
 - `nix/systemConfigs.nix` calls `system-manager.lib.makeSystemConfig` for `aarch64-linux` and `x86_64-linux`. `mkModules` lists the enabled modules.
 - `nix/systemModules/default.nix` registers modules under `flake.systemModules`.
-- `nix/systemModules/logrotate.nix` installs the files from `ansible/files/logrotate_config/` into `/etc/logrotate.d` (mode 0644, root) and sets `logrotate.timer` to `*:0/5`.
+- `nix/systemModules/logrotate.nix` installs the files from `ansible/files/logrotate_config/` into `/etc/logrotate.d` (mode 0700, root, as ansible did) and adds a `logrotate.timer.d/override.conf` drop-in with `OnCalendar=*:0/5` over the distro timer.
   The ansible files stay the single source of truth.
 - `nix/packages/postgres-env.nix` exposes the config store path to packer through `nix_store_paths`.
 
@@ -93,8 +93,8 @@ check-system-manager =
       machine.activate()
       machine.wait_for_unit("system-manager.target")
 
-      with subtest("Verify logrotate timer"):
-          assert machine.service("logrotate.timer").is_enabled, "logrotate.timer should be enabled"
+      with subtest("Verify logrotate timer drop-in"):
+          assert machine.file("/etc/systemd/system/logrotate.timer.d/override.conf").exists, "drop-in should exist"
     '';
   };
 ```
