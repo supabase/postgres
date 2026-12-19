@@ -121,6 +121,13 @@ jobs:
           echo "::add-mask::$url"
           echo "SUPA_TRIPWIRE_URL=$url" >>"$GITHUB_ENV"
 
+      - name: Install systemd-container
+        if: steps.stamp.outputs.cached != 'true'
+        # systemd-nspawn registers each container with systemd-machined, which comes in this package.
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes systemd-container
+
       - name: Build QEMU artifact
         if: steps.stamp.outputs.cached != 'true'
         env:
