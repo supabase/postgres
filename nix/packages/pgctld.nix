@@ -6,7 +6,7 @@
 buildGo126Module (finalAttrs: {
   pname = "pgctld";
   # renovate: datasource=git-refs depName=multigres packageName=https://github.com/multigres/multigres currentValue=main depType=no-wait
-  version = "afa8be9967098b34ac30665cd71c2795546ea9a2";
+  version = "72cb4480e0d5855583b9863676c72a0c93b0c0ae";
   src = fetchFromGitHub {
     owner = "multigres";
     repo = "multigres";
