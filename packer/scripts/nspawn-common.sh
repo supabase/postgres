@@ -35,7 +35,7 @@ function boot_container {
 		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=passive \
 		--directory="$root" --machine="$machine" \
 		"$@" \
-		systemd.mask=hibinit-agent.service; then
+		systemd.mask=hibinit-agent.service systemd.show_status=yes; then
 		journalctl --unit="$machine" --no-pager --lines=50 >&2
 		return 1
 	fi
@@ -59,7 +59,15 @@ function boot_container {
 
 # nspawn turns SIGTERM into a clean poweroff of the container
 function stop_container {
+	local start=$SECONDS
+	echo "=== Container $1 before stopping" >&2
+	stat --file-system --format=%T /sys/fs/cgroup >&2 || true
+	systemd-cgls --no-pager --unit "$1" >&2 || true
 	systemctl stop "$1"
+	echo "=== Container $1 took $((SECONDS - start))s to stop" >&2
+	systemctl status --no-pager --lines=0 "$1" >&2 || true
+	systemd-cgls --no-pager --unit "$1" >&2 || true
+	journalctl --unit="$1" --no-pager --lines=150 >&2 || true
 }
 
 # Make the kernel's partitions on a loop device match the image's partition table.
