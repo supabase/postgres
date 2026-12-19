@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# This script runs inside chrooted environment. It installs grub and its
-# Configuration file.
+# This script runs inside the booted systemd-nspawn build container.
+# It installs grub and its configuration file.
 #
 
 set -o errexit
@@ -50,7 +50,22 @@ function install_initial_packages {
 		ssh-import-id
 		sudo
 		wget
+		# debootstrap installed systemd without the packages it recommends.
+		# The Packer build got these from those recommends.
+		networkd-dispatcher
+		systemd-resolved
+		systemd-timesyncd
 	)
+
+	# systemd-timesyncd and systemd-resolved make their users with the next free system id, which depends on what was installed before them.
+	# Make the users first with the ids they have in the Packer AMI and the qemu image, so the packages keep them.
+	groupadd --system --gid 997 systemd-timesync
+	useradd --system --uid 997 --gid systemd-timesync --home-dir / --shell /usr/sbin/nologin \
+		--comment "systemd Time Synchronization" systemd-timesync
+	groupadd --system --gid 992 systemd-resolve
+	useradd --system --uid 992 --gid systemd-resolve --home-dir / --shell /usr/sbin/nologin \
+		--comment "systemd Resolver" systemd-resolve
+
 	if ! apt-get install --yes "${packages[@]}"; then
 		echo "FATAL: Failed to install standard packages"
 		exit 1
@@ -99,7 +114,17 @@ function setup_grub {
 		rm -rf /etc/grub.d/30_os-prober
 		sleep 1
 	fi
-	grub-install /dev/xvdf && update-grub
+	# grub-install guesses its platform from the running system, and in a container it guesses wrong on amd64.
+	# So name the target there.
+	# A container also has no EFI variables, so on arm64 skip writing the boot entry.
+	# A new instance has its own variables, and boots through the fallback copy in EFI/BOOT.
+	local grub_install=(grub-install)
+	if [[ $ARCH == arm64 ]]; then
+		grub_install+=(--no-nvram)
+	else
+		grub_install+=(--target=i386-pc)
+	fi
+	"${grub_install[@]}" "${ROOT_DISK:?}" && update-grub
 }
 
 # skip fsck for first boot
@@ -149,16 +174,6 @@ function set_default_target {
 	ln -s /lib/systemd/system/multi-user.target /etc/systemd/system/default.target
 }
 
-# Prevent services from starting during package installation in chroot
-# This avoids hangs from cloud-init, dbus, etc. trying to start services
-function disable_services {
-	cat >/usr/sbin/policy-rc.d <<-EOF
-		#!/bin/sh
-		exit 101
-	EOF
-	chmod +x /usr/sbin/policy-rc.d
-}
-
 # Remove policy-rc.d so services start normally on boot
 function enable_services {
 	rm -f /usr/sbin/policy-rc.d
@@ -167,7 +182,7 @@ function enable_services {
 ARCH=$(dpkg --print-architecture)
 : "${ARCH:?Failed to detect architecture}"
 
-disable_services
+block_service_starts
 setup_apt
 update_and_upgrade_apt
 install_initial_packages

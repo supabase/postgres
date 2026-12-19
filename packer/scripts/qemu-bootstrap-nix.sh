@@ -52,9 +52,19 @@ function clean_legacy_things {
 }
 
 function clean_system {
+	# The shipped image should start services when packages are installed
+	rm -f /usr/sbin/policy-rc.d
+
 	# we do not want to ship an initialized DB as this is performed as needed
 	mkdir -p /db/template
 	mv /data/pgdata /db/template
+
+	# The data disk isn't shipped, so anything else left on it would be lost
+	if find /data -mindepth 1 -maxdepth 1 ! -name lost+found | grep -q .; then
+		echo "Unexpected files on /data, they would not be in the image:" >&2
+		ls -la /data >&2
+		exit 1
+	fi
 	cloud-init clean --logs
 
 	# Copy cleanup scripts
@@ -64,10 +74,6 @@ function clean_system {
 	setup_image_logs
 
 	remove_unwanted_files
-
-	# remove passwords in user-data-cloudimg (required for Packer login)
-	usermod -p '*' ubuntu
-	usermod -p '*' root
 
 	# Ensure that PasswordAuthentication is off
 	# From chroot-boostrap-nix.sh
@@ -89,9 +95,9 @@ ARCH=$(dpkg --print-architecture)
 CODENAME=$(source /etc/os-release && echo "$VERSION_CODENAME")
 : "${CODENAME:?Failed to detect OS codename}"
 
-waitfor_boot_finished
 setup_apt
 add_apt_mirror_fallback
+block_service_starts
 update_and_upgrade_apt
 install_packages
 setup_postgesql_env
@@ -111,4 +117,3 @@ clean_nix
 cleanup_apt
 report_packages
 report_disk_usage
-finalize_disk

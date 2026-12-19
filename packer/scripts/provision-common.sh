@@ -1,5 +1,14 @@
 # shellcheck shell=bash
 
+# Prevent package installs from starting services during the build.
+function block_service_starts {
+	cat >/usr/sbin/policy-rc.d <<-EOF
+		#!/bin/sh
+		exit 101
+	EOF
+	chmod +x /usr/sbin/policy-rc.d
+}
+
 function update_and_upgrade_apt {
 	apt-get update --yes
 	apt-get dist-upgrade --yes
@@ -41,13 +50,15 @@ function run_playbook {
 	local playbook=$1 remote_tmp=$2 stage2=$3 qemu=$4 host=$5 connection=$6
 	shift 6
 
-	mkdir -p /etc/ansible
-	tee /etc/ansible/ansible.cfg <<-EOF
+	# Callers that run on the build host, not in the image, set ANSIBLE_CONFIG and ANSIBLE_LOG_PATH so they don't touch the host's /etc or /tmp.
+	local config=${ANSIBLE_CONFIG:-/etc/ansible/ansible.cfg}
+	mkdir -p "$(dirname "$config")"
+	tee "$config" <<-EOF
 		[defaults]
 		callbacks_enabled = timer, profile_tasks, profile_roles
 	EOF
 
-	export ANSIBLE_LOG_PATH=/tmp/ansible.log
+	export ANSIBLE_LOG_PATH=${ANSIBLE_LOG_PATH:-/tmp/ansible.log}
 	export ANSIBLE_REMOTE_TEMP=$remote_tmp
 
 	ansible-playbook -c "$connection" -i "$host," "$playbook" \
@@ -169,7 +180,9 @@ function empty_login_records {
 function setup_image_logs {
 	local root=${1:-} run=()
 	if [[ -n $root ]]; then
-		run=(chroot "$root")
+		# chroot looks up the command with the host's PATH, which has no /usr/bin when the host is a nix build.
+		# So run env by its full path and give the command the image's own PATH.
+		run=(chroot "$root" /usr/bin/env PATH=/usr/sbin:/usr/bin:/sbin:/bin)
 	fi
 
 	rm -rf "$root"/var/log/*

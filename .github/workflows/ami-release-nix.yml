@@ -61,7 +61,7 @@ jobs:
       matrix:
         postgres_version: ${{ fromJson(needs.prepare.outputs.postgres_versions) }}
         arch: [amd64, arm64]
-    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
+    runs-on: blacksmith-16vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
@@ -122,6 +122,14 @@ jobs:
             --packages-git-sha "$packages_git_sha" \
             --postgres-major-version "$postgres_major_version" \
             ;
+
+      - name: Publish AMI
+        id: publish-ami
+        env:
+          AWS_MAX_ATTEMPTS: 10
+          AWS_RETRY_MODE: adaptive
+          WORK_DIR: ${{ steps.build-ami.outputs.work_dir }}
+        run: nix run .#publish-ami -- "$WORK_DIR"
 
       - name: Setup post build env vars
         run: |

@@ -28,17 +28,14 @@ function install_packages {
 
 # Partition the new root EBS volume
 function create_partition_table {
+	local sgdisk=(sgdisk -Zg)
 	if [[ $ARCH == arm64 ]]; then
-		parted --script /dev/xvdf \
-			mklabel gpt \
-			mkpart UEFI 1MiB 100MiB \
-			mkpart ROOT 100MiB 100%
-		set 1 esp on \
-			set 1 boot on
-		parted --script /dev/xvdf print
+		sgdisk+=(-n1:0:+100MiB -t1:EF00 -c1:UEFI)
 	else
-		sgdisk -Zg -n1:0:4095 -t1:EF02 -c1:GRUB -n2:0:0 -t2:8300 -c2:EXT4 /dev/xvdf
+		sgdisk+=(-n1:0:+1MiB -t1:EF02 -c1:GRUB)
 	fi
+	sgdisk+=(-n2:0:0 -t2:8300 -c2:ROOT)
+	"${sgdisk[@]}" /dev/xvdf
 
 	sleep 2
 }
@@ -103,25 +100,6 @@ function format_and_mount_rootfs {
 function format_build_partition {
 	mkfs.ext4 -O ^has_journal /dev/xvdc
 }
-# Create fstab
-function create_fstab {
-	local FMT="%-42s %-11s %-5s %-17s %-5s %s" ROOT_LINE DATA_LINE
-	ROOT_LINE=$(findmnt -no SOURCE /mnt | xargs blkid -o export | awk -v FMT="$FMT" '/^UUID=/ { printf(FMT, $0, "/", "ext4", "defaults,discard", "0", "1" ) }')
-	DATA_LINE=$(findmnt -no SOURCE /mnt/data | xargs blkid -o export | awk -v FMT="$FMT" '/^UUID=/ { printf(FMT, $0, "/data", "ext4", "defaults,discard", "0", "2" ) }')
-
-	local EFI_LINE=""
-	if [[ $ARCH == arm64 ]]; then
-		EFI_LINE=$(findmnt -no SOURCE /mnt/boot/efi | xargs blkid -o export | awk -v FMT="$FMT" '/^UUID=/ { printf(FMT, $0, "/boot/efi", "vfat", "umask=0077", "0", "1" ) }')
-	fi
-
-	{
-		# shellcheck disable=SC2059
-		printf "$FMT\n" "# DEVICE UUID" "MOUNTPOINT" "TYPE" "OPTIONS" "DUMP" "FSCK"
-		echo "$ROOT_LINE"
-		[ -n "$EFI_LINE" ] && echo "$EFI_LINE"
-		echo "$DATA_LINE"
-	} >/mnt/etc/fstab
-}
 
 function setup_chroot_environment {
 	# sometimes debootstrap will get stuck on a download for a long time
@@ -141,8 +119,6 @@ function setup_chroot_environment {
 	# Copy our files in since they are updated with all the mirrors!
 	cp -a /etc/apt/sources.list /mnt/etc/apt/sources.list
 	cp -a /etc/apt/sources.list.d/ubuntu.sources /mnt/etc/apt/sources.list.d/ubuntu.sources
-
-	create_fstab
 
 	# Create mount points and mount the filesystem
 	mkdir -p /mnt/{dev,proc,sys}

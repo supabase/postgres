@@ -1,4 +1,5 @@
 .*
+!.dockerignore
 !.env
 !.gitignore
 !.gitkeep
@@ -13,8 +14,8 @@
 # ansible related
 ansible/image-manifest*.json
 
-# packer related
-packer-work-*/
+# images related
+working/
 
 # python related
 *$py.class
@@ -25,3 +26,6 @@ venv/
 #nix related
 db/schema.sql
 result*
+
+# Work directories of the image builds, kept here only while the manifest commit is in the stack
+working/

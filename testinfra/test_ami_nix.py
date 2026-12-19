@@ -261,6 +261,39 @@ def upload_file_via_sftp(ssh, local_path, remote_path):
         sftp.close()
 
 
+def capture_manifest(ssh):
+    """Save a manifest of the instance's files, units, users and sysctls to MANIFEST_PATH.
+
+    Temporary: this is only here so we can compare AMIs built before and after a change.
+    """
+    manifest_path = os.environ.get("MANIFEST_PATH")
+    if not manifest_path:
+        return
+
+    logger.info("Capturing the AMI manifest...")
+    upload_file_via_sftp(
+        ssh,
+        str(Path(__file__).parent / "manifest-snapshot.sh"),
+        "/tmp/manifest-snapshot.sh",
+    )
+    # The manifest is too big to read from stdout, so the script writes a file and we download it
+    result = run_ssh_command(
+        ssh,
+        "sudo sh /tmp/manifest-snapshot.sh > /tmp/manifest.txt",
+        timeout=1800,
+    )
+    if not result["succeeded"]:
+        logger.warning(f"Failed to capture the manifest: {result['stderr']}")
+        return
+
+    sftp = ssh.open_sftp()
+    try:
+        sftp.get("/tmp/manifest.txt", manifest_path)
+    finally:
+        sftp.close()
+    logger.info(f"Saved the AMI manifest to {manifest_path}")
+
+
 # scope='session' uses the same container for all the tests;
 # scope='function' uses a new container per test function.
 @pytest.fixture(scope="session")
@@ -459,6 +492,8 @@ users:
         if is_healthy(ssh):
             break
         sleep(1)
+
+    capture_manifest(ssh)
 
     # Return both the SSH connection and instance IP for use in tests
     yield {"ssh": ssh, "ip": instance.public_ip_address}
@@ -1991,3 +2026,22 @@ def test_supa_tripwire_installed(host):
     assert enabled["succeeded"], (
         f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
     )
+
+
+def test_zswap_compressor_is_zstd(host):
+    """Verify zswap is compressing with zstd.
+
+    zstd is a loadable module in Ubuntu's kernel.
+    If it isn't loaded when zswap starts, zswap silently falls back to lzo.
+    """
+    result = run_ssh_command(host["ssh"], "cat /sys/module/zswap/parameters/compressor")
+    assert result["succeeded"], (
+        f"Could not read the zswap compressor: {result['stderr']}"
+    )
+    compressor = result["stdout"].strip()
+    if compressor != "zstd":
+        dmesg = run_ssh_command(host["ssh"], "sudo dmesg | grep -i zswap")
+        pytest.fail(
+            f"Expected the zswap compressor to be zstd but got {compressor!r}.\n"
+            f"zswap kernel messages:\n{dmesg['stdout']}"
+        )
