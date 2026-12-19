@@ -180,7 +180,7 @@ function create_partition_table {
 function attach_disks {
 	root_disk=$(losetup --find --show --partscan "$workdir/root.img")
 	data_disk=$(losetup --find --show "$workdir/data.img")
-	udevadm settle
+	sync_partitions "$root_disk"
 }
 
 function detach_disks {
