@@ -61,3 +61,24 @@ function boot_container {
 function stop_container {
 	systemctl stop "$1"
 }
+
+# Make the kernel's partitions on a loop device match the image's partition table.
+# Some kernels can't read GPT, like the one on the Blacksmith CI runners.
+# They see only the protective MBR, as one partition covering the whole disk.
+# partx reads the table itself and tells the kernel where each partition is, so we only use it when the kernel got it wrong.
+function sync_partitions {
+	local disk=$1 name=${1#/dev/} nr start sectors part mismatch=false
+	udevadm settle
+	while read -r nr start sectors; do
+		part=/sys/class/block/${name}p$nr
+		if [[ ! -e $part || $(<"$part/start") != "$start" || $(<"$part/size") != "$sectors" ]]; then
+			mismatch=true
+		fi
+	done < <(partx --show --noheadings --output NR,START,SECTORS "$disk")
+	if [[ $mismatch == true ]]; then
+		echo "The kernel's partitions on $disk don't match its partition table, adding them with partx" >&2
+		partx --delete "$disk"
+		partx --add "$disk"
+		udevadm settle
+	fi
+}
