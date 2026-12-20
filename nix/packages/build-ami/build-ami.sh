@@ -205,8 +205,16 @@ function format_disks {
 }
 
 function mount_disks {
+	mount_root_partition
+	mount_other_disks
+}
+
+function mount_root_partition {
 	mkdir -p "$rootfs"
 	mount -o noatime,nodiratime "${root_disk}p2" "$rootfs"
+}
+
+function mount_other_disks {
 	if [[ $arch == arm64 ]]; then
 		mkdir -p "$rootfs/boot/efi"
 		mount "${root_disk}p1" "$rootfs/boot/efi"
@@ -239,34 +247,59 @@ function boot_target {
 #################
 
 function bootstrap_rootfs {
-	local mirror security_mirror keyring=@ubuntuKeyring@
+	local archive security_mirror source host_sources keyring=@ubuntuKeyring@
 	if [[ $arch == arm64 ]]; then
-		mirror=http://ports.ubuntu.com/ubuntu-ports
-		security_mirror=$mirror
+		archive=http://ports.ubuntu.com/ubuntu-ports
+		security_mirror=$archive
 	else
-		mirror=http://archive.ubuntu.com/ubuntu
+		archive=http://archive.ubuntu.com/ubuntu
 		security_mirror=http://security.ubuntu.com/ubuntu
 	fi
 
-	# sometimes debootstrap will get stuck on a download for a long time
-	# the default read timeout in wget is 900s, which can cause a ~15min increase in build time
-	# this forces the process to fail-fast and retry
-	cat >"$scratch/wgetrc" <<-EOF
-		read_timeout = 30
-		timeout = 35
-		tries = 5
-	EOF
+	# Download from the Ubuntu mirrors that the host's apt already uses, when the host runs noble.
+	# CI runners point apt at mirrors near them, sometimes with a mirror list file, and mmdebstrap's apt reads that the same way.
+	host_sources=()
+	if command -v apt-get >/dev/null; then
+		# shellcheck disable=SC2016 # $(REPO_URI) is apt's format syntax, not the shell's
+		mapfile -t host_sources < <(apt-get indextargets --no-release-info --format '$(REPO_URI)' \
+			'Release: noble' 'Component: main' 'Created-By: Packages' "Architecture: $arch")
+	fi
+	if ((${#host_sources[@]})); then
+		source=${host_sources[0]%/}
+	elif [[ $arch == arm64 ]]; then
+		# Ubuntu has no mirror list for arm64, so use the main archive
+		source=$archive
+	else
+		# Ubuntu's official mirrors near this machine, picked by its IP address.
+		# Then kernel.org's mirror, and the main archive last in case they all fail.
+		# apt tries them in order, and moves on to the next one when a download fails.
+		curl --fail --silent --show-error --location --retry 3 http://mirrors.ubuntu.com/mirrors.txt >"$scratch/mirrors.txt"
+		printf '%s\n' http://mirrors.edge.kernel.org/ubuntu "$archive" >>"$scratch/mirrors.txt"
+		source=mirror+file:$scratch/mirrors.txt
+	fi
+
 	# The container boots the new root, so it needs systemd from the start.
-	# debootstrap leaves out the packages systemd recommends, so chroot-bootstrap-nix.sh installs the ones the image needs.
-	WGETRC=$scratch/wgetrc debootstrap --arch "$arch" --variant=minbase --keyring "$keyring" \
-		--include=systemd-sysv,ubuntu-keyring noble "$rootfs" "$mirror"
+	# minbase leaves out the packages systemd recommends, so chroot-bootstrap-nix.sh installs the ones the image needs.
+	# The merged-usr hook links /bin, /lib and /sbin into /usr the same way debootstrap does.
+	# A stuck download fails after 30 seconds and apt retries it, instead of waiting for the default timeout.
+	# mmdebstrap mounts /proc, /sys and /dev in the new root and changes how / is mounted, so give it its own mount namespace.
+	unshare --mount mmdebstrap --arch="$arch" --variant=minbase --keyring="$keyring" \
+		--include=systemd-sysv,ubuntu-keyring \
+		--hook-dir=@mmdebstrapHooks@/merged-usr \
+		--aptopt='Acquire::Retries "5"' --aptopt='Acquire::http::Timeout "30"' \
+		noble "$rootfs" "deb $source noble main"
+
+	# mmdebstrap saves the --aptopt settings in the new root, but they are only for the build
+	rm "$rootfs/etc/apt/apt.conf.d/99mmdebstrap"
+	# The same placeholder debootstrap writes, which the playbook replaces with the real filesystems
+	echo "# UNCONFIGURED FSTAB FOR BASE SYSTEM" >"$rootfs/etc/fstab"
 
 	# Same layout as the Ubuntu cloud images: one deb822 file, and the security updates come from their own archive
 	echo "# Ubuntu sources have moved to /etc/apt/sources.list.d/ubuntu.sources" >"$rootfs/etc/apt/sources.list"
 	mkdir -p "$rootfs/etc/apt/sources.list.d"
 	cat >"$rootfs/etc/apt/sources.list.d/ubuntu.sources" <<-EOF
 		Types: deb
-		URIs: $mirror
+		URIs: $archive
 		Suites: noble noble-updates noble-backports
 		Components: main restricted universe multiverse
 		Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
@@ -277,6 +310,16 @@ function bootstrap_rootfs {
 		Components: main restricted universe multiverse
 		Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 	EOF
+}
+
+# The image ships a 1 GiB swap file, which its fstab turns on at boot.
+# We make it here, with the disks, because mkswap inside the container reads the host's /proc/swaps.
+# It refuses when the host also has a /swapfile, as the CI runners do.
+# The playbook's swapfile task skips making the file because it already exists, and still adds it to fstab.
+function create_swapfile {
+	fallocate -l 1G "$rootfs/swapfile"
+	chmod 600 "$rootfs/swapfile"
+	mkswap "$rootfs/swapfile"
 }
 
 function setup_target_environment {
@@ -374,9 +417,12 @@ function stage1 {
 	create_partition_table
 	attach_disks
 	format_disks
-	mount_disks
 
+	# mmdebstrap only writes into an empty directory, so the other disks are mounted after it.
+	mount_root_partition
 	bootstrap_rootfs
+	mount_other_disks
+	create_swapfile
 	mount_tmp
 
 	setup_target_environment

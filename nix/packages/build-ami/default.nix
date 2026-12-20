@@ -1,8 +1,9 @@
 {
   lib,
   ansible,
+  callPackage,
   coreutils,
-  debootstrap,
+  curl,
   dosfstools,
   dpkg,
   e2fsprogs,
@@ -23,9 +24,11 @@
 let
   root = ../../..;
 
-  # The key debootstrap uses to check the Ubuntu packages.
+  mmdebstrap = callPackage ./mmdebstrap.nix { };
+
+  # The key mmdebstrap uses to check the Ubuntu packages.
   # nixpkgs does not have it, so we unpack it from the Ubuntu package that noble ships.
-  # It is the trust root for everything debootstrap installs.
+  # It is the trust root for everything mmdebstrap installs.
   # When you bump the version, also check the key fingerprints against the ones Ubuntu publishes.
   ubuntuKeyring =
     let
@@ -54,13 +57,14 @@ writeShellApplication {
   runtimeInputs = [
     ansible
     coreutils
-    debootstrap
+    curl
     dosfstools
     e2fsprogs
     gawk
     gnugrep
     gptfdisk
     jq
+    mmdebstrap
     nix
     systemd
     util-linux
@@ -69,16 +73,16 @@ writeShellApplication {
 
   text =
     lib.replaceStrings
-      [ "@amiSources@" "@ubuntuKeyring@" ]
-      [ (toString amiSources) (toString ubuntuKeyring) ]
+      [ "@amiSources@" "@mmdebstrapHooks@" "@ubuntuKeyring@" ]
+      [ (toString amiSources) "${mmdebstrap}/share/mmdebstrap/hooks" (toString ubuntuKeyring) ]
       (builtins.readFile ./build-ami.sh);
 
   meta = {
     description = "Build the disk images for an AMI locally with systemd-nspawn, in two stages";
     longDescription = ''
       Needs root, because it attaches loop devices and mounts filesystems, so it runs sudo itself.
-      The build host must run the image's architecture unless IGNORE_WRONG_ARCH=iknowbest is set, and uses a pinned Ubuntu archive keyring for debootstrap.
-      Stage 1 uses debootstrap to build a minimal Ubuntu into a root and a data disk image, and configures it with the Ansible playbook from the host.
+      The build host must run the image's architecture unless IGNORE_WRONG_ARCH=iknowbest is set, and uses a pinned Ubuntu archive keyring for mmdebstrap.
+      Stage 1 uses mmdebstrap to build a minimal Ubuntu into a root and a data disk image, and configures it with the Ansible playbook from the host.
       Stage 2 boots the same disk images in a container and runs the playbook's stage 2 tasks inside it.
       It writes the two disk images and a metadata.json to a new working/ami-* directory, which publish-ami uploads.
       It needs no AWS access.

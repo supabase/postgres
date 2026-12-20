@@ -22,17 +22,22 @@ function boot_container {
 	# With --service-type=notify and --notify-ready=yes, systemd-run returns only after the container has booted, so we don't need to poll.
 	# stop_container can then stop the whole container with systemctl.
 	# --keep-unit makes nspawn use this unit instead of creating its own.
-	# --console=passive keeps the container's output in the journal.
+	# --collect unloads the unit once it stops, even if it failed, so the next stage can reuse the name.
+	# ExecStopPost writes how the unit stopped to a file, because the unit is gone by the time stop_container checks.
+	# --console=read-only copies the container's console to the unit's output, which goes to the journal.
+	# It never reads input, so nothing can type into the container.
 	# nspawn mounts a tmpfs over /tmp by default, which would hide the build partition.
 	# The service doesn't inherit our environment, so we turn that off with --setenv.
 	# The last argument goes to the container's init.
 	# It masks the EC2 hibernation agent, which waits 90 seconds for a metadata service that a container doesn't have.
 	# The mask lasts only for this boot, so the unit stays enabled in the image.
 	# systemd-run only says that the unit failed, so print why.
-	if ! systemd-run --unit="$machine" --service-type=notify \
+	rm -f "/run/$machine.result"
+	if ! systemd-run --unit="$machine" --service-type=notify --collect \
 		--property=TimeoutStartSec=5min \
+		--property=ExecStopPost="$(command -v bash) -c 'echo \$SERVICE_RESULT >/run/$machine.result'" \
 		--setenv=SYSTEMD_NSPAWN_TMPFS_TMP=0 \
-		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=passive \
+		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=read-only \
 		--directory="$root" --machine="$machine" \
 		"$@" \
 		systemd.mask=hibinit-agent.service systemd.show_status=yes; then
@@ -68,6 +73,15 @@ function stop_container {
 	systemctl status --no-pager --lines=0 "$1" >&2 || true
 	systemd-cgls --no-pager --unit "$1" >&2 || true
 	journalctl --unit="$1" --no-pager --lines=150 >&2 || true
+
+	# systemctl stop succeeds even when systemd had to kill the container, so check how it stopped
+	local result=/run/$1.result
+	if [[ ! -f $result || $(<"$result") != success ]]; then
+		echo "Container $1 did not stop cleanly: $(cat "$result" 2>/dev/null || echo "no result")" >&2
+		journalctl --unit="$1" --no-pager --lines=50 >&2
+		return 1
+	fi
+	rm "$result"
 }
 
 # Make the kernel's partitions on a loop device match the image's partition table.
