@@ -234,7 +234,7 @@ jobs:
         if: always()
         env:
           OK_TO_DESTROY: "true"
-        run: ci/cleanup-ami-build-resources.sh --delete-amis "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
+        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
 
   report-disk-usage:
     name: ☁️Disk Usage
