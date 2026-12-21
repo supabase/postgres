@@ -1,0 +1,3 @@
+# GitHub collapses out files in pull request diffs
+nix/tests/expected-prime/**/*.out linguist-generated
+nix/tests/expected/**/*.out linguist-generated

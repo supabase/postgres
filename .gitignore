@@ -1,5 +1,6 @@
 .*
 !.env
+!.gitattributes
 !.gitignore
 !.gitkeep
 !/.ansible-lint-ignore
