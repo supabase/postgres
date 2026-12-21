@@ -22,6 +22,10 @@ function boot_container {
 	# With --service-type=notify and --notify-ready=yes, systemd-run returns only after the container has booted, so we don't need to poll.
 	# stop_container can then stop the whole container with systemctl.
 	# --keep-unit makes nspawn use this unit instead of creating its own.
+	# KillMode=mixed makes systemctl stop send SIGTERM only to nspawn, which then powers off the container cleanly.
+	# The default sends SIGTERM to every process in the container too.
+	# The container's systemd takes SIGTERM as a request to re-execute itself, so the shutdown can hang until the stop times out.
+	# systemd's own systemd-nspawn@.service uses KillMode=mixed for the same reason.
 	# --console=read-only copies the container's console to the unit's output, which goes to the journal.
 	# It never reads input, so nothing can type into the container.
 	# nspawn mounts a tmpfs over /tmp by default, which would hide the build partition.
@@ -31,7 +35,7 @@ function boot_container {
 	# The mask lasts only for this boot, so the unit stays enabled in the image.
 	# systemd-run only says that the unit failed, so print why.
 	if ! systemd-run --unit="$machine" --service-type=notify \
-		--property=TimeoutStartSec=5min \
+		--property=TimeoutStartSec=5min --property=KillMode=mixed \
 		--setenv=SYSTEMD_NSPAWN_TMPFS_TMP=0 \
 		systemd-nspawn --boot --notify-ready=yes --keep-unit --console=read-only \
 		--directory="$root" --machine="$machine" \
