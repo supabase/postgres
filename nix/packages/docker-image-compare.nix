@@ -22,6 +22,8 @@ writeShellApplication {
       echo "Usage: docker-image-compare [--strict] <dockerfile-image> <nix-image>" >&2
       exit 2
     fi
+    # musl and glibc `sort` order differently; compare with a fixed collation
+    export LC_ALL=C
     A="$1"
     B="$2"
     WORK="$(mktemp -d)"
@@ -45,7 +47,8 @@ writeShellApplication {
     # Env: compare sorted, ignoring PATH ordering noise from the different base layers
     for pair in "a:$A" "b:$B"; do
       tag="''${pair%%:*}"; img="''${pair#*:}"
-      cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal, WorkingDir,
+      cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal,
+        WorkingDir: (if .WorkingDir == "" then "/" else .WorkingDir end),
         Healthcheck: (.Healthcheck // null)}' > "$WORK/$tag.config"
       cfg "$img" '[.[0].Config.Env[] | select(startswith("PATH=") | not)] | sort' > "$WORK/$tag.env"
       cfg "$img" '.[0] | {Os: .Os, Architecture: .Architecture}' > "$WORK/$tag.platform"
@@ -57,9 +60,10 @@ writeShellApplication {
     # Runtime facts, gathered in throwaway containers (no postgres started)
     probe() { # image outfile
       docker run --rm --entrypoint sh "$1" -c '
+        export LC_ALL=C
         pg_config --version 2>/dev/null || postgres --version
-        echo "--- id postgres"; id postgres
-        echo "--- id wal-g"; id wal-g
+        echo "--- id postgres"; id postgres | sed -e "s/groups=.*//"; id -Gn postgres | tr " " "\n" | sort -u
+        echo "--- id wal-g"; id wal-g | sed -e "s/groups=.*//"; id -Gn wal-g | tr " " "\n" | sort -u
         echo "--- extension control files"
         ls /nix/var/nix/profiles/default/share/postgresql/extension/*.control 2>/dev/null \
           | xargs -n1 basename | sort

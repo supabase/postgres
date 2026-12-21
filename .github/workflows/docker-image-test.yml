@@ -115,6 +115,13 @@ jobs:
             "pg-docker-test:${{ matrix.name }}" "supabase-postgres-nix:${{ matrix.name }}" \
             | tee "$GITHUB_STEP_SUMMARY"
 
+      - name: Run Docker image tests against the Nix-built image
+        if: ${{ matrix.target == '' }}
+        continue-on-error: true
+        run: |
+          echo "=== Running tests for ${{ matrix.name }} (Nix-built image) ==="
+          nix run .#docker-image-test -- --image "supabase-postgres-nix:${{ matrix.name }}" Dockerfile-${{ matrix.name }}
+
       - name: Run multigres Docker image tests
         if: ${{ matrix.target != '' }}
         run: |
