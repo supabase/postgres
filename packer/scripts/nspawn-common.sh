@@ -37,7 +37,7 @@ function boot_container {
 		--directory="$root" --machine="$machine" \
 		"$@" \
 		systemd.mask=hibinit-agent.service systemd.show_status=yes; then
-		journalctl --unit="$machine" --no-pager --lines=50 >&2
+		journalctl --all --unit="$machine" --no-pager --lines=50 >&2
 		return 1
 	fi
 
@@ -68,7 +68,7 @@ function stop_container {
 	echo "=== Container $1 took $((SECONDS - start))s to stop" >&2
 	systemctl status --no-pager --lines=0 "$1" >&2 || true
 	systemd-cgls --no-pager --unit "$1" >&2 || true
-	journalctl --unit="$1" --no-pager --lines=150 >&2 || true
+	journalctl --all --unit="$1" --no-pager --lines=150 >&2 || true
 
 	# systemctl stop succeeds even when systemd had to kill the container, so check how it stopped
 	local result status
@@ -78,7 +78,7 @@ function stop_container {
 	systemctl reset-failed "$1" 2>/dev/null || true
 	if [[ $result != success ]]; then
 		echo "Container $1 did not stop cleanly: result $result, nspawn exit status $status" >&2
-		journalctl --unit="$1" --no-pager --lines=50 >&2
+		journalctl --all --unit="$1" --no-pager --lines=50 >&2
 		return 1
 	fi
 }
