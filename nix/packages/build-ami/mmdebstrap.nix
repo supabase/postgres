@@ -43,6 +43,15 @@ stdenv.mkDerivation (finalAttrs: {
     perl
   ];
 
+  # nixpkgs' apt keeps its config and state under its own store path, as paths relative to apt's Dir setting.
+  # mmdebstrap sets Dir to the new root, so apt would look for <root>/nix/store/... and fail.
+  # Set the same relative paths Debian's apt uses, so they land in the new root.
+  postPatch = ''
+    substituteInPlace mmdebstrap --replace-fail \
+      'print $conf "Dir \"$options->{root}\";\n";' \
+      'print $conf "Dir \"$options->{root}\";\nDir::Etc \"etc/apt\";\nDir::State \"var/lib/apt\";\nDir::Cache \"var/cache/apt\";\nDir::Log \"var/log/apt\";\n";'
+  '';
+
   # mmdebstrap loads syscall.ph and sys/ioctl.ph to get the syscall numbers for this architecture.
   # Debian's perl ships these files, but nixpkgs' perl does not, so we make them from the C headers.
   # h2ph complains about the 32-bit glibc headers that are missing here, so we check the result ourselves.

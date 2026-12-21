@@ -258,11 +258,13 @@ function bootstrap_rootfs {
 
 	# Download from the Ubuntu mirrors that the host's apt already uses, when the host runs noble.
 	# CI runners point apt at mirrors near them, sometimes with a mirror list file, and mmdebstrap's apt reads that the same way.
+	# Other repos like Microsoft's also publish "noble main", so we only take sources whose Release file says they come from Ubuntu.
+	# apt only knows that after apt-get update, so a host that never ran it uses the defaults below.
 	host_sources=()
 	if command -v apt-get >/dev/null; then
 		# shellcheck disable=SC2016 # $(REPO_URI) is apt's format syntax, not the shell's
-		mapfile -t host_sources < <(apt-get indextargets --no-release-info --format '$(REPO_URI)' \
-			'Release: noble' 'Component: main' 'Created-By: Packages' "Architecture: $arch")
+		mapfile -t host_sources < <(apt-get indextargets --format '$(REPO_URI)' \
+			'Origin: Ubuntu' 'Release: noble' 'Component: main' 'Created-By: Packages' "Architecture: $arch")
 	fi
 	if ((${#host_sources[@]})); then
 		source=${host_sources[0]%/}
@@ -280,19 +282,20 @@ function bootstrap_rootfs {
 
 	# The container boots the new root, so it needs systemd from the start.
 	# minbase leaves out the packages systemd recommends, so chroot-bootstrap-nix.sh installs the ones the image needs.
-	# The merged-usr hook links /bin, /lib and /sbin into /usr the same way debootstrap does.
 	# A stuck download fails after 30 seconds and apt retries it, instead of waiting for the default timeout.
 	# mmdebstrap mounts /proc, /sys and /dev in the new root and changes how / is mounted, so give it its own mount namespace.
 	unshare --mount mmdebstrap --arch="$arch" --variant=minbase --keyring="$keyring" \
 		--include=systemd-sysv,ubuntu-keyring \
-		--hook-dir=@mmdebstrapHooks@/merged-usr \
 		--aptopt='Acquire::Retries "5"' --aptopt='Acquire::http::Timeout "30"' \
 		noble "$rootfs" "deb $source noble main"
 
 	# mmdebstrap saves the --aptopt settings in the new root, but they are only for the build
 	rm "$rootfs/etc/apt/apt.conf.d/99mmdebstrap"
-	# The same placeholder debootstrap writes, which the playbook replaces with the real filesystems
+	# Two files debootstrap writes and mmdebstrap doesn't, so the image stays the same.
+	# The fstab placeholder, which the playbook replaces with the real filesystems.
 	echo "# UNCONFIGURED FSTAB FOR BASE SYSTEM" >"$rootfs/etc/fstab"
+	# The timezone link, which works once the playbook installs tzdata.
+	ln -s /usr/share/zoneinfo/UTC "$rootfs/etc/localtime"
 
 	# Same layout as the Ubuntu cloud images: one deb822 file, and the security updates come from their own archive
 	echo "# Ubuntu sources have moved to /etc/apt/sources.list.d/ubuntu.sources" >"$rootfs/etc/apt/sources.list"

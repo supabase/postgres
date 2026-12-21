@@ -73,8 +73,8 @@ writeShellApplication {
 
   text =
     lib.replaceStrings
-      [ "@amiSources@" "@mmdebstrapHooks@" "@ubuntuKeyring@" ]
-      [ (toString amiSources) "${mmdebstrap}/share/mmdebstrap/hooks" (toString ubuntuKeyring) ]
+      [ "@amiSources@" "@ubuntuKeyring@" ]
+      [ (toString amiSources) (toString ubuntuKeyring) ]
       (builtins.readFile ./build-ami.sh);
 
   meta = {
