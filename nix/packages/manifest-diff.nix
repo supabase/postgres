@@ -12,7 +12,7 @@ writeShellApplication {
     coreutils
   ];
   text = ''
-    if [ "$#" -lt 4 ]; then
+    if (( $# != 4 )); then
       echo "Usage: manifest-diff <manifest_path> <current_manifest_path> <publish_hint> <diff_path>" >&2
       exit 1
     fi
