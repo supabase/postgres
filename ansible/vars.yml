@@ -114,14 +114,14 @@ salt_release: "3007.18" # keep this as an *explicit* string, otherwise gets trea
 salt_artifacts:
   url: https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public
   checksum: sha256:36decef986477acb8ba2a1fc4041bcf9f22229ef6c939d0317c9e36a9d142b34
-supabase_admin_agent_release: 1.19.3
+supabase_admin_agent_release: 1.20.1
 supabase_admin_agent_artifacts:
   amd64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-agent/v{{ supabase_admin_agent_release }}/supabase-admin-agent-{{ supabase_admin_agent_release }}-linux-amd64.tar.gz
-    checksum: sha256:5edac916486edc4a35eba3885022b282c70531849b3d4a73c12c24f1017bfe62
+    checksum: sha256:23401f0984b6c29ab39fdb629fea4bf2d2ed23e875ef3c330855ed7c44a89c9f
   arm64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-agent/v{{ supabase_admin_agent_release }}/supabase-admin-agent-{{ supabase_admin_agent_release }}-linux-arm64.tar.gz
-    checksum: sha256:b7eb2f3d94a22c47f7d5ee309f9a3841fd7b41f6df5ab9c071f56935365e21e1
+    checksum: sha256:3954b9fc8e03986334fcb3cb56b528faae797873e70c3243363c8f7f965b0796
 vector_release: 0.58.0-1
 vector_artifacts:
   amd64:
