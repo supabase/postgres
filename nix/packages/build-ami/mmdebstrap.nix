@@ -46,10 +46,12 @@ stdenv.mkDerivation (finalAttrs: {
   # nixpkgs' apt keeps its config and state under its own store path, as paths relative to apt's Dir setting.
   # mmdebstrap sets Dir to the new root, so apt would look for <root>/nix/store/... and fail.
   # Set the same relative paths Debian's apt uses, so they land in the new root.
+  # apt also picks its packaging system by looking for dpkg's status file, which a host like NixOS doesn't have.
+  # So name the system outright.
   postPatch = ''
     substituteInPlace mmdebstrap --replace-fail \
       'print $conf "Dir \"$options->{root}\";\n";' \
-      'print $conf "Dir \"$options->{root}\";\nDir::Etc \"etc/apt\";\nDir::State \"var/lib/apt\";\nDir::Cache \"var/cache/apt\";\nDir::Log \"var/log/apt\";\n";'
+      'print $conf "Dir \"$options->{root}\";\nDir::Etc \"etc/apt\";\nDir::State \"var/lib/apt\";\nDir::Cache \"var/cache/apt\";\nDir::Log \"var/log/apt\";\nAPT::System \"Debian dpkg interface\";\n";'
   '';
 
   # mmdebstrap loads syscall.ph and sys/ioctl.ph to get the syscall numbers for this architecture.
@@ -71,13 +73,20 @@ stdenv.mkDerivation (finalAttrs: {
     cp -r ph/. $out/lib/perl5/
     mkdir -p $out/share/mmdebstrap
     cp -r hooks $out/share/mmdebstrap/
+    echo 'APT::System "Debian dpkg interface";' >$out/share/mmdebstrap/host-apt.conf
     substituteInPlace $out/bin/mmdebstrap --replace-quiet /usr/share/mmdebstrap $out/share/mmdebstrap
     runHook postInstall
   '';
 
   # The host's own tools, like newuidmap for --mode=unshare, stay on the PATH after these.
+  # mmdebstrap runs apt on the host before it writes its own apt config, to read apt's defaults.
+  # On a host without dpkg's status file, like NixOS, apt then fails with "Unable to determine a suitable packaging system type".
+  # host-apt.conf names the packaging system for those first calls.
+  # --set-default keeps an APT_CONFIG that the caller already set.
   postFixup = ''
-    wrapProgram $out/bin/mmdebstrap --prefix PERL5LIB : $out/lib/perl5 --prefix PATH : ${
+    wrapProgram $out/bin/mmdebstrap --prefix PERL5LIB : $out/lib/perl5 \
+      --set-default APT_CONFIG $out/share/mmdebstrap/host-apt.conf \
+      --prefix PATH : ${
       lib.makeBinPath [
         apt
         coreutils
