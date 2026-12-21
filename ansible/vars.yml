@@ -122,11 +122,11 @@ supabase_admin_agent_artifacts:
   arm64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-agent/v{{ supabase_admin_agent_release }}/supabase-admin-agent-{{ supabase_admin_agent_release }}-linux-arm64.tar.gz
     checksum: sha256:b7eb2f3d94a22c47f7d5ee309f9a3841fd7b41f6df5ab9c071f56935365e21e1
-vector_release: 0.58.0-1
+vector_release: 0.48.0-1
 vector_artifacts:
   amd64:
     url: "https://packages.timber.io/vector/{{ vector_release.split('.')[:2] | join('.') }}.X/vector_{{ vector_release }}_amd64.deb"
-    checksum: sha256:bf9f6241ebf8e2dde3fa4e99d07e1daccf99f0c266b04608a4f0d1dd3a7e96cf
+    checksum: sha256:a898f8e44b58ad9b3a87f877dfed160fa469edab1e4cbae5b7700d0ad28a444b
   arm64:
     url: "https://packages.timber.io/vector/{{ vector_release.split('.')[:2] | join('.') }}.X/vector_{{ vector_release }}_arm64.deb"
-    checksum: sha256:a11f15f5463e492b7c4907db7ad2b44eb8f919309ea82772155327961c43a378
+    checksum: sha256:c52483bbd1aba387e8d83eded6fce0c1de31eb7eac810ad4d780895a887da6b1
