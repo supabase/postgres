@@ -98,6 +98,7 @@ CODENAME=$(source /etc/os-release && echo "$VERSION_CODENAME")
 setup_apt
 add_apt_mirror_fallback
 block_service_starts
+disable_initramfs_resume
 update_and_upgrade_apt
 install_packages
 setup_postgesql_env

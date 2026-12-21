@@ -51,6 +51,20 @@
     group: root
     mode: "0750"
 
+# The Packer builds got this file from cloud-init, which ran while they built the image on a booted instance.
+# The container build never runs cloud-init, so write the same rule here.
+# Instances need it: their user-data sets ubuntu's SSH key but not its sudo rule.
+- name: Let ubuntu use sudo without a password
+  when: not stage2
+  ansible.builtin.copy:
+    content: |
+      ubuntu ALL=(ALL) NOPASSWD:ALL
+    dest: /etc/sudoers.d/90-cloud-init-users
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
 - name: Create fstab
   when: not stage2 and not qemu
   vars:

@@ -183,6 +183,7 @@ ARCH=$(dpkg --print-architecture)
 : "${ARCH:?Failed to detect architecture}"
 
 block_service_starts
+disable_initramfs_resume
 setup_apt
 update_and_upgrade_apt
 install_initial_packages

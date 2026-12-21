@@ -9,6 +9,16 @@ function block_service_starts {
 	chmod +x /usr/sbin/policy-rc.d
 }
 
+# Stop initramfs-tools from picking a swap device to resume from hibernation.
+# Without a setting, it takes the biggest swap partition it finds in /proc/swaps.
+# In the build container that file lists the build host's swap, so the image would wait for that device at every boot and then give up.
+# A resume= on the kernel command line still works with this.
+# Run it before a kernel is installed, so every initramfs is built with it.
+function disable_initramfs_resume {
+	mkdir -p /etc/initramfs-tools/conf.d
+	echo RESUME=none >/etc/initramfs-tools/conf.d/resume
+}
+
 function update_and_upgrade_apt {
 	apt-get update --yes
 	apt-get dist-upgrade --yes
