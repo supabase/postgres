@@ -13,7 +13,7 @@ writeShellApplication {
   ];
   text = ''
     if (( $# != 4 )); then
-      echo "Usage: manifest-diff <manifest_path> <current_manifest_path> <publish_hint> <diff_path>" >&2
+      echo "Usage: manifest-diff <manifest_old> <manifest_new> <publish_hint> <diff_path>" >&2
       exit 1
     fi
     MANIFEST_PATH="$1"
