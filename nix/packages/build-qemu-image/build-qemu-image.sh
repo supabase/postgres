@@ -146,7 +146,9 @@ mount -o defaults,discard "$data_disk" "$rootfs/data"
 touch "$rootfs/etc/cloud/cloud-init.disabled"
 
 # The container needs the loop devices for grub-probe, which update-grub runs.
-binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk")
+# update-grub writes root=UUID=... only when /dev/disk/by-uuid has a link for the root filesystem.
+# Without the host's links it writes the loop device instead, and the image can't find its root when it boots.
+binds=(--bind-ro=/run/udev --bind-ro=/dev/disk --bind="$root_disk" --bind="$data_disk")
 for dev in "$root_disk"p[0-9]*; do
 	binds+=(--bind="$dev")
 done

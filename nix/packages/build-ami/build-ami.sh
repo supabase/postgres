@@ -233,9 +233,11 @@ function umount_disks {
 	umount --recursive "$rootfs"
 }
 
-# The container needs the loop devices for grub-install and blkid
+# The container needs the loop devices for grub-install and blkid.
+# update-grub writes root=UUID=... only when /dev/disk/by-uuid has a link for the root filesystem.
+# Without the host's links it writes the loop device instead, and the image can't find its root when it boots.
 function boot_target {
-	local binds=(--bind-ro=/run/udev --bind="$root_disk" --bind="$data_disk") dev
+	local binds=(--bind-ro=/run/udev --bind-ro=/dev/disk --bind="$root_disk" --bind="$data_disk") dev
 	for dev in "$root_disk"p[0-9]*; do
 		binds+=(--bind="$dev")
 	done
