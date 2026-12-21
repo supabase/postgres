@@ -27,7 +27,10 @@
 --   - restore: the dump brings back the old grants, so this file runs after it and converts them
 --     to the required privileges post restore.
 
-create or replace function extensions.apply_pg_net_grants()
+-- CASCADE: No legitimate object depends on it, so the dependents are dropped with it.
+drop function if exists extensions.apply_pg_net_grants() cascade;
+
+create function extensions.apply_pg_net_grants()
     returns void
     language plpgsql
     set search_path to pg_catalog, pg_temp
