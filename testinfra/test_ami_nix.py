@@ -386,10 +386,20 @@ users:
         instance.reload()
 
     # Create single SSH connection
-    ssh = get_ssh_connection(
-        instance.public_ip_address,
-        temp_key.get_priv_key_file(),
-    )
+    try:
+        ssh = get_ssh_connection(
+            instance.public_ip_address,
+            temp_key.get_priv_key_file(),
+        )
+    except Exception:
+        # Print the instance's console, so we can see how far it got in booting
+        try:
+            output = instance.console_output(Latest=True).get("Output", "")
+            logger.error(f"Console output of {instance.id}:\n{output}")
+        except Exception as e:
+            logger.error(f"Could not get the console output of {instance.id}: {e}")
+        instance.terminate()
+        raise
 
     # Check PostgreSQL data directory
     logger.info("Checking PostgreSQL data directory...")
