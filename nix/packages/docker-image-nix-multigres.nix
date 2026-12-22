@@ -20,6 +20,9 @@
   pg-backrest,
   pg-activity,
   pgctld,
+  mkSbom,
+  sourceRev,
+  nixpkgsRev,
   version, # "17" | "orioledb-17"
 }:
 let
@@ -127,13 +130,8 @@ let
   '';
 
   seconds = n: n * 1000000000;
-in
-dockerTools.streamLayeredImage {
-  name = "supabase-postgres-nix";
-  tag = "multigres-${version}";
-  maxLayers = 100;
 
-  contents = [
+  imageContents = [
     passwd
     dockerTools.binSh
     dockerTools.usrBinEnv
@@ -149,6 +147,18 @@ dockerTools.streamLayeredImage {
     openssh
   ];
 
+  sbom = mkSbom {
+    name = "supabase-postgres-nix-multigres-${version}";
+    roots = imageContents ++ [ profile ];
+  };
+in
+dockerTools.streamLayeredImage {
+  name = "supabase-postgres-nix";
+  tag = "multigres-${version}";
+  maxLayers = 100;
+
+  contents = imageContents;
+
   fakeRootCommands = ''
     set -eu
     mkdir -p nix/var/nix/profiles usr/lib/postgresql/bin usr/lib/postgresql/share/postgresql \
@@ -157,6 +167,8 @@ dockerTools.streamLayeredImage {
     ln -s ../run var/run
     chmod 1777 tmp
     ln -s ${profile} nix/var/nix/profiles/default
+    mkdir -p usr/share/sbom
+    cp ${sbom} usr/share/sbom/sbom.cdx.json
 
     for f in ${profile}/bin/*; do ln -sf "$f" usr/lib/postgresql/bin/; done
     ln -sf ${profile}/share/postgresql/* usr/lib/postgresql/share/postgresql/
@@ -179,6 +191,12 @@ dockerTools.streamLayeredImage {
   '';
 
   config = {
+    Labels = {
+      "org.opencontainers.image.source" = "https://github.com/supabase/postgres";
+      "org.opencontainers.image.revision" = sourceRev;
+      "org.opencontainers.image.version" = lib.removePrefix "postgresql-and-plugins-" psql.name;
+      "org.supabase.nixpkgs.revision" = nixpkgsRev;
+    };
     User = "postgres";
     Entrypoint = [ "tail" ];
     Cmd = [

@@ -62,6 +62,8 @@ writeShellApplication {
         echo "--- extension control files"
         ls /nix/var/nix/profiles/default/share/postgresql/extension/*.control 2>/dev/null \
           | xargs -n1 basename | sort
+        echo "--- extension upgrade scripts"
+        ls /nix/var/nix/profiles/default/share/postgresql/extension/ | grep -E -- "--.*[.]sql$" | sort
         echo "--- key paths"
         for p in /etc/postgresql/postgresql.conf /etc/postgresql/pg_hba.conf \
           /etc/postgresql-custom/supautils.conf /etc/postgresql-custom/wal-g.conf \

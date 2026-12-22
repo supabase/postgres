@@ -75,6 +75,9 @@
           inherit version;
           schemaDump = self'.packages."schema-dump-${version}";
         };
+      mkSbom = pkgs.callPackage ./docker-image-sbom.nix { };
+      sourceRev = self.rev or self.dirtyRev or "unknown";
+      nixpkgsRev = inputs.nixpkgs.rev or "unknown";
     in
     {
       packages = (
@@ -170,7 +173,12 @@
               (version: {
                 name = "docker-image-nix-${version}";
                 value = pkgs.callPackage ./docker-image-nix.nix {
-                  inherit version;
+                  inherit
+                    version
+                    mkSbom
+                    sourceRev
+                    nixpkgsRev
+                    ;
                   psql = self'.packages."psql_${version}/bin";
                   inherit (self'.packages) supabase-groonga;
                 };
@@ -186,7 +194,12 @@
               (version: {
                 name = "docker-image-nix-multigres-${version}";
                 value = pkgs.callPackage ./docker-image-nix-multigres.nix {
-                  inherit version;
+                  inherit
+                    version
+                    mkSbom
+                    sourceRev
+                    nixpkgsRev
+                    ;
                   psql = self'.packages."psql_${version}_slim/bin";
                   inherit (self'.packages)
                     supabase-groonga

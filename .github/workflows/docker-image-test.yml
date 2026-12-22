@@ -112,6 +112,21 @@ jobs:
             "pg-docker-test:${{ matrix.name }}" "supabase-postgres-nix:${{ matrix.name }}" \
             | tee "$GITHUB_STEP_SUMMARY"
 
+      - name: Show Nix-built image labels and extract SBOM
+        continue-on-error: true
+        run: |
+          IMAGE="supabase-postgres-nix:${{ matrix.name }}"
+          docker inspect --format '{{json .Config.Labels}}' "$IMAGE" | jq . | tee -a "$GITHUB_STEP_SUMMARY"
+          docker run --rm --entrypoint cat "$IMAGE" /usr/share/sbom/sbom.cdx.json > "$RUNNER_TEMP/sbom-${{ matrix.name }}.cdx.json"
+          echo "SBOM components: $(jq '.components | length' "$RUNNER_TEMP/sbom-${{ matrix.name }}.cdx.json")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SBOM
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sbom-${{ matrix.name }}
+          path: ${{ runner.temp }}/sbom-${{ matrix.name }}.cdx.json
+
       - name: Run Docker image tests against the Nix-built image
         continue-on-error: true
         run: |
