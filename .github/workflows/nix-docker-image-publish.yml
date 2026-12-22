@@ -1,0 +1,75 @@
+name: Nix Docker Image Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Push to the registry. Default is a dry run that only prints the references."
+        type: boolean
+        default: false
+      registry:
+        description: "Registry repository to push to (only ghcr.io is supported by the login step)"
+        type: string
+        default: ghcr.io/supabase/postgres
+  pull_request:
+    paths:
+      - .github/workflows/nix-docker-image-publish.yml
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: 🐳${{ matrix.name }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: 15, release_key: postgres15, suffix: nix-arm64 }
+          - { name: 17, release_key: postgres17, suffix: nix-arm64 }
+          - { name: orioledb-17, release_key: postgresorioledb-17, suffix: nix-arm64 }
+          - { name: multigres-17, release_key: postgres17, suffix: multigres-nix-arm64 }
+          - {
+              name: multigres-orioledb-17,
+              release_key: postgresorioledb-17,
+              suffix: multigres-nix-arm64,
+            }
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7.0.1
+
+      - name: Install nix
+        uses: $/.github/actions/install-nix
+
+      - name: Resolve image reference
+        id: ref
+        env:
+          REGISTRY: ${{ inputs.registry || 'ghcr.io/supabase/postgres' }}
+        run: |
+          release=$(nix run --inputs-from . nixpkgs#yq-go -- ".postgres_release.\"${{ matrix.release_key }}\"" ansible/postgres_release.yml)
+          echo "image=${REGISTRY}:${release}-${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and load Nix-built image
+        run: |
+          nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths > "$RUNNER_TEMP/stream"
+          "$(cat "$RUNNER_TEMP/stream")" | docker load
+          docker tag "supabase-postgres-nix:${{ matrix.name }}" "${{ steps.ref.outputs.image }}"
+
+      - name: Dry run
+        if: ${{ inputs.publish != true }}
+        run: |
+          echo "Dry run, nothing pushed. Would push: ${{ steps.ref.outputs.image }}" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker image inspect "${{ steps.ref.outputs.image }}" --format '{{.Id}} {{.Size}}' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Push
+        if: ${{ inputs.publish == true }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "${{ steps.ref.outputs.image }}"
