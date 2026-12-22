@@ -138,8 +138,7 @@ buildEnv {
 
     # The versioned extension libraries (timescaledb-VERSION.so) are already in place
 
-    # checks - every built version needs its extension library and its loader.
-    # A glob count is not enough: the loader files always match it.
+    # A glob count always matches the loader files, so test each built version by name
     (set -x
        for v in ${lib.concatStringsSep " " versionsBuilt}; do
          test -f "$out/lib/${pname}-$v${postgresql.dlSuffix}"
