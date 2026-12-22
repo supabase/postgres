@@ -12,8 +12,7 @@ let
   # renovate: datasource=github-tags depName=pgbouncer packageName=pgbouncer/pgbouncer versioning=regex:^pgbouncer_(?<major>\d+)_(?<minor>\d+)_(?<patch>\d+)$
   tag = "pgbouncer_1_26_2";
 in
-# nixpkgs lags our version, so take its recipe and only change the source.
-# systemdLibs instead of systemd, like the PostgreSQL builder: we only need libsystemd.
+# nixpkgs lags our version; systemdLibs because we only need libsystemd.
 (pgbouncer.override { systemd = systemdLibs; }).overrideAttrs (
   finalAttrs: prevAttrs: {
     version = lib.replaceStrings [ "_" ] [ "." ] (lib.removePrefix "pgbouncer_" tag);
