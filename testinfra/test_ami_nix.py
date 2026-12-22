@@ -2015,3 +2015,14 @@ def test_zswap_uses_zstd(host):
             f"Expected zswap settings {expected} but got {actual}.\n"
             f"zswap kernel messages:\n{dmesg['stdout']}"
         )
+
+
+def test_transparent_huge_pages_off(host):
+    """Verify transparent huge pages are off."""
+    result = run_ssh_command(
+        host["ssh"], "cat /sys/kernel/mm/transparent_hugepage/enabled"
+    )
+    assert result["succeeded"], f"Could not read the THP setting: {result['stderr']}"
+    assert "[never]" in result["stdout"], (
+        f"Expected transparent huge pages to be off but got {result['stdout'].strip()!r}"
+    )

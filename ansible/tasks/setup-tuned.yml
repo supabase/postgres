@@ -41,19 +41,6 @@
         value: "Tuned profile for PostgreSQL"
       become: true
 
-    - name: "tuned - Disable Transparent Huge Pages (THP)" # noqa: name[casing]
-      community.general.ini_file:
-        create: true
-        group: "root"
-        mode: "0644"
-        no_extra_spaces: true
-        option: "transparent_hugepages"
-        path: "/etc/tuned/profiles/postgresql/tuned.conf"
-        section: "vm"
-        state: "present"
-        value: "never"
-      become: true
-
     - name: "tuned - Configure performance" # noqa: name[casing]
       community.general.ini_file:
         create: true

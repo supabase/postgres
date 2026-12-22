@@ -137,6 +137,15 @@
         group: root
         mode: "0644"
 
+    - name: Turn off transparent huge pages
+      ansible.builtin.copy:
+        content: GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} transparent_hugepage=never"
+        dest: /etc/default/grub.d/53-disable-thp.cfg
+        owner: root
+        group: root
+      notify:
+        - Regenerate grub configuration
+
 - name: Disable algif_aead module autoload for Copy Fail mitigation
   ansible.builtin.copy:
     content: |
