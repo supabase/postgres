@@ -287,7 +287,10 @@ begin
           and g.rolname in ('anon', 'authenticated', 'service_role')
         order by g.rolname
     loop
+        -- plpgsql_check cannot see the helper this body creates above
+        perform 'PRAGMA:disable:check';
         perform extensions.grant_pg_net_api_access(api_role, http_functions);
+        perform 'PRAGMA:enable:check';
     end loop;
     --    Remove the supabase_admin grants. The grants from postgres added above stay, so the role
     --    keeps only what the customer can revoke.
