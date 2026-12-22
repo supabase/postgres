@@ -87,7 +87,10 @@ dockerTools.streamLayeredImage {
   contents = imageContents;
 
   fakeRootCommands = ''
-    ${common.fakeRootBase { inherit profile sbom; }}
+    ${common.fakeRootBase {
+      inherit profile sbom;
+      extraDirs = "home/postgres";
+    }}
     cp -r ${pgConfig}/etc/. etc/
     cp -r ${initdb}/docker-entrypoint-initdb.d .
     # store files are read-only
@@ -101,7 +104,8 @@ dockerTools.streamLayeredImage {
     } root/wal_change_ownership.sh
 
     chown -R ${toString postgresUid}:${toString postgresGid} etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
-      var/lib/postgresql run/postgresql home/postgres docker-entrypoint-initdb.d
+      var/lib/postgresql run/postgresql home/postgres
+    chmod 2755 var/lib/postgresql var/lib/postgresql/data
   '';
 
   config = common.commonConfig { inherit psql sourceRev nixpkgsRev; } // {

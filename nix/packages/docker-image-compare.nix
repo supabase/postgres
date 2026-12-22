@@ -79,7 +79,7 @@ writeShellApplication {
           if [ -e "$p" ]; then echo "present $p"; else echo "MISSING $p"; fi
         done
         echo "--- multigres tools"
-        command -v pgctld pgbackrest || true
+        for c in pgctld pgbackrest; do command -v $c || true; done
         echo "--- modes and owners"
         for p in /etc/postgresql /etc/postgresql-custom /etc/pgctld-custom /docker-entrypoint-initdb.d; do
           [ -e "$p" ] && find "$p" -exec stat -c "%a %U:%G %n" {} +

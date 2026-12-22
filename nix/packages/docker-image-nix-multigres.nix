@@ -98,7 +98,8 @@ dockerTools.streamLayeredImage {
     install -m 0755 ${root + "/docker/pgctld/pgctld-wrapper.sh"} usr/local/bin/pgctld
 
     chown -R ${toString postgresUid}:${toString postgresGid} etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
-      var/lib/postgresql var/log/postgresql run/postgresql home/postgres docker-entrypoint-initdb.d
+      var/lib/postgresql var/log/postgresql run/postgresql docker-entrypoint-initdb.d/multigres-roles.sql
+    chmod 2755 var/lib/postgresql var/lib/postgresql/data
   '';
 
   config = common.commonConfig { inherit psql sourceRev nixpkgsRev; } // {

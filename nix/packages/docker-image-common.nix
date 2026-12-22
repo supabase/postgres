@@ -124,7 +124,7 @@ in
       set -eu
       mkdir -p nix/var/nix/profiles usr/lib/postgresql/bin usr/lib/postgresql/share/postgresql \
         usr/share/postgresql/extension usr/local/bin var/lib/postgresql/data run/postgresql \
-        usr/lib/groonga home/postgres root tmp ${extraDirs}
+        usr/lib/groonga root tmp ${extraDirs}
       # as on Alpine; libpq defaults to /run/postgresql
       ln -s ../run var/run
       chmod 1777 tmp
