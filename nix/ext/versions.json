@@ -428,6 +428,10 @@
     "0.8.2": {
       "postgresql": ["15", "17"],
       "hash": "sha256-TLPlH+amFdeI2pEsUZuvoQ1JA0sCMiIAWdkgqGBo4mI="
+    },
+    "0.8.7": {
+      "postgresql": ["15", "17"],
+      "hash": "sha256-YYXz8zqiuqYWpJwImAhMry/QTLHKOP5MzuY0Of+aflc="
     }
   },
   "wrappers": {
