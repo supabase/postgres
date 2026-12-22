@@ -1991,3 +1991,62 @@ def test_supa_tripwire_installed(host):
     assert enabled["succeeded"], (
         f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
     )
+
+
+def test_zswap_uses_zstd(host):
+    """Verify zswap is on and compressing with zstd.
+
+    zstd is a loadable module in Ubuntu's kernel.
+    If it isn't loaded when zswap starts, zswap silently falls back to lzo.
+    """
+    expected = {"compressor": "zstd", "max_pool_percent": "10", "enabled": "Y"}
+    actual = {}
+    for param in expected:
+        result = run_ssh_command(
+            host["ssh"], f"cat /sys/module/zswap/parameters/{param}"
+        )
+        assert result["succeeded"], (
+            f"Could not read the zswap {param} setting: {result['stderr']}"
+        )
+        actual[param] = result["stdout"].strip()
+    if actual != expected:
+        dmesg = run_ssh_command(host["ssh"], "sudo dmesg | grep -i zswap")
+        pytest.fail(
+            f"Expected zswap settings {expected} but got {actual}.\n"
+            f"zswap kernel messages:\n{dmesg['stdout']}"
+        )
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("kernel.panic", "10"),
+        ("kernel.shmmni", "4096"),
+        ("net.core.somaxconn", "16384"),
+        ("net.ipv4.tcp_rmem", "4096 87380 16777216"),
+        ("net.netfilter.nf_conntrack_max", "250000"),
+        ("vm.panic_on_oom", "1"),
+        ("vm.swappiness", "10"),
+    ],
+)
+def test_kernel_settings(host, key, value):
+    """Verify systemd-sysctl applied /etc/sysctl.d/90-supabase.conf at boot.
+
+    nf_conntrack_max also checks that nf_conntrack was loaded before the file was applied.
+    """
+    result = run_ssh_command(host["ssh"], f"sysctl -n {key}")
+    assert result["succeeded"], f"Could not read {key}: {result['stderr']}"
+    assert result["stdout"].split() == value.split(), (
+        f"Expected {key} to be {value!r} but got {result['stdout'].strip()!r}"
+    )
+
+
+def test_transparent_huge_pages_off(host):
+    """Verify transparent huge pages are off."""
+    result = run_ssh_command(
+        host["ssh"], "cat /sys/kernel/mm/transparent_hugepage/enabled"
+    )
+    assert result["succeeded"], f"Could not read the THP setting: {result['stderr']}"
+    assert "[never]" in result["stdout"], (
+        f"Expected transparent huge pages to be off but got {result['stdout'].strip()!r}"
+    )
