@@ -27,6 +27,8 @@ writeShellApplication {
     echo "<!-- $MARKER -->"
     echo "## $TITLE"
     echo
+    echo "Baseline is the last published build, not \`develop\`. Unreleased changes on \`develop\` also show here."
+    echo
 
     for dir in "''${dirs[@]}"; do
       leg="''${dir#diffs/"''${PREFIX}"-}"

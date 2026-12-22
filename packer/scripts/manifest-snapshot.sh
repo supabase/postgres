@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+# Docker images do not ship bsdtar. The AMI installs it in chroot-bootstrap-nix.sh.
 INSTALLED=0
 if ! command -v bsdtar >/dev/null 2>&1; then
 	if command -v apt-get >/dev/null 2>&1; then
