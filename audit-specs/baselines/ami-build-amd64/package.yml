@@ -2,7 +2,6 @@
 # Only checks that critical packages are installed - no version checks
 # Version drift is expected between builds
 package:
-  # EXPERIMENT: slim base. Kernel headers must not ship (the kernel image must)
   linux-image-aws:
     installed: true
   linux-headers-aws:
