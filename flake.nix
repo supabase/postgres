@@ -11,8 +11,7 @@
     flake-utils.url = "github:numtide/flake-utils";
     git-hooks.inputs.nixpkgs.follows = "nixpkgs";
     git-hooks.url = "github:cachix/git-hooks.nix";
-    # FIXME: remove custom fork when this PR is merged:
-    # https://github.com/supabase/auth/pull/2166
+    # FIXME: use supabase/auth once https://github.com/supabase/auth/pull/2166 merges
     gotrue.inputs.nixpkgs.follows = "nixpkgs";
     gotrue.url = "github:yvan-sraka/auth";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
