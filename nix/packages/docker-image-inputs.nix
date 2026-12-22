@@ -30,7 +30,6 @@ let
         (root + "/Dockerfile-orioledb-17")
         (root + "/Dockerfile-multigres")
 
-        # Nix-built equivalents of the images (compared against the Dockerfile images in CI)
         (root + "/nix/packages/docker-image-nix.nix")
         (root + "/nix/packages/docker-image-compare.nix")
 

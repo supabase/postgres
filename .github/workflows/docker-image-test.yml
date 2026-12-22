@@ -98,8 +98,7 @@ jobs:
           echo "=== Running tests for ${{ matrix.name }} ==="
           nix run .#docker-image-test -- --no-build Dockerfile-${{ matrix.name }}
 
-      # Informational: build the same image with Nix (no `docker build`) and report where it
-      # differs from the Dockerfile image built above. Does not fail the job.
+      # informational: does not fail the job
       - name: Build Nix-built image (dockerTools)
         if: ${{ matrix.target == '' }}
         continue-on-error: true

@@ -1,14 +1,5 @@
-# Nix-built equivalent of Dockerfile-{15,17,orioledb-17}, produced WITHOUT `docker build`.
-#
-# Why: the Dockerfiles install Nix inside Alpine and copy /nix into the final image. Here
-# the image is assembled directly from the same flake outputs (psql_<ver>/bin, groonga),
-# so `nix build .#docker-image-nix-17` yields a script that streams the image tarball:
-#
-#   $(nix build .#docker-image-nix-17 --no-link --print-out-paths) | docker load
-#
-# Known, intended differences from the Dockerfile image: glibc userland from nixpkgs instead
-# of Alpine/musl, no apk, and `/usr/bin` only holds `env`. Use `docker-image-compare` to
-# report what differs where it matters.
+# Nix-built equivalent of Dockerfile-{15,17,orioledb-17}; load with
+# `$(nix build .#docker-image-nix-17 --no-link --print-out-paths) | docker load`
 {
   lib,
   dockerTools,
@@ -34,9 +25,7 @@ let
   isOrioledb = version == "orioledb-17";
   isPg15 = version == "15";
 
-  # Same upstream entrypoint the Dockerfiles take from postgres:<ver>-alpine3.23
-  # (docker-library/postgres@6edb0a8c); identical for 15 and 17. gosu -> su-exec, as in the
-  # Dockerfile.
+  # upstream docker-library entrypoint, gosu -> su-exec as in the Dockerfiles
   entrypoint =
     let
       upstream = fetchurl {
@@ -50,7 +39,6 @@ let
       chmod 0755 $out
     '';
 
-  # What `nix profile add` builds in the Dockerfile at /nix/var/nix/profiles/default
   profile = buildEnv {
     name = "supabase-postgres-profile";
     paths = [
@@ -79,7 +67,6 @@ let
     EOF
   '';
 
-  # Mirrors the COPY + sed steps of the Dockerfiles
   pgConfig = runCommand "supabase-postgres-config-${version}" { } ''
     cfg=${root + "/ansible/files/postgresql_config"}
     mkdir -p $out/etc/postgresql $out/etc/postgresql-custom
@@ -124,8 +111,7 @@ let
     cp -r ${root + "/migrations/db"}/. $out/docker-entrypoint-initdb.d/
     chmod -R u+w $out
     mkdir -p $out/docker-entrypoint-initdb.d/init-scripts $out/docker-entrypoint-initdb.d/migrations
-    # migrate.sh orders scripts with a shell glob. musl (Alpine) sorts by byte, so 00-pre-init.sql
-    # runs first; glibc's en_US.UTF-8 collation ignores '-' and would run it late. Force byte order.
+    # glibc en_US.UTF-8 globbing would run 00-pre-init.sql late; musl sorts by byte
     sed -i \
       -e 's|^\([[:space:]]*for sql in \)\("$db"/[a-z-]*/\*\.sql\); do|\1$(LC_ALL=C ls -d \2); do|' \
       $out/docker-entrypoint-initdb.d/migrate.sh
@@ -163,14 +149,12 @@ dockerTools.streamLayeredImage {
     su-exec
   ];
 
-  # fakeroot: chown to the pinned uid/gid (postgres 100:101) without a VM
   fakeRootCommands = ''
     set -eu
     mkdir -p nix/var/nix/profiles usr/lib/postgresql/bin usr/lib/postgresql/share/postgresql \
       usr/share/postgresql/extension usr/local/bin var/lib/postgresql/data run/postgresql \
       usr/lib/groonga home/postgres root tmp
-    # as on Alpine, /var/run -> /run: libpq's default socket dir is /run/postgresql while the
-    # config (and POSTGRES_HOST) use /var/run/postgresql
+    # as on Alpine; libpq defaults to /run/postgresql
     ln -s ../run var/run
     chmod 1777 tmp
     ln -s ${profile} nix/var/nix/profiles/default
@@ -185,8 +169,7 @@ dockerTools.streamLayeredImage {
 
     cp -r ${pgConfig}/etc/. etc/
     cp -r ${initdb}/docker-entrypoint-initdb.d .
-    # store files are read-only; postgres must be able to write here (pgsodium_root.key is created
-    # in /etc/postgresql-custom on first start)
+    # store files are read-only
     chmod -R u+w etc/postgresql etc/postgresql-custom docker-entrypoint-initdb.d
     install -m 0755 ${entrypoint} usr/local/bin/docker-entrypoint.sh
     install -m 0755 ${

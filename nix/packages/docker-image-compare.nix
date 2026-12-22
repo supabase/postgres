@@ -4,10 +4,7 @@
   diffutils,
   jq,
 }:
-# Compares two already-loaded images (Dockerfile-built vs Nix-built) on what matters:
-# config (user, env, entrypoint, cmd, ports, healthcheck, stop signal), Postgres version,
-# extension list, and key paths. Prints differences; layer/digest differences are ignored.
-# Exit code: 0 always unless --strict is given (then 1 when differences were found).
+# Reports config, runtime and extension differences between two loaded images; exits 0 unless --strict
 writeShellApplication {
   name = "docker-image-compare";
   runtimeInputs = [
@@ -22,7 +19,7 @@ writeShellApplication {
       echo "Usage: docker-image-compare [--strict] <dockerfile-image> <nix-image>" >&2
       exit 2
     fi
-    # musl and glibc `sort` order differently; compare with a fixed collation
+    # musl and glibc sort differently
     export LC_ALL=C
     A="$1"
     B="$2"
@@ -44,7 +41,6 @@ writeShellApplication {
       fi
     }
 
-    # Env: compare sorted, ignoring PATH ordering noise from the different base layers
     for pair in "a:$A" "b:$B"; do
       tag="''${pair%%:*}"; img="''${pair#*:}"
       cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal,
@@ -57,7 +53,6 @@ writeShellApplication {
     compare "config (user/entrypoint/cmd/ports/healthcheck/stopsignal)" "$WORK/a.config" "$WORK/b.config"
     compare "env (excluding PATH)" "$WORK/a.env" "$WORK/b.env"
 
-    # Runtime facts, gathered in throwaway containers (no postgres started)
     probe() { # image outfile
       docker run --rm --entrypoint sh "$1" -c '
         export LC_ALL=C
