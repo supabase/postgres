@@ -2,6 +2,12 @@ name: Docker Image Test
 
 on:
   workflow_call:
+    inputs:
+      system:
+        description: "Nix system the images are built and tested on"
+        required: false
+        default: aarch64-linux
+        type: string
     secrets:
       DEV_AWS_ROLE:
         required: true
@@ -44,7 +50,7 @@ jobs:
     name: 🐳${{ matrix.name }}
     needs: check-changes
     if: needs.check-changes.outputs.should_run == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2404${{ (inputs.system || 'aarch64-linux') == 'aarch64-linux' && '-arm' || '' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false

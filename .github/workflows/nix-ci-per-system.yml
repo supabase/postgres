@@ -192,8 +192,10 @@ jobs:
 
   containers:
     needs: builds
-    if: inputs.system == 'aarch64-linux'
+    if: inputs.system != 'aarch64-darwin'
     uses: $/.github/workflows/docker-image-test.yml
+    with:
+      system: ${{ inputs.system }}
     secrets:
       DEV_AWS_ROLE: ${{ secrets.DEV_AWS_ROLE }}
       NIX_SIGN_SECRET_KEY: ${{ secrets.NIX_SIGN_SECRET_KEY }}
