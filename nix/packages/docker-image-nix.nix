@@ -161,8 +161,11 @@ dockerTools.streamLayeredImage {
   fakeRootCommands = ''
     set -eu
     mkdir -p nix/var/nix/profiles usr/lib/postgresql/bin usr/lib/postgresql/share/postgresql \
-      usr/share/postgresql/extension usr/local/bin var/lib/postgresql/data var/run/postgresql \
+      usr/share/postgresql/extension usr/local/bin var/lib/postgresql/data run/postgresql \
       usr/lib/groonga home/postgres root tmp
+    # as on Alpine, /var/run -> /run: libpq's default socket dir is /run/postgresql while the
+    # config (and POSTGRES_HOST) use /var/run/postgresql
+    ln -s ../run var/run
     chmod 1777 tmp
     ln -s ${profile} nix/var/nix/profiles/default
 
@@ -192,7 +195,7 @@ dockerTools.streamLayeredImage {
     } root/wal_change_ownership.sh
 
     chown -R 100:101 etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
-      var/lib/postgresql var/run/postgresql home/postgres docker-entrypoint-initdb.d
+      var/lib/postgresql run/postgresql home/postgres docker-entrypoint-initdb.d
   '';
 
   config = {
