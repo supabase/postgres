@@ -2,10 +2,9 @@ name: PG Release Reminder
 
 on:
   schedule:
-    # PG minor releases ship on the second Thursday of the month, which falls on day 8 to 14.
+    # PG minor releases ship on the second Thursday of every even month, which falls on day 8 to 14.
     # So the week before a release, plus release day, always falls on day 1 to 14 of the same month.
-    - cron: "0 14 1-14 MAY,AUG *" # daily, 10:00 AM EDT
-    - cron: "0 15 1-14 FEB,NOV *" # daily, 10:00 AM EST
+    - cron: "30 14 1-14 FEB,APR,JUN,AUG,OCT,DEC *"
 
 permissions: {}
 
@@ -30,7 +29,8 @@ jobs:
           release = datetime.date(today.year, today.month, thursdays[1])
           days = (release - today).days
 
-          send = today.month in (calendar.FEBRUARY, calendar.MAY, calendar.AUGUST, calendar.NOVEMBER) and 0 <= days <= 7
+          release_months = (calendar.FEBRUARY, calendar.APRIL, calendar.JUNE, calendar.AUGUST, calendar.OCTOBER, calendar.DECEMBER)
+          send = today.month in release_months and 0 <= days <= 7
           party = ":party-postgres:"
           if days == 0:
               message = f"{party * 4} It's Release Day!!!! {party * 4}"

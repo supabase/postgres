@@ -40,7 +40,7 @@ extensions not yet ported.
 | `packer/`                                      | Packer/EBS-surrogate AMI build pipeline (`.pkr.hcl` templates plus `files/`, `scripts/`)                                                                                                                                                                                                                                                                                                                                                             |
 | `testinfra/`                                   | pytest suite (`test_ami_nix.py`) that runs against a live AMI/instance                                                                                                                                                                                                                                                                                                                                                                               |
 | `audit-specs/`                                 | CIS-benchmark-style compliance specs run against built images                                                                                                                                                                                                                                                                                                                                                                                        |
-| `.claude/skills/pg-security-release-analysis/` | Skill for triaging upstream PG quarterly security releases into a CVE/impact catalog — see below                                                                                                                                                                                                                                                                                                                                                     |
+| `.claude/skills/pg-security-release-analysis/` | Skill for triaging upstream PG minor security releases into a CVE/impact catalog — see below                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Building and testing
 
@@ -102,7 +102,7 @@ pre-commit hook when using `nix develop`/direnv; also enforced in CI, so
   `migrations/db/init-scripts/00000000000000-initial-schema.sql` respectively
   before assuming a change affects every customer project.
 - **`.claude/skills/pg-security-release-analysis/`**: run this when triaging a
-  new upstream PG quarterly security release. It has its own gotchas baked
+  new upstream PG minor security release. It has its own gotchas baked
   in (e.g. `git log --grep` doesn't tell you what version a fix first landed
   in — use `git tag --contains`; CVE severity in commit messages can diverge
   from postgresql.org's canonical security page) and a Supabase-specific
