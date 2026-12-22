@@ -16,8 +16,6 @@ function install_ansible {
 	ansible-galaxy collection install community.general
 }
 
-# Installs Nix. The version, installer checksum and nix.conf all come from
-# ansible/files/nix_installer, the one place they are defined.
 function install_nix() {
 	local conf_dir=${NIX_INSTALLER_DIR:-ansible/files/nix_installer}
 	local NIX_VERSION NIX_INSTALLER_SHA256 nix_installer
@@ -26,8 +24,7 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$nix_installer"
 	echo "${NIX_INSTALLER_SHA256}  ${nix_installer}" | sha256sum -c -
-	# --no-channel-add: skips the root nixpkgs channel download and the
-	# ~/.nix-channels state; nix-path in nix.conf replaces it for nix-shell.
+	# nix-path in nix.conf replaces the root channel for nix-shell.
 	sh "$nix_installer" --yes --daemon --no-channel-add \
 		--nix-extra-conf-file "$conf_dir/nix.conf"
 	rm -f "$nix_installer"
