@@ -6,6 +6,7 @@
       _module.args.pkgs = import inputs.nixpkgs {
         inherit system;
         config.allowUnfree = true;
+        config.fetchedSourceNameDefault = "versioned";
         overlays = [
           # Permanentish overlay
           # This one is for things that go into the overlay that we intend to keep along
