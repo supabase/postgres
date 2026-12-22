@@ -176,6 +176,9 @@ dockerTools.streamLayeredImage {
 
     cp -r ${pgConfig}/etc/. etc/
     cp -r ${initdb}/docker-entrypoint-initdb.d .
+    # store files are read-only; postgres must be able to write here (pgsodium_root.key is created
+    # in /etc/postgresql-custom on first start)
+    chmod -R u+w etc/postgresql etc/postgresql-custom docker-entrypoint-initdb.d
     install -m 0755 ${entrypoint} usr/local/bin/docker-entrypoint.sh
     install -m 0755 ${
       root + "/ansible/files/pgsodium_getkey_urandom.sh.j2"
