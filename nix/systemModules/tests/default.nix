@@ -10,8 +10,7 @@
       checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         check-system-manager =
           let
-            # Same modules as the image, plus logrotate itself: on the image it comes from
-            # the Ubuntu package, which the container does not have.
+            # image modules plus logrotate, which the container lacks
             toplevel = inputs.system-manager.lib.makeSystemConfig {
               modules = self.lib.systemManagerModules pkgs.stdenv.hostPlatform.system ++ [
                 { environment.systemPackages = [ pkgs.logrotate ]; }
@@ -55,7 +54,7 @@
                       assert f.user == "root", f"{fname} should be owned by root but is owned by {f.user}"
                       assert f.group == "root", f"{fname} should be owned by root group but is owned by {f.group}"
                       assert f.mode == 0o700, f"{fname} should have permissions 700 but has {oct(f.mode)}"
-                  # logrotate-pgbackrest.conf creates files as pgbackrest:postgres, which exist on the image
+                  # logrotate-pgbackrest.conf needs this user and group
                   machine.succeed("groupadd -f postgres && useradd --system --gid postgres pgbackrest || true")
                   result = machine.run("/run/system-manager/sw/bin/logrotate --debug /etc/logrotate.conf 2>&1")
                   output = result.stdout.strip()

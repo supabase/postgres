@@ -47,8 +47,7 @@ elif [[ $(uname -s) == Linux ]]; then
 fi
 
 if [[ $(uname -s) == Linux ]]; then
-	# The system-manager container test (check-system-manager) builds a
-	# systemd container, which needs uid-range and cgroup support.
+	# check-system-manager's container needs uid-range and cgroups
 	cat >>"$tmpdir/nix.conf" <<-EOF
 		extra-experimental-features = auto-allocate-uids cgroups
 		auto-allocate-uids = true

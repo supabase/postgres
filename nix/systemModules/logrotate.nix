@@ -6,7 +6,7 @@
 let
   cfg = config.supabase.services.logrotate;
 
-  # Single source of truth: the same files ansible used to copy in finalize-ami.yml.
+  # same files ansible used to copy in finalize-ami.yml
   confDir = ../../ansible/files/logrotate_config;
   confFiles = [
     "logrotate-postgres.conf"
@@ -25,7 +25,6 @@ in
 
   config = lib.mkIf cfg.enable {
     environment.etc =
-      # Same owner and mode as the files ansible used to copy in finalize-ami.yml.
       lib.genAttrs (map (f: "logrotate.d/${f}") confFiles) (name: {
         source = confDir + "/${lib.removePrefix "logrotate.d/" name}";
         user = "root";
@@ -33,9 +32,7 @@ in
         mode = "0700";
       })
       // {
-        # Drop-in over the logrotate.timer shipped by the Ubuntu logrotate package,
-        # as before. It deliberately does not reset OnCalendar, matching the image
-        # built by ansible, which added this schedule next to the distro one.
+        # no OnCalendar reset: adds to the distro schedule, as the ansible drop-in did
         "systemd/system/logrotate.timer.d/override.conf" = {
           text = ''
             [Timer]

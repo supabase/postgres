@@ -83,7 +83,6 @@
               site-env = self'.packages."site-env-${version}";
             }
             // lib.optionalAttrs pkgs.stdenv.isLinux {
-              # Activated on the image with `bin/activate` by ansible/tasks/setup-system-manager.yml
               system-manager-config = self.systemConfigs.${system}.default;
             }
           )

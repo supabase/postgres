@@ -4,12 +4,9 @@ let
     self.systemModules.logrotate
     {
       nixpkgs.hostPlatform = system;
-      # userborn is on by default and would rewrite /etc/passwd (root and nobody
-      # shells point into /run/system-manager, which only exists after boot).
-      # Users are managed by ansible and the base image, not by system-manager.
+      # userborn would point root and nobody shells into /run/system-manager
       services.userborn.enable = false;
-      # The image installs nix itself and owns /etc/nix/nix.conf; system-manager would
-      # otherwise try to link its own and fail on the existing file.
+      # the image owns /etc/nix/nix.conf
       nix.enable = false;
       supabase.services.logrotate.enable = true;
     }
@@ -31,7 +28,6 @@ let
   };
 in
 {
-  # Exposed so the container test can add test-only packages to the same modules.
   flake.lib.systemManagerModules = mkModules;
 
   flake.systemConfigs = builtins.listToAttrs (map mkSystemConfig systems);
