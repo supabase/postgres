@@ -2017,6 +2017,30 @@ def test_zswap_uses_zstd(host):
         )
 
 
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("kernel.panic", "10"),
+        ("kernel.shmmni", "4096"),
+        ("net.core.somaxconn", "16384"),
+        ("net.ipv4.tcp_rmem", "4096 87380 16777216"),
+        ("net.netfilter.nf_conntrack_max", "250000"),
+        ("vm.panic_on_oom", "1"),
+        ("vm.swappiness", "10"),
+    ],
+)
+def test_kernel_settings(host, key, value):
+    """Verify systemd-sysctl applied /etc/sysctl.d/90-supabase.conf at boot.
+
+    nf_conntrack_max also checks that nf_conntrack was loaded before the file was applied.
+    """
+    result = run_ssh_command(host["ssh"], f"sysctl -n {key}")
+    assert result["succeeded"], f"Could not read {key}: {result['stderr']}"
+    assert result["stdout"].split() == value.split(), (
+        f"Expected {key} to be {value!r} but got {result['stdout'].strip()!r}"
+    )
+
+
 def test_transparent_huge_pages_off(host):
     """Verify transparent huge pages are off."""
     result = run_ssh_command(

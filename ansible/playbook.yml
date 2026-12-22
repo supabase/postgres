@@ -22,6 +22,9 @@
   tasks:
     - import_tasks: tasks/setup-system.yml
 
+    - name: Set kernel settings
+      import_tasks: tasks/setup-sysctl.yml
+
     - name: Install tuned
       import_tasks: tasks/setup-tuned.yml
 
@@ -190,10 +193,6 @@
         nix shell {{ nix_store_paths['supascan'] }} --command
         /tmp/ansible-playbook/ansible/files/supascan_ami.sh
         /tmp/ansible-playbook/audit-specs/baselines/{{ supascan_baseline_prefix }}-build-{{ platform }}
-
-    - name: Tune Swap
-      when: stage2
-      import_tasks: tasks/stage2/tune-swap.yml
 
     - name: Setup Swapfile
       when: stage2 and not qemu
