@@ -98,22 +98,19 @@ jobs:
           echo "=== Running tests for ${{ matrix.name }} ==="
           nix run .#docker-image-test -- --no-build Dockerfile-${{ matrix.name }}
 
-      # informational: does not fail the job
       - name: Build Nix-built image (dockerTools)
-        continue-on-error: true
         run: |
           nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths > "$RUNNER_TEMP/nix-image-stream"
           "$(cat "$RUNNER_TEMP/nix-image-stream")" | docker load
 
       - name: Compare Dockerfile image with Nix-built image
-        continue-on-error: true
         run: |
-          nix run .#docker-image-compare -- \
+          set -o pipefail
+          nix run .#docker-image-compare -- --strict \
             "pg-docker-test:${{ matrix.name }}" "supabase-postgres-nix:${{ matrix.name }}" \
             | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Show Nix-built image labels and extract SBOM
-        continue-on-error: true
         run: |
           IMAGE="supabase-postgres-nix:${{ matrix.name }}"
           docker inspect --format '{{json .Config.Labels}}' "$IMAGE" | jq . | tee -a "$GITHUB_STEP_SUMMARY"
@@ -128,7 +125,6 @@ jobs:
           path: ${{ runner.temp }}/sbom-${{ matrix.name }}.cdx.json
 
       - name: Run Docker image tests against the Nix-built image
-        continue-on-error: true
         run: |
           echo "=== Running tests for ${{ matrix.name }} (Nix-built image) ==="
           TARGET_ARG=""

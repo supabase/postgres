@@ -26,9 +26,12 @@ writeShellApplication {
     WORK="$(mktemp -d)"
     trap 'rm -rf "$WORK"' EXIT
     DIFFS=0
+    # intended differences: Nix images set these, the Alpine images do not
+    IGNORED_ENV='^(PATH|SSL_CERT_FILE|TZDIR)='
 
-    cfg() { # image jq-filter
-      docker image inspect "$1" | jq -S "$2"
+    cfg() { # image [jq-args...] jq-filter
+      local img="$1"; shift
+      docker image inspect "$img" | jq -S "$@"
     }
 
     compare() { # label file-a file-b
@@ -46,12 +49,13 @@ writeShellApplication {
       cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal,
         WorkingDir: (if .WorkingDir == "" then "/" else .WorkingDir end),
         Healthcheck: (.Healthcheck // null)}' > "$WORK/$tag.config"
-      cfg "$img" '[.[0].Config.Env[] | select(startswith("PATH=") | not)] | sort' > "$WORK/$tag.env"
+      # shellcheck disable=SC2016
+      cfg "$img" --arg re "$IGNORED_ENV" '[.[0].Config.Env[] | select(test($re) | not)] | sort' > "$WORK/$tag.env"
       cfg "$img" '.[0] | {Os: .Os, Architecture: .Architecture}' > "$WORK/$tag.platform"
     done
     compare "platform" "$WORK/a.platform" "$WORK/b.platform"
     compare "config (user/entrypoint/cmd/ports/healthcheck/stopsignal)" "$WORK/a.config" "$WORK/b.config"
-    compare "env (excluding PATH)" "$WORK/a.env" "$WORK/b.env"
+    compare "env (excluding PATH, SSL_CERT_FILE, TZDIR)" "$WORK/a.env" "$WORK/b.env"
 
     probe() { # image outfile
       docker run --rm --entrypoint sh "$1" -c '
@@ -86,6 +90,7 @@ writeShellApplication {
     compare "runtime probe (pg version, users, extensions, key paths, configs, initdb.d)" "$WORK/a.probe" "$WORK/b.probe"
 
     echo
+    echo "image size (bytes): dockerfile $(docker image inspect -f '{{.Size}}' "$A"), nix $(docker image inspect -f '{{.Size}}' "$B")"
     if [[ $DIFFS -eq 0 ]]; then
       echo "No differences in compared aspects."
     else
