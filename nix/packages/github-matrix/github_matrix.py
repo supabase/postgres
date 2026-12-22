@@ -206,7 +206,6 @@ def run_nix_eval_jobs(
             warnings_list.append(line[8:].strip())
 
     if process.returncode != 0:
-        # nix-eval-jobs reports why on stderr; show the tail, without the warnings
         tail = [
             line
             for line in stderr_data.splitlines()

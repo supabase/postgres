@@ -37,10 +37,9 @@ let
     create_control_files
   '';
 
-  # pgrx >= 0.12 has the pgrx_embed binary that cargo-dyndrv's SQL generation relies on.
-  # On Linux the release is built crate by crate, see nix/cargo-dyndrv/.
+  # pgrx >= 0.12 has the pgrx_embed binary that cargo-dyndrv relies on
   useDyndrv = pgrxVersion: stdenv.hostPlatform.isLinux && lib.versionAtLeast pgrxVersion "0.12.0";
-  # cargo-dyndrv does not work with the 1.80.0 pinned for this release.
+  # cargo-dyndrv does not work with the pinned 1.80.0
   dyndrvRustVersion = "1.88.0";
   build =
     version: hash: rustVersion: pgrxVersion:

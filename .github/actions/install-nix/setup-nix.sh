@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# cargo-dyndrv (nix/cargo-dyndrv) needs the builder RPC of Nix >= 2.36
+# >= 2.36 for cargo-dyndrv
 readonly version=2.36.1
 set -euo pipefail
 
@@ -48,7 +48,6 @@ elif [[ $(uname -s) == Linux ]]; then
 fi
 
 if [[ $(uname -s) == Linux ]]; then
-	# cargo-dyndrv builds (nix/cargo-dyndrv) run as dynamic derivations that call back into nix
 	echo 'extra-system-features = builder-rpc-v0' >>"$tmpdir/nix.conf"
 fi
 

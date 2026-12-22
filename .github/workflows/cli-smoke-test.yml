@@ -16,7 +16,6 @@ permissions:
 jobs:
   check-changes:
     name: Check Docker Image Changes
-    # 8 vCPU: these jobs evaluate the image closure and may build the per-crate pgrx extension (OOM-killed on 2 vCPU)
     runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
