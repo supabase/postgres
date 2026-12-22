@@ -124,6 +124,12 @@ let
     cp -r ${root + "/migrations/db"}/. $out/docker-entrypoint-initdb.d/
     chmod -R u+w $out
     mkdir -p $out/docker-entrypoint-initdb.d/init-scripts $out/docker-entrypoint-initdb.d/migrations
+    # migrate.sh orders scripts with a shell glob. musl (Alpine) sorts by byte, so 00-pre-init.sql
+    # runs first; glibc's en_US.UTF-8 collation ignores '-' and would run it late. Force byte order.
+    sed -i \
+      -e 's|^\([[:space:]]*for sql in \)\("$db"/[a-z-]*/\*\.sql\); do|\1$(LC_ALL=C ls -d \2); do|' \
+      $out/docker-entrypoint-initdb.d/migrate.sh
+    [ "$(grep -c 'LC_ALL=C ls -d' $out/docker-entrypoint-initdb.d/migrate.sh)" = 2 ]
     cp ${
       root + "/ansible/files/pgbouncer_config/pgbouncer_auth_schema.sql"
     } $out/docker-entrypoint-initdb.d/init-scripts/00-schema.sql
