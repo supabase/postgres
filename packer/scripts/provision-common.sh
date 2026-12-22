@@ -47,12 +47,7 @@ function install_nix_registry {
 	install -m 0644 "$registry" /etc/nix/registry.json
 }
 
-# Debugging convenience for whoever opens a shell on the image.
-# - nix on PATH for non-interactive ssh and for sudo, which do not read
-#   /etc/profile.d (the installer's profile script only covers login shells).
-#   Symlinks to the same binaries, so no new privilege.
-# - LOCALE_ARCHIVE for every user, so nix-built tools find the locales (only the
-#   postgres user's .bashrc had it).
+# nix on PATH for non-interactive ssh and sudo (they skip /etc/profile.d), plus LOCALE_ARCHIVE for all users.
 function install_nix_debug_helpers {
 	local bin
 	for bin in nix nix-shell nix-store nix-env; do
