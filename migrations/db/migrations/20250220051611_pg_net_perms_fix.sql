@@ -48,7 +48,13 @@ $$;
 
 DO $$
 BEGIN
-  IF EXISTS (SELECT FROM pg_extension WHERE extname = 'pg_net')
+  -- Before pg_net 0.12.0 only the extension owner can write to the request queue, so
+  -- http_get and http_post must stay SECURITY DEFINER on those versions.
+  IF EXISTS (
+    SELECT FROM pg_extension
+    WHERE extname = 'pg_net'
+    AND string_to_array(extversion, '.')::int[] >= ARRAY[0, 12, 0]
+  )
   THEN
     ALTER function net.http_get(url text, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY INVOKER;
     ALTER function net.http_post(url text, body jsonb, params jsonb, headers jsonb, timeout_milliseconds integer) SECURITY INVOKER;
