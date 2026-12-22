@@ -100,14 +100,12 @@ jobs:
 
       # informational: does not fail the job
       - name: Build Nix-built image (dockerTools)
-        if: ${{ matrix.target == '' }}
         continue-on-error: true
         run: |
           nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths > "$RUNNER_TEMP/nix-image-stream"
           "$(cat "$RUNNER_TEMP/nix-image-stream")" | docker load
 
       - name: Compare Dockerfile image with Nix-built image
-        if: ${{ matrix.target == '' }}
         continue-on-error: true
         run: |
           nix run .#docker-image-compare -- \
@@ -115,11 +113,14 @@ jobs:
             | tee "$GITHUB_STEP_SUMMARY"
 
       - name: Run Docker image tests against the Nix-built image
-        if: ${{ matrix.target == '' }}
         continue-on-error: true
         run: |
           echo "=== Running tests for ${{ matrix.name }} (Nix-built image) ==="
-          nix run .#docker-image-test -- --image "supabase-postgres-nix:${{ matrix.name }}" Dockerfile-${{ matrix.name }}
+          TARGET_ARG=""
+          if [ -n "${{ matrix.target }}" ]; then
+            TARGET_ARG="--target ${{ matrix.target }}"
+          fi
+          nix run .#docker-image-test -- --image "supabase-postgres-nix:${{ matrix.name }}" $TARGET_ARG ${{ matrix.dockerfile }}
 
       - name: Run multigres Docker image tests
         if: ${{ matrix.target != '' }}

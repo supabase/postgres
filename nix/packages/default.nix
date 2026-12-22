@@ -181,6 +181,26 @@
                 "orioledb-17"
               ]
           )
+          // lib.listToAttrs (
+            map
+              (version: {
+                name = "docker-image-nix-multigres-${version}";
+                value = pkgs.callPackage ./docker-image-nix-multigres.nix {
+                  inherit version;
+                  psql = self'.packages."psql_${version}_slim/bin";
+                  inherit (self'.packages)
+                    supabase-groonga
+                    pg-backrest
+                    pg-activity
+                    pgctld
+                    ;
+                };
+              })
+              [
+                "17"
+                "orioledb-17"
+              ]
+          )
         )
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {

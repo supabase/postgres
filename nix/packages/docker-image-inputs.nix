@@ -31,6 +31,7 @@ let
         (root + "/Dockerfile-multigres")
 
         (root + "/nix/packages/docker-image-nix.nix")
+        (root + "/nix/packages/docker-image-nix-multigres.nix")
         (root + "/nix/packages/docker-image-compare.nix")
 
         # PostgreSQL configuration files (copied into images)
