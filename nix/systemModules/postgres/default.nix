@@ -24,7 +24,6 @@ let
     else
       builtins.toString value;
 
-  # The main PostgreSQL configuration file.
   configFile = pkgs.writeText "postgresql.conf" (
     lib.concatStringsSep "\n" (
       lib.mapAttrsToList (n: v: "${n} = ${toStr v}") (
@@ -220,14 +219,12 @@ in
       "d ${cfg.dataDir} 0750 ${defaultUser} ${defaultGroup} -"
       "d /usr/lib/postgresql 0755 root root -"
 
-      # Create symlinks
       "L+ /var/lib/postgresql/data - - - - ${cfg.dataDir}"
       "L+ /usr/lib/postgresql/bin - - - - ${cfg.package}/bin"
       "L+ /usr/lib/postgresql/share - - - - ${cfg.package}/share"
       "L+ /usr/lib/postgresql/lib - - - - ${cfg.package}/lib"
       "L+ /etc/postgresql-custom/extension-custom-scripts - - - - ${../../../ansible/files/postgresql_extension_custom_scripts}"
 
-      # Copy configuration files
       "C /etc/postgresql/pg_hba.conf 0440 ${defaultUser} ${defaultGroup} - ${pg_hba}"
       "C /etc/postgresql/pg_ident.conf 0440 ${defaultUser} ${defaultGroup} - ${pg_ident}"
       "C /etc/postgresql/postgresql.conf 0440 ${defaultUser} ${defaultGroup} - ${configFile}"

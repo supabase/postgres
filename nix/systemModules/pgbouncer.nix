@@ -10,9 +10,7 @@
 let
   cfg = config.supabase.services.pgbouncer;
 
-  # Same rendering as the nixpkgs module, so that we can append the %include
-  # lines it cannot express. The included files are owned by adminapi and the
-  # database optimizations, and are loaded after the static settings.
+  # Appends the %include lines that the nixpkgs module cannot express.
   settingsFormat = pkgs.formats.ini { };
   baseConfig = settingsFormat.generate "pgbouncer.ini" (
     lib.filterAttrsRecursive (_: v: v != null) config.services.pgbouncer.settings
@@ -28,9 +26,7 @@ let
   '';
 in
 {
-  # The nixpkgs module only touches the firewall when openFirewall is set.
-  # Port 6543 is opened by the "UFW - Allow PgBouncer connections" task in
-  # ansible/tasks/finalize-ami.yml.
+  # Port 6543 is opened by the UFW task in ansible/tasks/finalize-ami.yml.
   imports = map (path: nixosModulesPath + path) [
     "/services/databases/pgbouncer.nix"
   ];
@@ -44,11 +40,9 @@ in
   config = lib.mkIf cfg.enable {
     services.userborn.enable = true;
 
-    # Shared with the postgres module, the empty definitions merge.
     users.groups.postgres = { };
     users.groups.ssl-cert = { };
-    # The old image added pgbouncer to these groups: postgres for the unix
-    # socket, ssl-cert to read the TLS key.
+    # Same groups as the old image: postgres socket and TLS key access.
     users.users.pgbouncer.extraGroups = [
       "postgres"
       "ssl-cert"
@@ -76,8 +70,8 @@ in
           default_pool_size = 15;
         };
       };
-      user = "pgbouncer"; # n.b. this is the nixpkgs default, but since everything depends on it ...
-      group = "pgbouncer"; # ... we might as well be explicit here!
+      user = "pgbouncer";
+      group = "pgbouncer";
     };
 
     environment.etc."pgbouncer/pgbouncer.ini".source = lib.mkForce finalConfig;
@@ -87,14 +81,11 @@ in
         "system-manager.target"
       ];
       reloadTriggers = lib.mkForce [ finalConfig ];
-      # The generated tuning file is written by this unit on internal images.
-      # Only order after it: the unit does not exist elsewhere, so no Requires.
+      # That unit exists only on internal images, so no Requires.
       after = [ "database-optimizations.service" ];
     };
 
-    # adminapi rewrites the files in /etc/pgbouncer-custom, so they must be
-    # real, group-writable files. "f" creates them when missing and never
-    # overwrites existing content, so reruns and reboots keep adminapi edits.
+    # adminapi rewrites these files, so "f" keeps them real and never overwrites them.
     systemd.tmpfiles.rules = [
       "d /etc/pgbouncer-custom                             0775 pgbouncer pgbouncer - -"
       "f /etc/pgbouncer/userlist.txt                       0600 pgbouncer pgbouncer - -"
