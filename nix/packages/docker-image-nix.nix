@@ -19,6 +19,8 @@
   psql,
   supabase-groonga,
   mkSbom,
+  postgresUid ? 100,
+  postgresGid ? 101,
   sourceRev,
   nixpkgsRev,
   version, # "15" | "17" | "orioledb-17"
@@ -60,12 +62,12 @@ let
     mkdir -p $out/etc
     cat > $out/etc/passwd <<'EOF'
     root:x:0:0:root:/root:/bin/bash
-    postgres:x:100:101:postgres:/var/lib/postgresql:/bin/bash
+    postgres:x:${toString postgresUid}:${toString postgresGid}:postgres:/var/lib/postgresql:/bin/bash
     wal-g:x:101:102:wal-g:/home/wal-g:/bin/bash
     EOF
     cat > $out/etc/group <<'EOF'
     root:x:0:
-    postgres:x:101:
+    postgres:x:${toString postgresGid}:
     wal-g:x:102:postgres
     EOF
   '';
@@ -195,7 +197,7 @@ dockerTools.streamLayeredImage {
       root + "/ansible/files/walg_helper_scripts/wal_change_ownership.sh"
     } root/wal_change_ownership.sh
 
-    chown -R 100:101 etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
+    chown -R ${toString postgresUid}:${toString postgresGid} etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
       var/lib/postgresql run/postgresql home/postgres docker-entrypoint-initdb.d
   '';
 
