@@ -26,7 +26,7 @@ qemu-img convert -O raw "$image" "$tmp/disk.raw"
 # The mounts below are read-only, so the manifest run changes nothing in the copy.
 loop=$(losetup --find --show --partscan "$tmp/disk.raw")
 # The CI runners' kernel can't read GPT, so fix up the partitions the same way the build does
-# shellcheck source=packer/scripts/nspawn-common.sh
+# shellcheck source=/dev/null
 source "$here/../packer/scripts/nspawn-common.sh"
 sync_partitions "$loop"
 

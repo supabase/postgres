@@ -87,22 +87,22 @@ stdenv.mkDerivation (finalAttrs: {
     wrapProgram $out/bin/mmdebstrap --prefix PERL5LIB : $out/lib/perl5 \
       --set-default APT_CONFIG $out/share/mmdebstrap/host-apt.conf \
       --prefix PATH : ${
-      lib.makeBinPath [
-        apt
-        coreutils
-        dpkg
-        findutils
-        gnugrep
-        gnupg
-        gnused
-        gnutar
-        gzip
-        perl
-        util-linux
-        xz
-        zstd
-      ]
-    }
+        lib.makeBinPath [
+          apt
+          coreutils
+          dpkg
+          findutils
+          gnugrep
+          gnupg
+          gnused
+          gnutar
+          gzip
+          perl
+          util-linux
+          xz
+          zstd
+        ]
+      }
   '';
 
   meta = {
