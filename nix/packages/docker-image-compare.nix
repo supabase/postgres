@@ -27,7 +27,7 @@ writeShellApplication {
     trap 'rm -rf "$WORK"' EXIT
     DIFFS=0
     # intended differences: Nix images set these, the Alpine images do not
-    IGNORED_ENV='^(PATH|SSL_CERT_FILE|TZDIR)='
+    IGNORED_ENV='^(SSL_CERT_FILE|TZDIR)='
 
     cfg() { # image [jq-args...] jq-filter
       local img="$1"; shift
@@ -55,7 +55,7 @@ writeShellApplication {
     done
     compare "platform" "$WORK/a.platform" "$WORK/b.platform"
     compare "config (user/entrypoint/cmd/ports/healthcheck/stopsignal)" "$WORK/a.config" "$WORK/b.config"
-    compare "env (excluding PATH, SSL_CERT_FILE, TZDIR)" "$WORK/a.env" "$WORK/b.env"
+    compare "env (excluding SSL_CERT_FILE, TZDIR)" "$WORK/a.env" "$WORK/b.env"
 
     probe() { # image outfile
       docker run --rm --entrypoint sh "$1" -c '
@@ -72,10 +72,21 @@ writeShellApplication {
         for p in /etc/postgresql/postgresql.conf /etc/postgresql/pg_hba.conf \
           /etc/postgresql-custom/supautils.conf /etc/postgresql-custom/wal-g.conf \
           /usr/lib/postgresql/bin/pgsodium_getkey.sh /usr/local/bin/docker-entrypoint.sh \
+          /usr/local/bin/pgctld \
           /docker-entrypoint-initdb.d/init-scripts/00-schema.sql \
           /docker-entrypoint-initdb.d/migrations/00-extension.sql \
           /var/lib/postgresql/data /var/run/postgresql /usr/lib/groonga/plugins; do
           if [ -e "$p" ]; then echo "present $p"; else echo "MISSING $p"; fi
+        done
+        echo "--- multigres tools"
+        command -v pgctld pgbackrest || true
+        echo "--- modes and owners"
+        for p in /etc/postgresql /etc/postgresql-custom /etc/pgctld-custom /docker-entrypoint-initdb.d; do
+          [ -e "$p" ] && find "$p" -exec stat -c "%a %U:%G %n" {} +
+        done | sort -k3
+        for p in /usr/lib/postgresql /usr/lib/postgresql/bin /usr/share/postgresql /var/lib/postgresql \
+          /var/lib/postgresql/data /run/postgresql /var/log/postgresql /home/postgres /tmp; do
+          [ -e "$p" ] && stat -c "%a %U:%G %n" "$p"
         done
         echo "--- postgresql.conf (non-comment)"
         grep -v -E "^[[:space:]]*(#|$)" /etc/postgresql/postgresql.conf | sort
@@ -83,11 +94,11 @@ writeShellApplication {
         grep -v -E "^[[:space:]]*(#|$)" /etc/postgresql-custom/supautils.conf | sort
         echo "--- initdb.d file list"
         cd /docker-entrypoint-initdb.d && find . -type f | sort
-      ' > "$2" 2>&1 || true
+      ' > "$2" 2>&1 || { echo "probe command failed on $1" >&2; DIFFS=$((DIFFS + 1)); }
     }
     probe "$A" "$WORK/a.probe"
     probe "$B" "$WORK/b.probe"
-    compare "runtime probe (pg version, users, extensions, key paths, configs, initdb.d)" "$WORK/a.probe" "$WORK/b.probe"
+    compare "runtime probe (pg version, users, extensions, key paths, modes, configs, initdb.d)" "$WORK/a.probe" "$WORK/b.probe"
 
     echo
     echo "image size (bytes): dockerfile $(docker image inspect -f '{{.Size}}' "$A"), nix $(docker image inspect -f '{{.Size}}' "$B")"

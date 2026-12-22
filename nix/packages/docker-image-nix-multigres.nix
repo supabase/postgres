@@ -218,7 +218,7 @@ dockerTools.streamLayeredImage {
       Retries = 3;
     };
     Env = [
-      "PATH=/nix/var/nix/profiles/default/bin:/usr/lib/postgresql/bin:/usr/local/bin:/usr/bin:/bin"
+      "PATH=/nix/var/nix/profiles/default/bin:/usr/lib/postgresql/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
       "PGDATA=/var/lib/postgresql/data"
       "POSTGRES_HOST=/var/run/postgresql"
       "POSTGRES_USER=supabase_admin"
