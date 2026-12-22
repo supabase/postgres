@@ -7,7 +7,6 @@
 }:
 let
   cfg = config.supabase.services.fail2ban;
-  # Cloudflare WARP ranges used by Supabase, never ban them
   cloudflareIgnoreIps = [
     "104.30.172.213/32"
     "104.30.172.214/32"
@@ -61,7 +60,6 @@ let
     journalmatch = _SYSTEMD_UNIT=pgbouncer.service
   '';
 
-  # The filters shipped by fail2ban, plus the Supabase ones
   filterDir = pkgs.runCommand "fail2ban-filter.d" { } ''
     mkdir -p $out
     cp -r ${fail2banPackage}/etc/fail2ban/filter.d/. $out/
@@ -72,26 +70,11 @@ let
 in
 {
   imports = [
-    # We use a dummmy sshd module to workaround this error when importing "/services/networking/ssh/sshd.nix":
-    #   error: The option `users' in module `/nix/store/...-source/nix/modules'
-    #   would be a parent of the following options, but its type `attribute set' does not support nested options.
-    #   - option(s) with prefix `users.users' in module `/nix/store/...-source/nixos/modules/services/networking/ssh/sshd.nix'
-    # FIXME: it would be better to rely on userborn in system-manager:
-    # https://github.com/numtide/system-manager/pull/266
+    # Stub for the options sshd.nix declares; the real module breaks on `users` (FIXME: userborn, system-manager#266)
     ./dummy-sshd.nix
   ]
   ++ map (path: nixosModulesPath + path) [
-    # "/config/console.nix"
-    # "/config/shells-environment.nix"
-    # "/config/system-path.nix"
-    # "/programs/i3lock.nix"
-    # "/programs/ssh.nix"
-    # "/security/pam.nix"
-    # "/services/networking/firewall.nix"
-    # "/services/networking/ssh/sshd.nix"
     "/services/security/fail2ban.nix"
-    # "/system/boot/kernel.nix" # ERROR: The option `boot' in module `/nix/store/...-source/nix/modules/upstream/nixpkgs'
-    # would be a parent of the following options, but its type `raw value' does not support nested options.
   ];
 
   options = {
@@ -104,14 +87,11 @@ in
     services.fail2ban = {
       enable = true;
       bantime = "3600";
-      # The ban actions call nft, which the OS nftables service also provides.
       packageFirewall = pkgs.nftables;
       banaction = "nftables-multiport";
       banaction-allports = "nftables-allports";
-      # Added to the loopback ranges set by the nixpkgs module.
       ignoreIP = cloudflareIgnoreIps;
       jails = {
-        # Read sshd logs from journald, and match more failure patterns
         sshd = {
           settings = {
             enabled = true;
@@ -133,11 +113,8 @@ in
     };
 
     environment.etc = {
-      # The nixpkgs module links these two directories with a *.conf glob, which
-      # system-manager does not expand, and it cannot mix a directory link with
-      # single files in it. Provide complete directories instead.
-      # The postgresql jail lives in its own jail.d file, as in the previous Ansible
-      # setup: the platform init script at instance boot expects this file to exist.
+      # system-manager cannot expand the nixpkgs *.conf globs, so provide whole directories
+      # The platform init script expects this file to exist, as before
       "fail2ban/jail.d/postgresql.conf".text = ''
         [postgresql]
         enabled = true
@@ -157,15 +134,12 @@ in
       wantedBy = lib.mkForce [
         "system-manager.target"
       ];
-      # The nftables ban actions need the nftables service to be up first.
-      # nftables.service is provided by the host OS, not by system-manager.
+      # nftables.service comes from the host OS
       after = [ "nftables.service" ];
       wants = [ "nftables.service" ];
-      # Let the group access the fail2ban socket (fail2ban-client without root).
-      # The socket is created shortly after the daemon starts, hence the sleep.
+      # The socket appears shortly after start, hence the sleep
       serviceConfig = {
-        # The nixpkgs module takes these from the unit file shipped in the package
-        # through systemd.packages, which system-manager does not support.
+        # nixpkgs reads these via systemd.packages, which system-manager lacks
         Type = "simple";
         ExecStart = "${fail2banPackage}/bin/fail2ban-server -xf start";
         ExecStop = "${fail2banPackage}/bin/fail2ban-client stop";

@@ -183,8 +183,7 @@
       become: yes
       register: fail2ban_checks
       shell: |
-        # fail2ban 1.1 refuses to start without the postgresql jail log file; the
-        # instance init script creates it at boot, so create (and remove) it here.
+        # fail2ban 1.1 needs the jail log file, which the init script creates at boot
         created_log=false
         if [ ! -e /var/log/postgresql/auth-failures.csv ]; then
           install -d -o postgres -g postgres -m 1775 /var/log/postgresql
@@ -199,7 +198,6 @@
         if [ "$created_log" = true ]; then
           rm -f /var/log/postgresql/auth-failures.csv
         fi
-        # Diagnostics: the audit baseline expects nftables to be running here
         systemctl is-active nftables.service || true
         systemctl status nftables.service --no-pager || true
         journalctl -u nftables.service --no-pager -n 20 || true

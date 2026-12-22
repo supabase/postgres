@@ -1,33 +1,23 @@
 ---
-# system-manager applies the declarative system configuration defined in
-# nix/systemModules (fail2ban, ...). In an image build the configuration is
-# prebuilt and passed as a store path in nix_store_paths. In the Docker based
-# tests (ansible/tests) the flake is mounted at /flake and built on the fly.
+# Image builds use the prebuilt nix_store_paths; the Docker tests build /flake on the fly.
 - name: Deploy system manager from the prebuilt store paths
   ansible.builtin.shell: |
     set -o errexit
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
     cd /tmp
-    # The store paths are not in the local store yet, fetch them from the binary cache
     nix-store --realise \
       {{ nix_store_paths['system-manager'] }} \
       {{ nix_store_paths['system-config'] }}
     echo "vm.swappiness before system-manager: $(sysctl -n vm.swappiness)"
     echo "tuned profile: $(tuned-adm active 2>&1 || true)"
     ls -la /etc/tuned/profiles/postgresql/ 2>&1 || true
-    # Like the previous Ansible setup, leave fail2ban installed but disabled in the
-    # image, as the audit baseline expects. Do this before pre-populate: disabling
-    # afterwards removes the /etc/systemd/system/fail2ban.service link that
-    # system-manager creates, and systemd falls back to the apt unit.
+    # Disable before pre-populate: doing it after removes the unit link system-manager made
     systemctl disable fail2ban.service
-    # Put the files and systemd units in place, but do not start any service
-    # while the image is being built.
+    # Files and units only, no service is started during the image build
     {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
       --store-path {{ nix_store_paths['system-config'] }}
     systemctl daemon-reload
-    # system-manager links these into the nix store; the audit baseline expects a
-    # regular 0644 jail.local, and the platform init script edits jail.d/postgresql.conf 
-    # (see audit-specs/baselines/*/files-security.yml).
+    # The audit baseline expects regular files, not store symlinks
     for f in /etc/fail2ban/jail.local /etc/fail2ban/jail.d/postgresql.conf; do
       ls -la "$f"
       if [ -L "$f" ]; then
@@ -39,8 +29,7 @@
     done
     ls -la /etc/systemd/system/fail2ban.service /etc/systemd/system/fail2ban.service.d 2>&1 || true
     if [ ! -e /etc/systemd/system/fail2ban.service ]; then
-      # system-manager did not provide the unit, so the apt one is in use: keep the
-      # override of the previous Ansible setup (start after nftables, socket mode).
+      # No system-manager unit: keep the previous drop-in for the apt one
       install -d -m 0700 -o root -g root /etc/systemd/system/fail2ban.service.d
       printf '%s\n' '[Unit]' 'After=nftables.service' 'Wants=nftables.service' '' '[Service]' \
         'ExecStartPost=/bin/bash -c "sleep 5 && chmod g+w /var/run/fail2ban/fail2ban.sock"' \
@@ -48,9 +37,7 @@
       systemctl daemon-reload
     fi
     systemctl cat fail2ban.service
-    # system-manager enables the unit through system-manager.target; the image keeps
-    # fail2ban disabled (audit baseline), so drop only the .wants link, the unit
-    # keeps its [Install] section and can still be enabled later.
+    # The image keeps fail2ban disabled: drop only the .wants link
     find /etc/systemd/system -path '*.wants/fail2ban.service' -print -delete
     systemctl daemon-reload
     systemctl is-enabled fail2ban.service || true

@@ -38,8 +38,7 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
     system-manager.inputs.nixpkgs.follows = "nixpkgs";
-    # FIXME: remove custom branch when this PR is merged:
-    # https://github.com/numtide/system-manager/pull/266
+    # FIXME: drop the branch once numtide/system-manager#266 is merged
     system-manager.url = "github:numtide/system-manager/users";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
