@@ -104,7 +104,7 @@ dockerTools.streamLayeredImage {
     } root/wal_change_ownership.sh
 
     chown -R ${toString postgresUid}:${toString postgresGid} etc/postgresql etc/postgresql-custom usr/lib/postgresql usr/share/postgresql \
-      var/lib/postgresql run/postgresql home/postgres
+      var/lib/postgresql run/postgresql home/postgres${lib.optionalString isOrioledb " docker-entrypoint-initdb.d/init-scripts/00-pre-init.sql"}
     chmod 2755 var/lib/postgresql var/lib/postgresql/data
   '';
 
