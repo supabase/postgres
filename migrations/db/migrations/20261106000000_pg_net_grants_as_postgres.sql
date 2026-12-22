@@ -203,6 +203,9 @@ begin
 end;
 $$;
 
+-- The drop above also removed the comment from 00000000000003-post-setup.sql.
+comment on function extensions.grant_pg_net_access() is 'Grants access to pg_net';
+
 -- Fires on ALTER EXTENSION too: an extension update can drop and recreate a function, which loses
 -- every grant on it, and the routine grants it again.
 create event trigger issue_pg_net_access
