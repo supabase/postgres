@@ -95,7 +95,8 @@ jobs:
           DEBUG="supabase-postgres-nix:${NAME}-debug"
           docker run -d --name "debug-target-${NAME}" -e POSTGRES_PASSWORD=postgres "$BASE"
           dbg() { docker run --rm -e PGPASSWORD=postgres --entrypoint "$1" --pid="container:debug-target-${NAME}" --network="container:debug-target-${NAME}" --cap-add=SYS_PTRACE "$DEBUG" "${@:2}"; }
-          for tool in strace gdb perf lsof; do dbg "$tool" --version; done
+          for tool in strace gdb perf; do dbg "$tool" --version; done
+          dbg sh -c 'command -v lsof'
           dbg ip -br addr
           dbg ps aux
           # timeout kills strace after 3s: exit 124 means it attached
