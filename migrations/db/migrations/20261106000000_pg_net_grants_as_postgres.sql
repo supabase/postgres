@@ -27,10 +27,7 @@
 --   - restore: the dump brings back the old grants, so this file runs after it and converts them
 --     to the required privileges post restore.
 
--- CASCADE: No legitimate object depends on it, so the dependents are dropped with it.
-drop function if exists extensions.apply_pg_net_grants() cascade;
-
-create function extensions.apply_pg_net_grants()
+create or replace function extensions.apply_pg_net_grants()
     returns void
     language plpgsql
     set search_path to pg_catalog, pg_temp
@@ -176,11 +173,6 @@ revoke execute on function extensions.apply_pg_net_grants() from public, postgre
 -- The event trigger used to grant the five roles itself, with the argument lists of http_get and
 -- http_post spelled out. Now it calls the routine. The routine does not catch errors, so a failure
 -- aborts the CREATE or ALTER EXTENSION.
--- Same as above: a function with this name made by postgres would keep its owner under CREATE OR
--- REPLACE. Not CASCADE here, because that would prevent detecting the errors mentioned above. The
--- event trigger depends on the function, so it is dropped first, and created again below.
-drop event trigger if exists issue_pg_net_access;
-drop function if exists extensions.grant_pg_net_access();
 create or replace function extensions.grant_pg_net_access()
     returns event_trigger
     language plpgsql
@@ -203,11 +195,9 @@ begin
 end;
 $$;
 
--- The drop above also removed the comment from 00000000000003-post-setup.sql.
-comment on function extensions.grant_pg_net_access() is 'Grants access to pg_net';
-
 -- Fires on ALTER EXTENSION too: an extension update can drop and recreate a function, which loses
 -- every grant on it, and the routine grants it again.
+drop event trigger if exists issue_pg_net_access;
 create event trigger issue_pg_net_access
     on ddl_command_end
     when tag in ('CREATE EXTENSION', 'ALTER EXTENSION')
