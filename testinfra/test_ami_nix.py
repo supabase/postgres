@@ -1991,3 +1991,43 @@ def test_supa_tripwire_installed(host):
     assert enabled["succeeded"], (
         f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
     )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param("bash -lc 'command -v nix'", id="login-shell"),
+        pytest.param("command -v nix", id="non-interactive-ssh"),
+        pytest.param("sudo sh -c 'command -v nix'", id="sudo"),
+        pytest.param("sudo -u postgres sh -c 'command -v nix'", id="sudo-postgres"),
+    ],
+)
+def test_nix_is_on_path(host, command):
+    """Whoever debugs a box can run nix however they got in."""
+    result = run_ssh_command(host["ssh"], command)
+    assert result["succeeded"], (
+        f"nix not found by `{command}`.\nstdout: {result['stdout']}\nstderr: {result['stderr']}"
+    )
+
+
+def test_nix_debug_defaults(host):
+    """nix.conf and the pinned registry give `nix run nixpkgs#x` and `nix-shell -p x` a working setup."""
+    ssh = host["ssh"]
+
+    features = run_ssh_command(ssh, "nix config show experimental-features")
+    assert "flakes" in features["stdout"] and "nix-command" in features["stdout"], (
+        features
+    )
+
+    nix_path = run_ssh_command(ssh, "nix config show nix-path")
+    assert "nixpkgs=flake:nixpkgs" in nix_path["stdout"], nix_path
+
+    registry = run_ssh_command(ssh, "nix registry list")
+    assert registry["succeeded"], registry
+    assert any(
+        line.split()[:2] == ["system", "flake:nixpkgs"]
+        for line in registry["stdout"].splitlines()
+    ), f"nixpkgs is not pinned in the system registry:\n{registry['stdout']}"
+
+    channels = run_ssh_command(ssh, "sudo test ! -s /root/.nix-channels")
+    assert channels["succeeded"], "a nix channel is configured"
