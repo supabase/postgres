@@ -190,26 +190,33 @@
                   // extraArgs version
                 )
               );
+            # same image plus the debug tools layer, exposed as <name>-debug
+            withDebug =
+              images:
+              images
+              // lib.mapAttrs' (n: img: lib.nameValuePair "${n}-debug" (img.override { debug = true; })) images;
           in
-          mkImages "docker-image-nix-" ./docker-image-nix.nix
-            [
-              "15"
-              "17"
-              "orioledb-17"
-            ]
-            (version: {
-              psql = self'.packages."psql_${version}/bin";
-            })
-          //
-            mkImages "docker-image-nix-multigres-" ./docker-image-nix-multigres.nix
+          withDebug (
+            mkImages "docker-image-nix-" ./docker-image-nix.nix
               [
+                "15"
                 "17"
                 "orioledb-17"
               ]
               (version: {
-                psql = self'.packages."psql_${version}_slim/bin";
-                inherit (self'.packages) pg-backrest pg-activity pgctld;
+                psql = self'.packages."psql_${version}/bin";
               })
+            //
+              mkImages "docker-image-nix-multigres-" ./docker-image-nix-multigres.nix
+                [
+                  "17"
+                  "orioledb-17"
+                ]
+                (version: {
+                  psql = self'.packages."psql_${version}_slim/bin";
+                  inherit (self'.packages) pg-backrest pg-activity pgctld;
+                })
+          )
         )
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {

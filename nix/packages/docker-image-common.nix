@@ -12,6 +12,13 @@
   gnused,
   curl,
   tzdata,
+  strace,
+  gdb,
+  perf,
+  procps,
+  less,
+  lsof,
+  iproute2,
 }:
 let
   root = ../..;
@@ -33,6 +40,17 @@ in
     gnugrep
     gnused
     curl
+  ];
+
+  # extra layer of the -debug image variants; psql and the pg_* client tools are already in the profile
+  debugContents = [
+    strace
+    gdb
+    perf
+    procps
+    less
+    lsof
+    iproute2
   ];
 
   mkProfile =

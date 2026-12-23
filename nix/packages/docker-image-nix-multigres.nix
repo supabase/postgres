@@ -18,6 +18,7 @@
   sourceRev,
   nixpkgsRev,
   version, # "17" | "orioledb-17"
+  debug ? false, # add common.debugContents and tag the image "multigres-<version>-debug"
 }:
 let
   inherit (common) root;
@@ -75,16 +76,17 @@ let
     procps
     openssh
   ]
-  ++ common.baseContents;
+  ++ common.baseContents
+  ++ lib.optionals debug common.debugContents;
 
   sbom = mkSbom {
-    name = "supabase-postgres-nix-multigres-${version}";
+    name = "supabase-postgres-nix-multigres-${version}${lib.optionalString debug "-debug"}";
     roots = imageContents ++ [ profile ];
   };
 in
 dockerTools.streamLayeredImage {
   name = "supabase-postgres-nix";
-  tag = "multigres-${version}";
+  tag = "multigres-${version}${lib.optionalString debug "-debug"}";
   maxLayers = 100;
 
   contents = imageContents;
