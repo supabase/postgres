@@ -2031,3 +2031,17 @@ def test_nix_debug_defaults(host):
 
     channels = run_ssh_command(ssh, "sudo test ! -s /root/.nix-channels")
     assert channels["succeeded"], "a nix channel is configured"
+
+
+def test_shell_defaults(host):
+    """Interactive shells get the colors, readline and vim defaults baked into the image."""
+    ssh = host["ssh"]
+
+    alias = run_ssh_command(ssh, "bash -lic 'alias ll'")
+    assert alias["succeeded"], alias
+
+    readline = run_ssh_command(ssh, "bash -ic 'bind -v' | grep completion-ignore-case")
+    assert readline["succeeded"] and readline["stdout"].strip().endswith("on"), readline
+
+    vimrc = run_ssh_command(ssh, "grep -qx 'set mouse=' /etc/vim/vimrc.local")
+    assert vimrc["succeeded"], "vim defaults are missing"

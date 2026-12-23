@@ -208,6 +208,28 @@
         owner: "root"
         group: "root"
 
+    - name: shell defaults for interactive logins (colors, aliases, less, EDITOR)
+      ansible.builtin.copy:
+        src: "files/shell_defaults/shell-defaults.sh"
+        dest: /etc/profile.d/14-shell-defaults.sh
+        mode: "0644"
+        owner: "root"
+        group: "root"
+
+    - name: readline defaults (completion and history search)
+      ansible.builtin.blockinfile:
+        path: /etc/inputrc
+        marker: "# {mark} MANAGED BLOCK: shell defaults"
+        block: "{{ lookup('ansible.builtin.file', playbook_dir + '/files/shell_defaults/inputrc') }}"
+
+    - name: vim defaults
+      ansible.builtin.copy:
+        src: "files/shell_defaults/vimrc.local"
+        dest: /etc/vim/vimrc.local
+        mode: "0644"
+        owner: "root"
+        group: "root"
+
 - name: set hosts file
   when: stage2
   ansible.builtin.copy:
