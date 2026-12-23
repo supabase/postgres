@@ -14,23 +14,37 @@ if ! command -v bsdtar >/dev/null 2>&1; then
 fi
 
 cd /
+MASKED="./etc/fstab ./boot/grub/grub.cfg ./etc/hostname ./etc/.updated ./etc/netplan/50-cloud-init.yaml ./etc/sudoers.d/90-cloud-init-users ./etc/supabase-release ./etc/shadow ./etc/shadow- ./home/ubuntu/.ssh/authorized_keys"
+set --
+for f in $MASKED; do set -- "$@" --exclude="$f"; done
+mask() {
+	sed -E \
+		-e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-F]{4}-[0-9A-F]{4}/UUID/g' \
+		-e 's/([0-9a-f]{2}:){5}[0-9a-f]{2}/MAC/g' \
+		-e 's/ip-[0-9]+-[0-9]+-[0-9]+-[0-9]+|^[0-9a-f]{12}$/HOST/' \
+		-e 's/TIMESTAMP_NSEC=[0-9]+/TIMESTAMP_NSEC=N/' \
+		-e 's/ on [A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9:]{8} \+0000$/ on DATE/' \
+		-e 's/-g[0-9a-f]{12}$/-gSHA/' \
+		-e 's/^([^:]*:)\$[^:]*:/\1HASH:/' \
+		-e 's/^([^:]*:[^:]*:)[0-9]+:/\1N:/' \
+		-e 's/^(ssh-[a-z0-9]+) [A-Za-z0-9+\/=]+/\1 KEY/'
+}
 {
 	bsdtar --format=mtree \
 		--options='!all,type,mode,uid,gid,sha256digest,link' \
 		--exclude=./dev --exclude=./proc --exclude=./run --exclude=./sys --exclude=./tmp --exclude=./var/log --exclude=./data \
 		--exclude='./etc/ssh/ssh_host_*' --exclude=./etc/machine-id --exclude=./nix/store/.links \
-		--exclude=./etc/fstab --exclude=./boot/grub/grub.cfg --exclude='./boot/initrd.img-*' \
-		-cf - . 2>/dev/null |
-		sed -E '\#^\./(etc/hostname|etc/\.updated|home/ubuntu/\.ssh/authorized_keys) #s/ sha256digest=[0-9a-f]+//'
+		--exclude='./boot/initrd.img-*' "$@" \
+		-cf - . 2>/dev/null
 	for f in ./boot/initrd.img-*; do
 		[ -f "$f" ] || continue
 		h=$(lsinitramfs "$f" | sort | sha256sum | cut -d' ' -f1)
 		echo "$f type=file listing-hash sha256digest=$h"
 	done
-	for f in ./etc/fstab ./boot/grub/grub.cfg; do
+	for f in $MASKED; do
 		[ -f "$f" ] || continue
-		h=$(sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-F]{4}-[0-9A-F]{4}/UUID/g' "$f" | sha256sum | cut -d' ' -f1)
-		echo "$f type=file uuid-normalized sha256digest=$h"
+		h=$(mask <"$f" | sha256sum | cut -d' ' -f1)
+		echo "$f $(stat -c 'mode=%a uid=%u gid=%g' "$f") type=file masked sha256digest=$h"
 	done
 } | sort
 
