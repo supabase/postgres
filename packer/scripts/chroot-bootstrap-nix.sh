@@ -87,18 +87,13 @@ function install_initial_packages {
 	fi
 }
 
-function setup_apparmor {
-	# Copy apparmor profiles
-	cp -rv /tmp/apparmor_profiles/* /etc/apparmor.d/
-}
-
 function setup_grub {
 	cat >/etc/default/grub <<-EOF
 		GRUB_DEFAULT=0
 		GRUB_TIMEOUT=0
 		GRUB_TIMEOUT_STYLE="hidden"
 		GRUB_DISTRIBUTOR="Supabase postgresql"
-		GRUB_CMDLINE_LINUX_DEFAULT="nomodeset console=tty1 console=ttyS0 ipv6.disable=0 transparent_hugepage=never"
+		GRUB_CMDLINE_LINUX_DEFAULT="nomodeset console=tty1 console=ttyS0 ipv6.disable=0"
 	EOF
 
 	if [[ $ARCH == arm64 ]]; then
@@ -180,7 +175,6 @@ install_initial_packages
 setup_locale
 setup_postgesql_env
 setup_grub
-setup_apparmor
 setup_hostname
 create_admin_account
 set_default_target

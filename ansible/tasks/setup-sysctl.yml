@@ -1,0 +1,28 @@
+- name: Load nf_conntrack at boot
+  ansible.builtin.copy:
+    content: |
+      # Load this before systemd-sysctl runs, so the nf_conntrack settings in /etc/sysctl.d can be applied.
+      nf_conntrack
+    dest: /etc/modules-load.d/nf_conntrack.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the kernel settings
+  ansible.builtin.copy:
+    src: files/sysctl.d/90-supabase.conf
+    dest: /etc/sysctl.d/90-supabase.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+# The supascan check in stage 2 reads these settings from the running kernel.
+# Restart the same units that apply them at boot.
+- name: Apply the kernel settings now
+  when: stage2
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+  loop:
+    - systemd-modules-load
+    - systemd-sysctl

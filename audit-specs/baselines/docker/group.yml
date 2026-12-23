@@ -1,0 +1,10 @@
+# Group baseline for Docker images
+# Exact IDs are checked only for groups pinned during build
+group:
+  # PostgreSQL ecosystem
+  postgres:
+    exists: true
+    gid: 101
+  wal-g:
+    exists: true
+    gid: 102

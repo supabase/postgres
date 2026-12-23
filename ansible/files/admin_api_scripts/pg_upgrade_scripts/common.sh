@@ -6,9 +6,6 @@
 #staging/prod
 REPORTING_PROJECT_REF="ihmaxnjpcccasmrbkpvo"
 
-#localdev
-#REPORTING_PROJECT_REF="ditigwgjchkdxjxijzza"
-
 REPORTING_CREDENTIALS_FILE="/root/upgrade-reporting-credentials"
 
 REPORTING_ANON_KEY=""
@@ -147,6 +144,91 @@ function conninfo_for_db {
 	printf "dbname='%s'" "$d"
 }
 
+# Filter (stdin -> stdout) hiding encrypted passwords. pg_upgrade logs contain
+# the pg_dumpall --globals-only output, e.g.:
+#   ALTER ROLE "x" WITH ... LOGIN PASSWORD 'SCRAM-SHA-256$4096:salt$stored:server';
+# which becomes:
+#   ALTER ROLE "x" WITH ... LOGIN PASSWORD 'REDACTED';
+# A second rule masks any stray SCRAM verifier appearing outside a PASSWORD clause.
+function redact_passwords {
+	sed -E \
+		-e "s/( [Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd] )'[^']*'/\1'REDACTED'/g" \
+		-e "s/SCRAM-SHA-256\\\$[0-9]+:[A-Za-z0-9+\/=]+\\\$[A-Za-z0-9+\/=]+:[A-Za-z0-9+\/=]+/REDACTED/g"
+}
+
+# Append a pg_upgrade output file to a destination file (normally the script's
+# log file, which ship_logs later POSTs in a single request).
+#
+# Usage: append_output_file <label> <file> <dest>
+#
+# To avoid edge cases where pg_upgrade log outputs are very big files, we want
+# to truncate the bigger files, finding that the 200 first plus the 200 last
+# lines are giving most probably the more usefull information.
+#
+# There a 3 cases where the file is empty, complete or truncated:
+#   - empty file:      "<label>: <file> (empty)"
+#   - up to 400 lines: "<label>: <file> (full content)"
+#   - over 400 lines:  "<label>: <file> (truncated to head 400 + tail 400)"
+function append_output_file {
+	local label=$1 file=$2 dest=$3
+	local max_lines=400 head_lines=200 tail_lines=200
+	local nb_lines
+
+	if [ ! -f "$file" ]; then
+		return 0
+	fi
+
+	if [ ! -s "$file" ]; then
+		log "${label}: ${file} (empty)"
+		return 0
+	fi
+
+	nb_lines=$(wc -l <"$file" | tr -d ' ')
+
+	if ((nb_lines <= max_lines)); then
+		log "${label}: ${file} (full content)"
+		redact_passwords <"$file" >>"$dest" 2>/dev/null || true
+	else
+		log "${label}: ${file} (truncated to head ${head_lines} + tail ${tail_lines})"
+		{
+			head -n "$head_lines" "$file"
+			echo "[... file too big, truncated to first ${head_lines} lines + last ${tail_lines} lines ...]"
+			tail -n "$tail_lines" "$file"
+		} | redact_passwords >>"$dest" 2>/dev/null || true
+	fi
+}
+
+# Dump on stdout the diagnostics explaining why PostgreSQL did not start:
+# systemctl status, last 200 lines of journalctl, postgresql.log and
+# postgresql.csv. Callers run with stdout going to their $LOG_FILE, so the
+# output is shipped by ship_logs. Never fails (best effort), and passwords are
+# redacted.
+#
+# Usage: log_postgres_start_diagnostics
+function log_postgres_start_diagnostics {
+	local n=200 f
+
+	log "PostgreSQL failed to start: collecting diagnostics"
+
+	log "--- systemctl status postgresql.service ---"
+	systemctl status postgresql.service --no-pager --full 2>&1 | redact_passwords || true
+
+	log "--- journalctl -xeu postgresql.service (last ${n} lines) ---"
+	journalctl -xeu postgresql.service --no-pager -n "$n" 2>&1 | redact_passwords || true
+
+	for f in /var/log/postgresql/postgresql.log /var/log/postgresql/postgresql.csv; do
+		if [ -f "$f" ]; then
+			log "--- ${f} (last ${n} lines) ---"
+			tail -n "$n" "$f" 2>&1 | redact_passwords || true
+		else
+			log "--- ${f}: not found ---"
+		fi
+	done
+
+	log "--- end of PostgreSQL diagnostics ---"
+	return 0
+}
+
 function ship_logs {
 	LOG_FILE=$1
 
@@ -168,7 +250,11 @@ function ship_logs {
 	HOSTNAME=$(hostname)
 	DERIVED_REF="${HOSTNAME##*-}"
 
+	# we only ship the last megabyte of the log file
+
+	# redact again as a safety net: the log also holds the script's own stdout/stderr
 	tail -c 1048576 "${LOG_FILE}" |
+		redact_passwords |
 		jq -Rs --arg ref "${DERIVED_REF}" --arg step completion '{ref: $ref, step: $step, content: .}' |
 		curl -sf --max-time 60 -X POST "https://${REPORTING_PROJECT_REF}.supabase.co/rest/v1/error_logs" \
 			-H "apikey: ${REPORTING_ANON_KEY}" \

@@ -29,27 +29,27 @@ adminapi_artifacts:
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-api/v{{ adminapi_release }}/supabase-admin-api_{{ adminapi_release }}_linux_arm64.tar.gz"
     checksum: sha256:9d679c0dee6d656da6a28acaefec2a0ab3d2ebeca7f7da8b34dfcc591c98a9ae
-adminmgr_release: 0.50.2
+adminmgr_release: 0.50.3
 adminmgr_artifacts:
   amd64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_amd64.tar.gz"
-    checksum: sha256:3e4e71fc54d10e661597bd6bbbf64068e2ad30090f187f5c6e05d25b07c17388
+    checksum: sha256:91ac28c74808a5db4cdfaafb5d1027b2e5d0b4edb467bab73e3e4e9273ec2367
   arm64:
     url: "https://supabase-public-artifacts-bucket.s3.amazonaws.com/admin-mgr/v{{ adminmgr_release }}/admin-mgr_{{ adminmgr_release }}_linux_arm64.tar.gz"
-    checksum: sha256:03c7ac20600e1040b484f289dd892a4f72cba8e949a96afa5030b4b9fb3f4273
+    checksum: sha256:906c3a4367bdf47fb53856215db64842f211aa541a0699ec630d16ccc118cc25
 supa_tripwire_release: 0.3.0
 supa_tripwire_sha256:
   amd64: 34ae45b30fb9643de35053e16b5afab2cec4e120e8ebdb7a45e0dcb7e2e43333
   arm64: 114ae6925e1fef0776e7341d04f34a6ea0cf8182e85a17dcc2688e68dc28bbf1
 # renovate: datasource=github-tags packageName=aws/aws-cli
-aws_cli_release: 2.23.11
+aws_cli_release: 2.44.0
 aws_cli_artifacts:
   amd64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-x86_64-{{ aws_cli_release }}.zip"
-    checksum: sha256:d9cad44c58bbf5f43cfccd291d688d5297356608aeaa487ce65c4ac81251f4c7
+    checksum: sha256:69a1b056e16e7900df1995097187c658e3ecc4230f69592933537e4e027baade
   arm64:
     url: "https://awscli.amazonaws.com/awscli-exe-linux-aarch64-{{ aws_cli_release }}.zip"
-    checksum: sha256:21e74a95c28ba2c9a55e6af215484ab4028500c8dc98b7188a2c9854ba116e8f
+    checksum: sha256:2fbfc895601ef6c136a4d21e36e866334103377251f773a3d3303b64e7024450
 # renovate: datasource=github-releases packageName=envoyproxy/envoy
 envoy_release: 1.40.2
 envoy_artifacts:
@@ -71,15 +71,15 @@ kong_artifacts:
   arm64:
     url: "https://packages.konghq.com/public/gateway-28/deb/ubuntu/pool/focal/main/k/ko/kong_{{kong_release}}/kong_{{ kong_release }}_arm64.deb"
     checksum: sha256:b6d7abb3f14ff2f8e6e5a19b9f385cd3856984db238bf738d6f23bc41ae2b386
-# renovate: datasource=github-releases packageName=supabase/auth
-gotrue_release: 2.197.0
+# renovate: datasource=github-releases packageName=supabase/auth depType=no-wait
+gotrue_release: 2.200.0
 gotrue_artifacts:
   amd64:
     url: "https://github.com/supabase/auth/releases/download/v{{ gotrue_release }}/auth-v{{ gotrue_release }}-x86.tar.gz"
-    checksum: sha256:9daff5d1939c3142a1586e435e6e2a7a2f71534ec40ff1b196b59b83ad5678f3
+    checksum: sha256:84447339cac18d6932a2fb849e021056c9e0a8a74a65c433cde9af16851dafe1
   arm64:
     url: "https://github.com/supabase/auth/releases/download/v{{ gotrue_release }}/auth-v{{ gotrue_release }}-arm64.tar.gz"
-    checksum: sha256:b129d0b32520a975a4f0576eb1b7836b82043997d2d021676ff24cec54eb5381
+    checksum: sha256:8f0445af13377c0c9e691dd74fa9488316edf66767f2937427c962763f894a18
 mint_cli_release: 0.1.0
 mint_cli_artifacts:
   amd64:
@@ -88,15 +88,15 @@ mint_cli_artifacts:
   arm64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/mint-cli/v{{ mint_cli_release }}/mint-cli-v{{ mint_cli_release }}-arm64.tar.xz
     checksum: sha256:13040280f8dfe1155b8460d7f35e6a1e04d0167fdf2867678dfb1b117485c581
-# renovate: datasource=github-releases packageName=supabase/postgrest
-postgrest_release: "17.1" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
+# renovate: datasource=github-releases packageName=supabase/postgrest depType=no-wait
+postgrest_release: "17.2" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
 postgrest_artifacts:
   amd64:
     url: "https://github.com/supabase/postgrest/releases/download/v{{ postgrest_release }}/postgrest-v{{ postgrest_release }}-linux-static-x86-64.tar.xz"
-    checksum: sha256:8834b6a02bb9c9219ab695456daf1d2ac8b3498b97e8b16fdf984762f15371d4
+    checksum: sha256:e1b0a8cbe5e6dfa2d2bb6d5eeaa6e802a8df7ed8f6091e0df012cf6a42fd1081
   arm64:
     url: "https://github.com/supabase/postgrest/releases/download/v{{ postgrest_release }}/postgrest-v{{ postgrest_release }}-linux-static-aarch64.tar.xz"
-    checksum: sha256:28732ae16548a76f3145adb5779bd224718334cca9190fd3ee4a28bf20922273
+    checksum: sha256:398548a5053f379f0aa2a94cea32e73590800ac2af0ac7622a3ba1a41f65ca02
   signingkey:
     url: "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
     checksum: sha256:0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
@@ -110,7 +110,7 @@ postgres_exporter_artifacts:
     url: "https://github.com/prometheus-community/postgres_exporter/releases/download/v{{ postgres_exporter_release }}/postgres_exporter-{{ postgres_exporter_release }}.linux-arm64.tar.gz"
     checksum: sha256:29ba62d538b92d39952afe12ee2e1f4401250d678ff4b354ff2752f4321c87a0
 # renovate: datasource=github-releases packageName=saltstack/salt
-salt_release: "3007.14" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
+salt_release: "3007.18" # keep this as an *explicit* string, otherwise gets treated as yaml float which will likely only lead to tears
 salt_artifacts:
   url: https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public
   checksum: sha256:36decef986477acb8ba2a1fc4041bcf9f22229ef6c939d0317c9e36a9d142b34

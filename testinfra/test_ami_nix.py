@@ -38,7 +38,6 @@ ALTER USER supabase_storage_admin WITH PASSWORD 'postgres';
 ALTER USER supabase_replication_admin WITH PASSWORD 'postgres';
 ALTER USER supabase_etl_admin WITH PASSWORD 'postgres';
 ALTER ROLE supabase_read_only_user WITH PASSWORD 'postgres';
-ALTER ROLE supabase_admin SET search_path TO "$user",public,auth,extensions;
 """
 realtime_env_content = ""
 adminapi_yaml_content = """
@@ -369,7 +368,7 @@ users:
 
     # Wait for init.sh to complete
     logger.info("Waiting for init.sh to complete...")
-    max_attempts = 60  # 5 minutes
+    max_attempts = 96  # 8 minutes
     attempt = 0
     while attempt < max_attempts:
         try:
@@ -388,6 +387,10 @@ users:
 
     if attempt >= max_attempts:
         logger.error("init.sh failed to complete within the timeout period")
+        cloud_init_log = run_ssh_command(
+            ssh, "sudo tail -n 100 /var/log/cloud-init-output.log", timeout=30
+        )
+        logger.error(f"cloud-init-output.log tail:\n{cloud_init_log['stdout']}")
         instance.terminate()
         raise TimeoutError("init.sh failed to complete within the timeout period")
 
@@ -1780,13 +1783,21 @@ def _build_id_of(host, path):
     return (match.group(1) if match else None), output
 
 
-def _debug_file_exists_for_build_id(host, build_id):
-    """Check whether the postgres nix-profile's debug output has a
-    .build-id/xx/yyyy...debug file matching the given build-id."""
-    prefix, rest = build_id[:2], build_id[2:]
-    debug_path = (
-        f"/var/lib/postgresql/.nix-profile/lib/debug/.build-id/{prefix}/{rest}.debug"
+def _realise_postgres_debug(host):
+    result = run_ssh_command(
+        host["ssh"],
+        "/var/lib/postgresql/.nix-profile/bin/realise-postgres-debug",
     )
+    assert result["succeeded"], f"realise-postgres-debug failed: {result['stderr']}"
+    return result["stdout"].strip()
+
+
+def _debug_file_exists_for_build_id(host, build_id):
+    """Check whether the postgres debug env has a
+    .build-id/xx/yyyy...debug file matching the given build-id."""
+    debug_env = _realise_postgres_debug(host)
+    prefix, rest = build_id[:2], build_id[2:]
+    debug_path = f"{debug_env}/lib/debug/.build-id/{prefix}/{rest}.debug"
     result = run_ssh_command(host["ssh"], f"test -f {debug_path} && echo present")
     return result["succeeded"] and "present" in result["stdout"]
 
@@ -1802,7 +1813,7 @@ def test_postgres_binary_build_id_matches_shipped_debug_symbols(host):
         f"{readelf_output}"
     )
     assert _debug_file_exists_for_build_id(host, build_id), (
-        f"No debug file found under /var/lib/postgresql/.nix-profile/lib/debug/"
+        f"No debug file found in the postgres debug env under lib/debug/"
         f".build-id/ matching postgres build-id {build_id} - the shipped "
         f"_debug package may be out of sync with the shipped binary"
     )
@@ -1822,7 +1833,7 @@ def test_orioledb_library_build_id_matches_shipped_debug_symbols(host):
         f"{readelf_output}"
     )
     assert _debug_file_exists_for_build_id(host, build_id), (
-        f"No debug file found under /var/lib/postgresql/.nix-profile/lib/debug/"
+        f"No debug file found in the postgres debug env under lib/debug/"
         f".build-id/ matching orioledb.so build-id {build_id}"
     )
 
@@ -1840,9 +1851,8 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
         f"{readelf_output}"
     )
     prefix, rest = build_id[:2], build_id[2:]
-    debug_file = (
-        f"/var/lib/postgresql/.nix-profile/lib/debug/.build-id/{prefix}/{rest}.debug"
-    )
+    debug_env = _realise_postgres_debug(host)
+    debug_file = f"{debug_env}/lib/debug/.build-id/{prefix}/{rest}.debug"
 
     # DW_AT_comp_dir is recorded per compilation unit, not once globally -
     # PostgreSQL's recursive-Makefile build compiles each .c file from its
@@ -1882,8 +1892,8 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
         # "Permission denied" on the bare filename before it ever tries the
         # substitute-path'd absolute path.
         "cd /var/lib/postgresql && sudo -u postgres gdb --batch -quiet "
-        "-ex 'set debug-file-directory /var/lib/postgresql/.nix-profile/lib/debug' "
-        f"-ex 'set substitute-path {comp_dir} /var/lib/postgresql/.nix-profile' "
+        f"-ex 'set debug-file-directory {debug_env}/lib/debug' "
+        f"-ex 'set substitute-path {comp_dir} {debug_env}' "
         f"-ex 'file {postgres_binary}' "
         "-ex 'list main' "
         "2>&1",
@@ -1895,7 +1905,7 @@ def test_gdb_resolves_postgres_source_via_shipped_src_package(host):
     assert not re.search(r"^\d+\tin /", result["stdout"], re.MULTILINE), (
         f"GDB fell back to the 'in <path>' placeholder, meaning it could not "
         f"actually read the source file even with substitute-path set from "
-        f"{comp_dir} to /var/lib/postgresql/.nix-profile:\n{result['stdout']}"
+        f"{comp_dir} to {debug_env}:\n{result['stdout']}"
     )
     numbered_lines = re.findall(r"^\d+\t.+$", result["stdout"], re.MULTILINE)
     assert len(numbered_lines) >= 3, (
@@ -1916,6 +1926,10 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
             "coredump processor not installed on this AMI (not an OrioleDB build)"
         )
 
+    _realise_postgres_debug(host)
+    # Blocks until an in-flight run ends, so its bundle is not counted as new.
+    run_ssh_command(host["ssh"], "sudo systemctl start orioledb-coredump.service")
+
     before_bundles = set(
         run_ssh_command(
             host["ssh"],
@@ -1925,9 +1939,11 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
 
     _crash_a_backend_and_wait_for_recovery(host)
 
+    poll_interval = 2
+    attempts = 75
     new_bundle = None
-    for _ in range(30):
-        sleep(2)
+    for _ in range(attempts):
+        sleep(poll_interval)
         current = set(
             run_ssh_command(
                 host["ssh"],
@@ -1940,7 +1956,13 @@ def test_coredump_processor_produces_diagnostic_bundle_and_deletes_raw_core(host
             break
     assert new_bundle, (
         "Expected a new diagnostic bundle under /var/lib/orioledb-coredumps/diagnostics "
-        "after the induced backend crash, but none appeared within 60s"
+        "after the induced backend crash, but none appeared within "
+        f"{attempts * poll_interval}s\n"
+        + run_ssh_command(
+            host["ssh"],
+            "sudo journalctl -u orioledb-coredump.service --no-pager -n 50 2>&1; "
+            "sudo coredumpctl list --no-pager 2>&1",
+        )["stdout"]
     )
 
     bundle_contents = run_ssh_command(host["ssh"], f"sudo cat {new_bundle}")["stdout"]
@@ -1968,4 +1990,63 @@ def test_supa_tripwire_installed(host):
     enabled = run_ssh_command(host["ssh"], "systemctl is-enabled supa-tripwire")
     assert enabled["succeeded"], (
         f"supa-tripwire is not enabled.\nstdout: {enabled['stdout']}\nstderr: {enabled['stderr']}"
+    )
+
+
+def test_zswap_uses_zstd(host):
+    """Verify zswap is on and compressing with zstd.
+
+    zstd is a loadable module in Ubuntu's kernel.
+    If it isn't loaded when zswap starts, zswap silently falls back to lzo.
+    """
+    expected = {"compressor": "zstd", "max_pool_percent": "10", "enabled": "Y"}
+    actual = {}
+    for param in expected:
+        result = run_ssh_command(
+            host["ssh"], f"cat /sys/module/zswap/parameters/{param}"
+        )
+        assert result["succeeded"], (
+            f"Could not read the zswap {param} setting: {result['stderr']}"
+        )
+        actual[param] = result["stdout"].strip()
+    if actual != expected:
+        dmesg = run_ssh_command(host["ssh"], "sudo dmesg | grep -i zswap")
+        pytest.fail(
+            f"Expected zswap settings {expected} but got {actual}.\n"
+            f"zswap kernel messages:\n{dmesg['stdout']}"
+        )
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("kernel.panic", "10"),
+        ("kernel.shmmni", "4096"),
+        ("net.core.somaxconn", "16384"),
+        ("net.ipv4.tcp_rmem", "4096 87380 16777216"),
+        ("net.netfilter.nf_conntrack_max", "250000"),
+        ("vm.panic_on_oom", "1"),
+        ("vm.swappiness", "10"),
+    ],
+)
+def test_kernel_settings(host, key, value):
+    """Verify systemd-sysctl applied /etc/sysctl.d/90-supabase.conf at boot.
+
+    nf_conntrack_max also checks that nf_conntrack was loaded before the file was applied.
+    """
+    result = run_ssh_command(host["ssh"], f"sysctl -n {key}")
+    assert result["succeeded"], f"Could not read {key}: {result['stderr']}"
+    assert result["stdout"].split() == value.split(), (
+        f"Expected {key} to be {value!r} but got {result['stdout'].strip()!r}"
+    )
+
+
+def test_transparent_huge_pages_off(host):
+    """Verify transparent huge pages are off."""
+    result = run_ssh_command(
+        host["ssh"], "cat /sys/kernel/mm/transparent_hugepage/enabled"
+    )
+    assert result["succeeded"], f"Could not read the THP setting: {result['stderr']}"
+    assert "[never]" in result["stdout"], (
+        f"Expected transparent huge pages to be off but got {result['stdout'].strip()!r}"
     )

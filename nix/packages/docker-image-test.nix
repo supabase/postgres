@@ -2,17 +2,21 @@
   writeShellApplication,
   coreutils,
   gnused,
+  gnutar,
   python3,
   psql_15,
   psql_17,
   psql_orioledb-17,
   pg_regress,
+  supascan,
+  closureInfo,
 }:
 writeShellApplication {
   name = "docker-image-test";
   runtimeInputs = [
     coreutils
     gnused
+    gnutar
     python3
   ];
   text = ''
@@ -300,6 +304,35 @@ writeShellApplication {
         return 1
     }
 
+    # Verify the pinned uid/gid of the postgres and wal-g users with supascan.
+    # The baseline lives in audit-specs/baselines/docker.
+    # supascan is the normal Nix build, so it needs its Nix closure (glibc, goss, ...).
+    # Copy the store paths the image does not already have, in one tar stream.
+    # Run the baseline as root in the container.
+    # Remove what was copied only if the check passed, so a failure can be inspected.
+    verify_user_ids() {
+        local container="$1"
+        local missing=()
+        local dir=/tmp/supascan-baseline
+
+        docker exec -u root "$container" mkdir -p /nix/store "$dir"
+        readarray -t missing < <(comm -23 \
+            <(sort "${closureInfo { rootPaths = [ supascan ]; }}/store-paths") \
+            <(docker exec "$container" find /nix/store -mindepth 1 -maxdepth 1 | sort))
+        if (( ''${#missing[@]} > 0 )); then
+            printf '%s\n' "''${missing[@]#/}" | tar -C / -cf - -T - | docker cp - "$container:/"
+        fi
+        docker cp "$REPO_ROOT/audit-specs/baselines/docker/." "$container:$dir/"
+
+        if ! docker exec -u root "$container" "${supascan}/bin/supascan" validate --verbose "$dir"; then
+            log_error "postgres or wal-g uid/gid does not match the docker baseline"
+            exit 1
+        fi
+
+        docker exec -u root "$container" rm -rf "$dir" "''${missing[@]}"
+        log_info "  ✓ docker baseline passed"
+    }
+
     # Verify pgctld integration for multigres images.
     # Runs a short-lived pgctld cluster in /tmp (separate from the SQL-test postgres).
     # Tests: container user is postgres, /usr/local/bin/pgctld works, pgctld init+start
@@ -326,6 +359,17 @@ writeShellApplication {
             exit 1
         fi
         log_info "  ✓ /usr/local/bin/pgctld exists"
+
+        docker exec "$container" sh -c '
+            cd "$(dirname "$(readlink -f /nix/var/nix/profiles/default/bin/pgctld)")"
+            for f in pgbackrest-archive-wal pgbackrest-restore-wal; do
+                [ -x "$f" ] || exit 1
+            done
+        ' || {
+            log_error "  pgbackrest WAL executables missing beside pgctld"
+            exit 1
+        }
+        log_info "  ✓ pgbackrest WAL executables exist"
 
         # 3. pgctld init must succeed with no extra flags (tests USER postgres fix)
         local init_out
@@ -376,8 +420,67 @@ writeShellApplication {
         fi
         log_info "  ✓ supautils.conf policy loaded (policy_grants set)"
 
+        # 7. multigres_probe must come out of the init manifest closed:
+        # NOLOGIN and no password, so nothing can log in as it until the
+        # deployment enables it. It must also have no BYPASSRLS, connection
+        # limit 2, statement_timeout 2s, a search_path without public, and
+        # its queries kept out of pg_stat_statements and the Postgres logs
+        # (errors are still logged, without the query text), and its role
+        # pinned to itself so a database-wide default role cannot switch it.
+        # The name must be reserved so non-superusers cannot alter or drop it.
+        local probe_role
+        probe_role=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
+            psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
+                -tAc \"SELECT rolcanlogin, rolsuper, rolbypassrls, rolconnlimit FROM pg_roles WHERE rolname = 'multigres_probe';\" 2>&1") || true
+        if [[ "$probe_role" != "f|f|f|2" ]]; then
+            log_error "  multigres_probe attributes wrong (got: '$probe_role', want: 'f|f|f|2')"
+            exit 1
+        fi
+        log_info "  ✓ multigres_probe is NOLOGIN NOSUPERUSER NOBYPASSRLS CONNECTION LIMIT 2"
+
+        local probe_no_password
+        probe_no_password=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
+            psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
+                -tAc \"SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = 'multigres_probe';\" 2>&1") || true
+        if [[ "$probe_no_password" != "t" ]]; then
+            log_error "  multigres_probe must have no password after init (got: '$probe_no_password', want: 't')"
+            exit 1
+        fi
+        log_info "  ✓ multigres_probe has no password"
+
+        local probe_settings
+        local want_settings="auto_explain.log_min_duration=-1"
+        want_settings+="|log_duration=off"
+        want_settings+="|log_min_duration_statement=-1"
+        want_settings+="|log_min_error_statement=panic"
+        want_settings+="|log_min_messages=error"
+        want_settings+="|log_statement=none"
+        want_settings+="|pg_stat_statements.track=none"
+        want_settings+="|pgaudit.log=none"
+        want_settings+="|role=multigres_probe"
+        want_settings+="|search_path=pg_catalog, pg_temp, multigres"
+        want_settings+="|statement_timeout=2s"
+        probe_settings=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
+            psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
+                -tAc \"SELECT string_agg(c, '|' ORDER BY convert_to(c, 'UTF8')) FROM pg_db_role_setting, unnest(setconfig) AS c WHERE setrole = 'multigres_probe'::regrole AND setdatabase = 0;\" 2>&1") || true
+        if [[ "$probe_settings" != "$want_settings" ]]; then
+            log_error "  multigres_probe settings wrong (got: '$probe_settings', want: '$want_settings')"
+            exit 1
+        fi
+        log_info "  ✓ multigres_probe settings: $want_settings"
+
+        local reserved_roles
+        reserved_roles=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
+            psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
+                -tAc \"SHOW supautils.reserved_roles;\" 2>&1") || true
+        if ! echo "$reserved_roles" | grep -qw "multigres_probe"; then
+            log_error "  multigres_probe not in supautils.reserved_roles (got: $reserved_roles)"
+            exit 1
+        fi
+        log_info "  ✓ multigres_probe is in supautils.reserved_roles"
+
         if [[ "$version" == "multigres-orioledb-17" ]]; then
-            # 7. /usr/local/bin/pgctld must be a wrapper script (not a plain symlink)
+            # 8. /usr/local/bin/pgctld must be a wrapper script (not a plain symlink)
             local first_line
             first_line=$(docker exec "$container" sh -c "head -1 /usr/local/bin/pgctld")
             if [[ "$first_line" != "#!/bin/sh" ]]; then
@@ -386,7 +489,7 @@ writeShellApplication {
             fi
             log_info "  ✓ /usr/local/bin/pgctld is a wrapper script"
 
-            # 8. shared_preload_libraries must include orioledb — injected by wrapper, no flags needed
+            # 9. shared_preload_libraries must include orioledb — injected by wrapper, no flags needed
             local spl
             spl=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
                 psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
@@ -398,7 +501,7 @@ writeShellApplication {
             fi
             log_info "  ✓ shared_preload_libraries contains orioledb"
 
-            # 9. default_table_access_method must be orioledb
+            # 10. default_table_access_method must be orioledb
             local tam
             tam=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
                 psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
@@ -415,6 +518,55 @@ writeShellApplication {
             pg_ctl stop -D $pooler_dir/pg_data -m immediate 2>/dev/null || true
         "
         log_info "=== pgctld integration checks passed ==="
+    }
+
+    # Derived images extend day-0 init by appending a role:path entry to the
+    # inherited POSTGRES_INITDB_SQL_DIRS. pgctld reads list env vars through
+    # viper, which splits on whitespace, not commas. Verify such a dir runs after the base
+    # manifest (the postgres role and base schema already exist) and as the
+    # role named in its entry.
+    verify_init_sql_extension_point() {
+        local container="$1"
+        local pooler_dir="/tmp/pgctld-extension"
+        local extension_dir="/tmp/pgctld-extension-init"
+        local extension_sql="DO \$\$ BEGIN IF to_regrole('authenticator') IS NULL THEN RAISE EXCEPTION 'base init has not run'; END IF; END \$\$; CREATE TABLE public.extension_init_marker (id int);"
+
+        log_info "=== init SQL extension point checks ==="
+
+        printf '%s\n' "$extension_sql" | docker exec -i "$container" \
+            sh -c "mkdir -p $extension_dir && cat > $extension_dir/10-extension.sql"
+
+        local init_out
+        init_out=$(docker exec -e PGDATA="$pooler_dir/pg_data" "$container" sh -c "
+            POSTGRES_INITDB_SQL_DIRS=\"\$POSTGRES_INITDB_SQL_DIRS postgres:$extension_dir\" \
+                /usr/local/bin/pgctld init --pooler-dir $pooler_dir 2>&1") || true
+        if ! echo "$init_out" | grep -q "initialized successfully"; then
+            log_error "  pgctld init with appended init SQL dir failed: $init_out"
+            exit 1
+        fi
+        log_info "  ✓ pgctld init ran base + appended init SQL dirs"
+
+        local start_out
+        start_out=$(docker exec -e PGDATA="$pooler_dir/pg_data" "$container" sh -c "/usr/local/bin/pgctld start --pooler-dir $pooler_dir 2>&1") || true
+        if ! echo "$start_out" | grep -q "started successfully"; then
+            log_error "  pgctld start failed: $start_out"
+            exit 1
+        fi
+
+        local marker_owner
+        marker_owner=$(docker exec -e PGPASSWORD="$POSTGRES_PASSWORD" "$container" sh -c "
+            psql -U $POSTGRES_USER -d postgres -h $pooler_dir/pg_sockets \
+                -tAc \"SELECT tableowner FROM pg_tables WHERE schemaname = 'public' AND tablename = 'extension_init_marker';\" 2>&1") || true
+        if [[ "$marker_owner" != "postgres" ]]; then
+            log_error "  extension_init_marker owner wrong (got: '$marker_owner', want: 'postgres')"
+            exit 1
+        fi
+        log_info "  ✓ appended init SQL dir ran after base init, as postgres"
+
+        docker exec "$container" sh -c "
+            pg_ctl stop -D $pooler_dir/pg_data -m immediate 2>/dev/null || true
+        "
+        log_info "=== init SQL extension point checks passed ==="
     }
 
     # Bootstrap a multigres container: initdb + pg_ctl start + create supabase_admin + run migrations
@@ -532,10 +684,13 @@ writeShellApplication {
             -p "$PORT:5432" \
             "$IMAGE_TAG"
 
+        verify_user_ids "$CONTAINER_NAME"
+
         # Multigres images use "tail -f /dev/null" as their entrypoint — postgres must be
         # started manually before we can run tests against them.
         if [[ "$VERSION" == multigres-* ]]; then
             verify_pgctld_integration "$CONTAINER_NAME" "$VERSION"
+            verify_init_sql_extension_point "$CONTAINER_NAME"
             start_multigres_postgres "$CONTAINER_NAME"
         fi
 
@@ -628,25 +783,6 @@ writeShellApplication {
         log_info "Preparing test files..."
         PATCHED_TESTS_DIR="$OUTPUT_DIR/tests"
         cp -r "$TESTS_DIR" "$PATCHED_TESTS_DIR"
-
-        for f in dblink.out pg_tle_dependencies.out pgmq.out vault.out; do
-            if [[ -f "$PATCHED_TESTS_DIR/expected/$f" ]]; then
-                # shellcheck disable=SC2016
-                sed -i.bak \
-                    -e 's/ "\$user"/ "\\$user"/g' \
-                    -e 's/search_path            $/search_path             /' \
-                    -e 's/^-----------------------------------$/------------------------------------/' \
-                    "$PATCHED_TESTS_DIR/expected/$f"
-                rm -f "$PATCHED_TESTS_DIR/expected/$f.bak"
-            fi
-        done
-        if [[ -f "$PATCHED_TESTS_DIR/expected/roles.out" ]]; then
-            # shellcheck disable=SC2016
-            sed -i.bak \
-                -e 's/\\"\$user\\"/\\"\\\\$user\\"/g' \
-                "$PATCHED_TESTS_DIR/expected/roles.out"
-            rm -f "$PATCHED_TESTS_DIR/expected/roles.out.bak"
-        fi
 
         # Patch http.sql and http.out to use http_mock_host instead of localhost
         # This is needed because localhost inside container doesn't reach host's mock server

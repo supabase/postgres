@@ -2,6 +2,12 @@ name: Testinfra Integration Tests
 
 on:
   workflow_call:
+    inputs:
+      system:
+        description: Build only the AMIs for this Nix system (x86_64-linux or aarch64-linux); empty builds both
+        required: false
+        default: ""
+        type: string
     secrets:
       DEV_AWS_ROLE:
         description: "AWS role for dev environment"
@@ -22,6 +28,7 @@ jobs:
   # counting as skipped. build only gets the AMIs whose ami-test-stamp is not in the binary cache yet,
   # and is skipped entirely when every stamp is cached.
   gen-matrix:
+    name: ☁️Matrix
     runs-on: blacksmith-2vcpu-ubuntu-2404
     outputs:
       matrix: ${{ steps.gen-matrix.outputs.matrix }}
@@ -42,11 +49,13 @@ jobs:
       - name: Generate matrix
         id: gen-matrix
         env:
-          CACHE_URL: https://nix-postgres-artifacts.s3.amazonaws.com
+          CACHE_URL: https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
           GIT_SHA: ${{ github.sha }}
+          ONLY_SYSTEM: ${{ inputs.system }}
           PACKAGES_GIT_SHA: ${{ steps.resolve-git-sha.outputs.sha }}
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
 
           # stamps describe this checkout's packages, so they can't vouch for AMIs built from another sha
           check_cache=true
@@ -55,35 +64,36 @@ jobs:
             check_cache=false
           fi
 
-          # plain assignments so set -e catches a failing substitution; an empty should_run would skip every AMI
           versions=$(nix run --inputs-from . nixpkgs#yq-go -- '.postgres_major[]' ansible/vars.yml)
-          include='[]'
-          for version in $versions; do
-            for target in amd64:x86_64-linux:blacksmith-2vcpu-ubuntu-2404 arm64:aarch64-linux:blacksmith-2vcpu-ubuntu-2404-arm; do
-              IFS=: read -r arch system runner <<<"$target"
-              stamp=$(nix eval --raw ".#packages.$system.ami-test-stamp-$version")
-              if [[ $check_cache == true ]] && nix path-info --store "$CACHE_URL" "$stamp" &>/dev/null; then
-                echo "::notice::$version-$arch: already passed testinfra ($stamp), skipping"
-                continue
-              fi
-              echo "$version-$arch: building ($stamp)"
-              include=$(jq -c --arg version "$version" --arg arch "$arch" --arg system "$system" --arg runner "$runner" \
-                '. + [{postgres_version: $version, arch: $arch, system: $system, runner: $runner}]' <<<"$include")
-            done
-          done
+          declare -A arch2system=([amd64]=x86_64 [arm64]=aarch64)
+          matrix=$(
+            for version in $versions; do
+              for arch in amd64 arm64; do
+                system=${arch2system[$arch]}-linux
+                if [[ -n $ONLY_SYSTEM && $system != "$ONLY_SYSTEM" ]]; then
+                  continue
+                fi
+                stamp=$(nix eval --raw ".#packages.$system.ami-test-stamp-$version")
+                if [[ $check_cache == true ]] && nix path-info --store "$CACHE_URL" "$stamp" &>/dev/null; then
+                  continue
+                fi
 
-          matrix=$(jq -c '{include: .}' <<<"$include")
-          should_run=$(jq 'length > 0' <<<"$include")
+                jq -nc --arg arch "$arch" --arg system "$system" --arg postgres_version "$version" '{$arch, $system, $postgres_version}'
+              done
+            done | jq --slurp -c '{include: .}')
+
+          should_run=$(jq '.include | length > 0' <<<"$matrix")
           echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
           echo "should_run=$should_run" >>"$GITHUB_OUTPUT"
 
-  build:
+  ami:
+    name: ☁️${{ matrix.postgres_version }} 🐧${{ matrix.system == 'aarch64-linux' && 'arm' || 'x86' }}
     needs: gen-matrix
     if: needs.gen-matrix.outputs.should_run == 'true'
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.gen-matrix.outputs.matrix) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
@@ -100,7 +110,7 @@ jobs:
           fi
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.DEV_AWS_ROLE }}
           output-credentials: true
@@ -173,13 +183,6 @@ jobs:
           publish_hint: Publish one by running ami-release-nix.yml (push to develop).
           artifact_name: ami-manifest-diff-${{ matrix.postgres_version }}-${{ matrix.arch }}
 
-      - name: TEMP seed baseline from PR build
-        if: github.event_name == 'pull_request'
-        uses: $/.github/actions/cache-manifest
-        with:
-          key_prefix: ami-manifest-${{ matrix.postgres_version }}-${{ matrix.arch }}
-          version_label: pr-${{ github.event.pull_request.head.sha }}
-
       - name: Run tests
         timeout-minutes: 15
         env:
@@ -207,7 +210,7 @@ jobs:
 
       - name: Configure AWS credentials for cleanup
         if: always()
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.2
         with:
           role-to-assume: ${{ secrets.DEV_AWS_ROLE }}
 
@@ -218,7 +221,8 @@ jobs:
         run: ci/cleanup-ami-build-resources.sh --delete-amis "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
 
   report-disk-usage:
-    needs: build
+    name: ☁️Disk Usage
+    needs: ami
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Download AMI disk usage

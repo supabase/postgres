@@ -223,9 +223,15 @@ func (v *Validator) runSpec(specFile, category, gossPath string) SpecResult {
 	}
 
 	// Build goss command
-	// Use sudo since many checks require root access
+	// Use sudo since many checks require root access.
+	// Skip it when already root, for example inside a container that has no sudo.
 	args := []string{gossPath, "--gossfile", specPath, "validate", "--format", v.opts.Format}
-	cmd := exec.Command("sudo", args...)
+	var cmd *exec.Cmd
+	if os.Geteuid() == 0 {
+		cmd = exec.Command(args[0], args[1:]...)
+	} else {
+		cmd = exec.Command("sudo", args...)
+	}
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

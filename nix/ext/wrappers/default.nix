@@ -15,6 +15,9 @@
 }:
 let
   pname = "wrappers";
+
+  # renovate: datasource=github-tags depName=wrappers packageName=supabase/wrappers extractVersion=^v(?<version>.+)$ depType=no-wait
+  upstreamLatestVersion = "0.6.4";
   build =
     version: hash: rustVersion: pgrxVersion:
     let
@@ -60,67 +63,22 @@ let
         cargoLock = {
           lockFile = "${src}/Cargo.lock";
           outputHashes =
-            if builtins.compareVersions "0.4.2" version >= 0 then
-              { "clickhouse-rs-1.0.0-alpha.1" = "sha256-0zmoUo/GLyCKDLkpBsnLAyGs1xz6cubJhn+eVqMEMaw="; }
-            else if builtins.compareVersions "0.5.0" version >= 0 then
+            if lib.versionAtLeast version "0.6.1" then
+              { "clickhouse-rs-1.1.0-alpha.1" = "sha256-3CIKx0/imCCXl1VGUAX0E9TqbsZSTEdCpe4ps5p6Ax4="; }
+            else if lib.versionAtLeast version "0.5.5" then
+              {
+                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
+                "iceberg-catalog-s3tables-0.6.0" = "sha256-AUK7B0wMqQZwJho91woLs8uOC4k1RdUEEN5Khw2OoqQ=";
+              }
+            else if lib.versionAtLeast version "0.5.1" then
+              {
+                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
+                "iceberg-catalog-s3tables-0.5.1" = "sha256-1JkB2JExukABlbW1lZPolNQCYb9URi8xNYY3APmiGq0=";
+              }
+            else if lib.versionAtLeast version "0.4.3" then
               { "clickhouse-rs-1.1.0-alpha.1" = "sha256-G+v4lNP5eK2U45D1fL90Dq24pUSlpIysNCxuZ17eac0="; }
-            else if builtins.compareVersions "0.5.2" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.5.1" = "sha256-1JkB2JExukABlbW1lZPolNQCYb9URi8xNYY3APmiGq0=";
-              }
-            else if builtins.compareVersions "0.5.3" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.5.1" = "sha256-1JkB2JExukABlbW1lZPolNQCYb9URi8xNYY3APmiGq0=";
-              }
-            else if builtins.compareVersions "0.5.4" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.5.1" = "sha256-1JkB2JExukABlbW1lZPolNQCYb9URi8xNYY3APmiGq0=";
-              }
-            else if builtins.compareVersions "0.5.4" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.5.1" = "sha256-1JkB2JExukABlbW1lZPolNQCYb9URi8xNYY3APmiGq0=";
-              }
-            else if builtins.compareVersions "0.5.5" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.6.0" = "sha256-AUK7B0wMqQZwJho91woLs8uOC4k1RdUEEN5Khw2OoqQ=";
-              }
-            else if builtins.compareVersions "0.5.6" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.6.0" = "sha256-AUK7B0wMqQZwJho91woLs8uOC4k1RdUEEN5Khw2OoqQ=";
-              }
-            else if builtins.compareVersions "0.5.7" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.6.0" = "sha256-AUK7B0wMqQZwJho91woLs8uOC4k1RdUEEN5Khw2OoqQ=";
-              }
-            else if builtins.compareVersions "0.6.0" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-catalog-s3tables-0.6.0" = "sha256-AUK7B0wMqQZwJho91woLs8uOC4k1RdUEEN5Khw2OoqQ=";
-              }
-            else if builtins.compareVersions "0.6.1" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-3CIKx0/imCCXl1VGUAX0E9TqbsZSTEdCpe4ps5p6Ax4=";
-              }
-            else if builtins.compareVersions "0.6.2" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-3CIKx0/imCCXl1VGUAX0E9TqbsZSTEdCpe4ps5p6Ax4=";
-              }
-            else if builtins.compareVersions "0.6.3" version == 0 then
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-3CIKx0/imCCXl1VGUAX0E9TqbsZSTEdCpe4ps5p6Ax4=";
-              }
             else
-              {
-                "clickhouse-rs-1.1.0-alpha.1" = "sha256-nKiGzdsAgJej8NgyVOqHaD1sZLrNF1RPfEhu2pRwZ6o=";
-                "iceberg-0.5.0" = "sha256-dYPZdpP7kcp49UxsCZrZi3xMJ4rJiB8H65dMMR9Z1Yk=";
-              };
+              { "clickhouse-rs-1.0.0-alpha.1" = "sha256-0zmoUo/GLyCKDLkpBsnLAyGs1xz6cubJhn+eVqMEMaw="; };
         };
 
         preConfigure = ''
@@ -197,6 +155,7 @@ let
     );
   # All versions that were previously packaged (historical list)
   allPreviouslyPackagedVersions = [
+    "0.6.3"
     "0.6.2"
     "0.6.1"
     "0.6.0"
@@ -234,7 +193,7 @@ let
     "0.1.1"
     "0.1.0"
   ];
-  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).wrappers;
+  allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
   supportedVersions = lib.filterAttrs (
     _: value: builtins.elem (lib.versions.major postgresql.version) value.postgresql
   ) allVersions;
@@ -260,7 +219,10 @@ let
   }) versionsToUse;
   packages = builtins.attrValues packagesAttrSet;
 in
-(buildEnv {
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
+buildEnv {
   name = pname;
   paths = packages;
   nativeBuildInputs = [ makeWrapper ];
@@ -386,7 +348,4 @@ in
       recurseForDerivations = true;
     };
   };
-}).overrideAttrs
-  (_: {
-    requiredSystemFeatures = [ "big-parallel" ];
-  })
+}

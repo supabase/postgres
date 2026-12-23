@@ -25,7 +25,7 @@ RUN addgroup -S postgres && \
 
 RUN cat <<EOF > /tmp/extra-nix.conf
 extra-experimental-features = nix-command flakes
-extra-substituters = https://nix-postgres-artifacts.s3.amazonaws.com
+extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 EOF
 ARG NIX_VERSION=2.35.3
@@ -89,10 +89,10 @@ RUN apk add --no-cache \
     musl-locales-lang \
     && rm -rf /var/cache/apk/*
 
-RUN addgroup -S postgres && \
-    adduser -S -G postgres -h /var/lib/postgresql -s /bin/bash postgres && \
-    addgroup -S wal-g && \
-    adduser -S -G wal-g -s /bin/bash wal-g && \
+RUN addgroup -S -g 101 postgres && \
+    adduser -S -u 100 -G postgres -h /var/lib/postgresql -s /bin/bash postgres && \
+    addgroup -S -g 102 wal-g && \
+    adduser -S -u 101 -G wal-g -s /bin/bash wal-g && \
     adduser postgres wal-g
 
 RUN mkdir -p \
@@ -192,25 +192,33 @@ ENV POSTGRES_CONFIG_TEMPLATE_PATH=/etc/pgctld-custom/postgresql.conf.tmpl
 # Strip extensions absent from pg17 vanilla build
 RUN sed -i 's/ timescaledb,//g; s/ plv8,//g' /etc/postgresql-custom/supautils.conf
 
-# Generate a single SQL manifest that pgctld runs via --init-db-sql-file after initdb.
-# Creates the postgres role, runs init-scripts as postgres (matching migrate.sh),
-# then runs migrations as supabase_admin.
+COPY --chown=postgres:postgres docker/pgctld/multigres-roles.sql /docker-entrypoint-initdb.d/multigres-roles.sql
+
+# Generate the base SQL manifest that pgctld runs from POSTGRES_INITDB_SQL_DIRS after initdb.
+# Creates the postgres and multigres_probe roles (multigres-roles.sql), runs
+# init-scripts as postgres (matching migrate.sh), then runs migrations as supabase_admin.
 RUN set -e && \
-    manifest=/docker-entrypoint-initdb.d/multigres-init.sql && \
+    mkdir -p /docker-entrypoint-initdb.d/multigres-init.d && \
+    manifest=/docker-entrypoint-initdb.d/multigres-init.d/00-multigres-init.sql && \
     printf -- "-- Auto-generated: run init-scripts and migrations after initdb\n" > "$manifest" && \
-    printf "DO \$\$ BEGIN\n  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'postgres') THEN\n    CREATE ROLE postgres SUPERUSER LOGIN;\n  END IF;\nEND \$\$;\n" >> "$manifest" && \
+    printf '\\ir ../multigres-roles.sql\n' >> "$manifest" && \
     printf "ALTER DATABASE postgres OWNER TO postgres;\n\n" >> "$manifest" && \
     printf "SET SESSION AUTHORIZATION postgres;\n" >> "$manifest" && \
     for f in $(ls /docker-entrypoint-initdb.d/init-scripts/*.sql 2>/dev/null | sort); do \
-        printf '\\ir init-scripts/%s\n' "$(basename "$f")" >> "$manifest"; \
+        printf '\\ir ../init-scripts/%s\n' "$(basename "$f")" >> "$manifest"; \
     done && \
     printf "\nRESET SESSION AUTHORIZATION;\n\n" >> "$manifest" && \
     for f in $(ls /docker-entrypoint-initdb.d/migrations/*.sql 2>/dev/null | sort); do \
-        printf '\\ir migrations/%s\n' "$(basename "$f")" >> "$manifest"; \
+        printf '\\ir ../migrations/%s\n' "$(basename "$f")" >> "$manifest"; \
     done && \
-    chown postgres:postgres "$manifest"
+    printf "\nRESET ALL;\n" >> "$manifest" && \
+    chown -R postgres:postgres /docker-entrypoint-initdb.d/multigres-init.d
 
-ENV POSTGRES_INITDB_SQL_FILES=/docker-entrypoint-initdb.d/multigres-init.sql
+# pgctld runs every top-level *.sql in this dir (lexicographic order, one psql
+# session, as supabase_admin). Derived images can add scripts here that sort
+# after 00-multigres-init.sql, or append their own role:path entry
+# (whitespace-separated; pgctld does not split this env var on commas).
+ENV POSTGRES_INITDB_SQL_DIRS=supabase_admin:/docker-entrypoint-initdb.d/multigres-init.d
 ENV PATH="/nix/var/nix/profiles/default/bin:/usr/lib/postgresql/bin:${PATH}"
 ENV LOCALE_ARCHIVE=/nix/var/nix/profiles/default/lib/locale/locale-archive
 
@@ -252,7 +260,7 @@ RUN sed -i /etc/postgresql/postgresql.conf \
         -e "$ a default_table_access_method = 'orioledb'"
 
 # Register orioledb before initdb migrations run
-RUN echo "CREATE EXTENSION orioledb;" > /docker-entrypoint-initdb.d/init-scripts/00-pre-init.sql && \
+RUN printf 'SET ROLE supabase_admin;\nCREATE EXTENSION orioledb;\nRESET ROLE;\n' >/docker-entrypoint-initdb.d/init-scripts/00-pre-init.sql && \
     chown postgres:postgres /docker-entrypoint-initdb.d/init-scripts/00-pre-init.sql
 
 # pgctld calls initdb without locale flags, so it picks up LANG from the environment.
@@ -270,23 +278,31 @@ COPY docker/pgctld/orioledb-postgresql.conf.tmpl /etc/pgctld-custom/orioledb-pos
 COPY --chmod=755 docker/pgctld/pgctld-wrapper.sh /usr/local/bin/pgctld
 ENV POSTGRES_CONFIG_TEMPLATE_PATH=/etc/pgctld-custom/orioledb-postgresql.conf.tmpl
 
+COPY --chown=postgres:postgres docker/pgctld/multigres-roles.sql /docker-entrypoint-initdb.d/multigres-roles.sql
+
 # Regenerate manifest after orioledb added 00-pre-init.sql to init-scripts/
 RUN set -e && \
-    manifest=/docker-entrypoint-initdb.d/multigres-init.sql && \
+    mkdir -p /docker-entrypoint-initdb.d/multigres-init.d && \
+    manifest=/docker-entrypoint-initdb.d/multigres-init.d/00-multigres-init.sql && \
     printf -- "-- Auto-generated: run init-scripts and migrations after initdb\n" > "$manifest" && \
-    printf "DO \$\$ BEGIN\n  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'postgres') THEN\n    CREATE ROLE postgres SUPERUSER LOGIN;\n  END IF;\nEND \$\$;\n" >> "$manifest" && \
+    printf '\\ir ../multigres-roles.sql\n' >> "$manifest" && \
     printf "ALTER DATABASE postgres OWNER TO postgres;\n\n" >> "$manifest" && \
     printf "SET SESSION AUTHORIZATION postgres;\n" >> "$manifest" && \
     for f in $(ls /docker-entrypoint-initdb.d/init-scripts/*.sql 2>/dev/null | sort); do \
-        printf '\\ir init-scripts/%s\n' "$(basename "$f")" >> "$manifest"; \
+        printf '\\ir ../init-scripts/%s\n' "$(basename "$f")" >> "$manifest"; \
     done && \
     printf "\nRESET SESSION AUTHORIZATION;\n\n" >> "$manifest" && \
     for f in $(ls /docker-entrypoint-initdb.d/migrations/*.sql 2>/dev/null | sort); do \
-        printf '\\ir migrations/%s\n' "$(basename "$f")" >> "$manifest"; \
+        printf '\\ir ../migrations/%s\n' "$(basename "$f")" >> "$manifest"; \
     done && \
-    chown postgres:postgres "$manifest"
+    printf "\nRESET ALL;\n" >> "$manifest" && \
+    chown -R postgres:postgres /docker-entrypoint-initdb.d/multigres-init.d
 
-ENV POSTGRES_INITDB_SQL_FILES=/docker-entrypoint-initdb.d/multigres-init.sql
+# pgctld runs every top-level *.sql in this dir (lexicographic order, one psql
+# session, as supabase_admin). Derived images can add scripts here that sort
+# after 00-multigres-init.sql, or append their own role:path entry
+# (whitespace-separated; pgctld does not split this env var on commas).
+ENV POSTGRES_INITDB_SQL_DIRS=supabase_admin:/docker-entrypoint-initdb.d/multigres-init.d
 ENV PATH="/nix/var/nix/profiles/default/bin:/usr/lib/postgresql/bin:${PATH}"
 ENV LOCALE_ARCHIVE=/nix/var/nix/profiles/default/lib/locale/locale-archive
 

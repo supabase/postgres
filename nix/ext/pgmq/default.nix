@@ -9,6 +9,9 @@
 let
   pname = "pgmq";
 
+  # renovate: datasource=github-tags depName=pgmq packageName=pgmq/pgmq extractVersion=^v(?<version>.+)$
+  upstreamLatestVersion = "1.5.1";
+
   # Load version configuration from external file
   allVersions = (builtins.fromJSON (builtins.readFile ../versions.json)).${pname};
 
@@ -97,6 +100,9 @@ let
       };
     };
 in
+assert import ../check-upstream-version.nix { inherit lib; } {
+  inherit pname upstreamLatestVersion;
+};
 buildEnv {
   name = pname;
   paths = packages;
