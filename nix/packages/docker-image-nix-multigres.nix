@@ -50,7 +50,7 @@ let
       -e "s/db_user_namespace = off/#db_user_namespace = off/g" \
       -e "s|^data_directory |#data_directory |g" \
       $pgconf
-    sed -i '${common.supautilsSed}' $out/etc/postgresql-custom/supautils.conf
+    sed -i '${common.supautilsSed isOrioledb}' $out/etc/postgresql-custom/supautils.conf
 
     ${common.initdbSnippet { inherit isOrioledb; }}
     mkdir -p $d/multigres-init.d
