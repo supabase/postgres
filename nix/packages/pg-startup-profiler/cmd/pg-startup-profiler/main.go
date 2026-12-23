@@ -24,7 +24,7 @@ Commands:
 
 Examples:
   # Profile a Dockerfile
-  pg-startup-profiler profile --dockerfile Dockerfile-17
+  pg-startup-profiler profile --dockerfile path/to/Dockerfile
 
   # Profile existing image
   pg-startup-profiler profile --image pg-docker-test:17

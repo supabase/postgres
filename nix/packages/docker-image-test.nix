@@ -20,17 +20,16 @@ writeShellApplication {
     python3
   ];
   text = ''
-    # Test a PostgreSQL Docker image against the pg_regress test suite
+    # Test a Nix-built PostgreSQL Docker image against the pg_regress test suite
     #
     # Usage:
-    #   nix run .#docker-image-test -- Dockerfile-17
-    #   nix run .#docker-image-test -- --no-build Dockerfile-15
-    #   nix run .#docker-image-test -- --target variant-17 Dockerfile-multigres
-    #   nix run .#docker-image-test -- --no-build --target variant-orioledb-17 Dockerfile-multigres
+    #   nix run .#docker-image-test -- 17
+    #   nix run .#docker-image-test -- --no-build 15
+    #   nix run .#docker-image-test -- multigres-17
 
     set -euo pipefail
 
-    # Find repo root (where Dockerfiles live)
+    # Find repo root
     REPO_ROOT="$(pwd)"
     TESTS_DIR="$REPO_ROOT/nix/tests"
     TESTS_SQL_DIR="$TESTS_DIR/sql"
@@ -45,7 +44,6 @@ writeShellApplication {
     HTTP_MOCK_PORT=""
     HTTP_MOCK_PID=""
     KEEP_CONTAINER=false
-    TARGET=""
 
     # Colors for output
     RED='\033[0;31m'
@@ -59,53 +57,38 @@ writeShellApplication {
 
     print_help() {
         cat << 'EOF'
-    Usage: nix run .#docker-image-test -- [OPTIONS] DOCKERFILE
+    Usage: nix run .#docker-image-test -- [OPTIONS] IMAGE
 
-    Test a PostgreSQL Docker image against the pg_regress test suite.
+    Test a Nix-built PostgreSQL Docker image against the pg_regress test suite.
 
     Arguments:
-      DOCKERFILE    The Dockerfile to build and test (e.g., Dockerfile-17)
+      IMAGE         The image to build and test: 15, 17, orioledb-17, multigres-17
+                    or multigres-orioledb-17 (flake output docker-image-nix[-multigres]-*)
 
     Options:
       -h, --help         Show this help message
-      --no-build         Skip building the image (use existing)
+      --no-build         Skip building the image (use existing pg-docker-test:<IMAGE>)
       --keep             Keep the container running after tests (for debugging)
-      --image IMAGE      Test an already loaded image (e.g. the Nix-built one) instead of
-                         pg-docker-test:<version>; implies --no-build. DOCKERFILE still
-                         selects the version and port.
-      --target TARGET    Build target (required for Dockerfile-multigres)
-                         Values: variant-17, variant-orioledb-17
+      --image REF        Test an already loaded image instead of pg-docker-test:<IMAGE>;
+                         implies --no-build. IMAGE still selects the version and port.
 
     Examples:
-      nix run .#docker-image-test -- Dockerfile-17
-      nix run .#docker-image-test -- Dockerfile-15
-      nix run .#docker-image-test -- Dockerfile-orioledb-17
-      nix run .#docker-image-test -- --no-build Dockerfile-17
-      nix run .#docker-image-test -- --target variant-17 Dockerfile-multigres
-      nix run .#docker-image-test -- --target variant-orioledb-17 Dockerfile-multigres
-      nix run .#docker-image-test -- --no-build --target variant-17 Dockerfile-multigres
+      nix run .#docker-image-test -- 17
+      nix run .#docker-image-test -- --no-build 15
+      nix run .#docker-image-test -- multigres-orioledb-17
     EOF
     }
 
     get_version_info() {
-        local dockerfile="$1"
-        case "$dockerfile" in
-            Dockerfile-15) echo "15 5436" ;;
-            Dockerfile-17) echo "17 5435" ;;
-            Dockerfile-orioledb-17) echo "orioledb-17 5437" ;;
-            Dockerfile-multigres)
-                case "''${TARGET}" in
-                    variant-17)          echo "multigres-17 5438" ;;
-                    variant-orioledb-17) echo "multigres-orioledb-17 5439" ;;
-                    *)
-                        log_error "Dockerfile-multigres requires --target (variant-17 or variant-orioledb-17)"
-                        exit 1
-                        ;;
-                esac
-                ;;
+        case "$1" in
+            15) echo "15 5436" ;;
+            17) echo "17 5435" ;;
+            orioledb-17) echo "orioledb-17 5437" ;;
+            multigres-17) echo "multigres-17 5438" ;;
+            multigres-orioledb-17) echo "multigres-orioledb-17 5439" ;;
             *)
-                log_error "Unknown Dockerfile: $dockerfile"
-                log_error "Supported: Dockerfile-15, Dockerfile-17, Dockerfile-orioledb-17, Dockerfile-multigres"
+                log_error "Unknown image: $1"
+                log_error "Supported: 15, 17, orioledb-17, multigres-17, multigres-orioledb-17"
                 exit 1
                 ;;
         esac
@@ -608,7 +591,7 @@ writeShellApplication {
     }
 
     main() {
-        local dockerfile=""
+        local image=""
         local skip_build=false
 
         while [[ $# -gt 0 ]]; do
@@ -616,43 +599,32 @@ writeShellApplication {
                 -h|--help) print_help; exit 0 ;;
                 --no-build) skip_build=true; shift ;;
                 --keep) KEEP_CONTAINER=true; shift ;;
-                --target) TARGET="$2"; shift; shift ;;
                 --image) IMAGE_OVERRIDE="$2"; skip_build=true; shift; shift ;;
                 -*) log_error "Unknown option: $1"; print_help; exit 1 ;;
-                *) dockerfile="$1"; shift ;;
+                *) image="$1"; shift ;;
             esac
         done
 
-        if [[ -z "$dockerfile" ]]; then
-            log_error "Dockerfile argument required"
+        if [[ -z "$image" ]]; then
+            log_error "IMAGE argument required"
             print_help
             exit 1
         fi
 
-        if [[ ! -f "$REPO_ROOT/$dockerfile" ]]; then
-            log_error "Dockerfile not found: $REPO_ROOT/$dockerfile"
-            exit 1
-        fi
-
-        read -r VERSION PORT <<< "$(get_version_info "$dockerfile")"
+        read -r VERSION PORT <<< "$(get_version_info "$image")"
 
         IMAGE_TAG="''${IMAGE_OVERRIDE:-pg-docker-test:''${VERSION}}"
         CONTAINER_NAME="pg-test-''${VERSION}-$$"
         OUTPUT_DIR=$(mktemp -d)
 
-        log_info "Testing $dockerfile (version: $VERSION, port: $PORT)"
+        log_info "Testing image $image (port: $PORT)"
 
         if [[ "$skip_build" != "true" ]]; then
-            log_info "Building image from $dockerfile..."
-            local target_arg=""
-            if [[ -n "$TARGET" ]]; then
-                target_arg="--target $TARGET"
-            fi
-            # shellcheck disable=SC2086
-            if ! docker build -f "$REPO_ROOT/$dockerfile" $target_arg -t "$IMAGE_TAG" "$REPO_ROOT"; then
-                log_error "Failed to build image"
-                exit 1
-            fi
+            log_info "Building Nix image docker-image-nix-$image..."
+            local stream
+            stream="$(nix build "$REPO_ROOT#docker-image-nix-$image" --no-link --print-out-paths)"
+            "$stream" | docker load
+            docker tag "supabase-postgres-nix:$VERSION" "$IMAGE_TAG"
         else
             log_info "Skipping build (--no-build)"
             if ! docker image inspect "$IMAGE_TAG" &>/dev/null; then

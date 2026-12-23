@@ -26,32 +26,21 @@ jobs:
         id: set-matrix
         run: |
           nix run --inputs-from . nixpkgs#nushell -- -c 'let versions = (open ansible/vars.yml | get postgres_major)
+          let images = (nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | from json)
           let base_matrix = ($versions | each { |ver|
             let version = ($ver | str trim)
-            let dockerfile = $"Dockerfile-($version)"
-            if ($dockerfile | path exists) {
-              {
-                version: $version,
-                dockerfile: $dockerfile,
-                target: "production"
-              }
+            if $"docker-image-nix-($version)" in $images {
+              { version: $version }
             } else {
               null
             }
           } | compact)
 
-          # Discover multigres variants by checking for matching targets in Dockerfile-multigres
+          # Multigres variants exist when a matching docker-image-nix-multigres-* output exists
           let multigres_matrix = ($versions | each { |ver|
             let version = ($ver | str trim)
-            let mg_version = $"multigres-($version)"
-            let mg_dockerfile = "Dockerfile-multigres"
-            let mg_target = $"variant-($version)"
-            if ($mg_dockerfile | path exists) and (open --raw $mg_dockerfile | str contains $"AS ($mg_target)") {
-              {
-                version: $mg_version,
-                dockerfile: $mg_dockerfile,
-                target: $mg_target
-              }
+            if $"docker-image-nix-multigres-($version)" in $images {
+              { version: $"multigres-($version)" }
             } else {
               null
             }
@@ -64,32 +53,8 @@ jobs:
           }
 
           $"matrix_config=($matrix_config | to json -r)" | save --append $env.GITHUB_OUTPUT'
-  build:
-    needs: prepare
-    strategy:
-      matrix: ${{ fromJson(needs.prepare.outputs.matrix_config) }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    outputs:
-      build_args: ${{ steps.args.outputs.result }}
-    steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v7.0.1
-      - uses: $/.github/actions/install-nix
-      - name: Set PostgreSQL version environment variable
-        run: echo "POSTGRES_MAJOR_VERSION=${{ matrix.version }}" >> $GITHUB_ENV
-
-      - id: args
-        run: |
-          nix run --inputs-from . nixpkgs#nushell -- -c '
-            open ansible/vars.yml 
-            | items { |key value| {name: $key, item: $value} } 
-            | where { |it| ($it.item | describe) == "string" } 
-            | each { |it| $"($it.name)=($it.item)" } 
-            | str join "\n" 
-            | save --append $env.GITHUB_OUTPUT
-          '
   build_release_image:
-    needs: [prepare, build]
+    needs: prepare
     strategy:
       matrix:
         postgres: ${{ fromJson(needs.prepare.outputs.matrix_config).include }}
@@ -100,10 +65,6 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
       - uses: $/.github/actions/install-nix
-      - run: docker context create builders
-      - uses: docker/setup-buildx-action@v4.4.1
-        with:
-          endpoint: builders
       - uses: docker/login-action@v4.8.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
@@ -140,20 +101,13 @@ jobs:
             ')
             echo "pg_version=supabase/postgres:$pg_version" >> $GITHUB_OUTPUT
           fi
-      - id: build
-        uses: docker/build-push-action@v7.4.0
-        with:
-          push: true
-          build-args: |
-            ${{ needs.build.outputs.build_args }}
-          target: ${{ matrix.postgres.target }}
-          tags: ${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}
-          platforms: linux/${{ matrix.arch }}
-          cache-from: type=gha,scope=${{ github.ref_name }}-latest-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=${{ github.ref_name }}-latest-${{ matrix.arch }}
-          file: ${{ matrix.postgres.dockerfile }}
+      - name: Build, tag and push Nix-built image
+        run: |
+          "$(nix build ".#docker-image-nix-${{ matrix.postgres.version }}" --no-link --print-out-paths)" | docker load
+          docker tag "supabase-postgres-nix:${{ matrix.postgres.version }}" "${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}"
+          docker push "${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}"
   merge_manifest:
-    needs: [prepare, build, build_release_image]
+    needs: [prepare, build_release_image]
     strategy:
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix_config).include }}

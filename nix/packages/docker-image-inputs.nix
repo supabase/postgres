@@ -24,17 +24,10 @@ let
     src = lib.fileset.toSource {
       inherit root;
       fileset = lib.fileset.unions [
-        # Dockerfiles
-        (root + "/Dockerfile-15")
-        (root + "/Dockerfile-17")
-        (root + "/Dockerfile-orioledb-17")
-        (root + "/Dockerfile-multigres")
-
         (root + "/nix/packages/docker-image-common.nix")
         (root + "/nix/packages/docker-image-nix.nix")
         (root + "/nix/packages/docker-image-nix-multigres.nix")
         (root + "/nix/packages/docker-image-sbom.nix")
-        (root + "/nix/packages/docker-image-compare.nix")
 
         # PostgreSQL configuration files (copied into images)
         (root + "/ansible/files/postgresql_config")
@@ -174,7 +167,7 @@ writeShellApplication {
     description = "Get the content hash of all Docker image inputs";
     longDescription = ''
       This package tracks all inputs that affect Docker image builds:
-      - Source files: Dockerfiles, configs, migrations
+      - Source files: image expressions, configs, migrations
       - Nix packages: psql_*, psql_*_slim, supabase-groonga
 
       The hash changes when ANY of these change, including transitive

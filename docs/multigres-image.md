@@ -1,19 +1,19 @@
 # Multigres Docker Image
 
-The multigres image is a single multi-stage `Dockerfile-multigres` that produces two
-PostgreSQL 17 variants from one build file:
+The multigres images are built with Nix (`nix/packages/docker-image-nix-multigres.nix`) and come in two
+PostgreSQL 17 variants:
 
-| Target                | Tag                     | Port (tests) | Notes                               |
-| --------------------- | ----------------------- | ------------ | ----------------------------------- |
-| `variant-17`          | `multigres-17`          | 5438         | Supabase PostgreSQL 17              |
-| `variant-orioledb-17` | `multigres-orioledb-17` | 5439         | Supabase OrioleDB 17 storage engine |
+| Flake output                             | Tag                     | Port (tests) | Notes                               |
+| ---------------------------------------- | ----------------------- | ------------ | ----------------------------------- |
+| `docker-image-nix-multigres-17`          | `multigres-17`          | 5438         | Supabase PostgreSQL 17              |
+| `docker-image-nix-multigres-orioledb-17` | `multigres-orioledb-17` | 5439         | Supabase OrioleDB 17 storage engine |
 
 Both variants share a common Alpine-based `base` stage that installs runtime
 dependencies, copies config files, and runs database migrations.
 
 ## Differences from standard images
 
-|                    | Standard images (`Dockerfile-17`, `Dockerfile-orioledb-17`)     | Multigres                                       |
+|                    | Standard images (`docker-image-nix-17`, `-orioledb-17`)         | Multigres                                       |
 | ------------------ | --------------------------------------------------------------- | ----------------------------------------------- |
 | Entrypoint         | `docker-entrypoint.sh` (auto-starts postgres + runs migrations) | `tail -f /dev/null` (postgres started manually) |
 | Config source      | `/etc/postgresql/postgresql.conf`                               | Same                                            |
@@ -51,31 +51,24 @@ infrastructure.
 ## Building
 
 ```bash
-# Build vanilla PostgreSQL 17 variant
-docker build -f Dockerfile-multigres --target variant-17 -t multigres-17 .
+# Build and load the vanilla PostgreSQL 17 variant
+"$(nix build .#docker-image-nix-multigres-17 --no-link --print-out-paths)" | docker load
 
-# Build OrioleDB 17 variant
-docker build -f Dockerfile-multigres --target variant-orioledb-17 -t multigres-orioledb-17 .
+# Build and load the OrioleDB 17 variant
+"$(nix build .#docker-image-nix-multigres-orioledb-17 --no-link --print-out-paths)" | docker load
 ```
-
-Both targets can be built in parallel since they share only the `base` stage
-(not the Nix builder stages).
 
 ## Running tests
 
-Tests use the same `nix run .#docker-image-test` harness as other images but
-require `--target` to specify which variant.
+Tests use the same `nix run .#docker-image-test` harness as other images; pass
+the variant name (`multigres-17` or `multigres-orioledb-17`).
 
 ### Build image then test
 
 ```bash
-# variant-17
-docker build -f Dockerfile-multigres --target variant-17 -t pg-docker-test:multigres-17 . && \
-nix run .#docker-image-test -- --no-build --target variant-17 Dockerfile-multigres
-
-# variant-orioledb-17
-docker build -f Dockerfile-multigres --target variant-orioledb-17 -t pg-docker-test:multigres-orioledb-17 . && \
-nix run .#docker-image-test -- --no-build --target variant-orioledb-17 Dockerfile-multigres
+# builds the image, loads it and runs the tests
+nix run .#docker-image-test -- multigres-17
+nix run .#docker-image-test -- multigres-orioledb-17
 ```
 
 ### Install nix
@@ -125,8 +118,8 @@ nix (Nix) 2.34.6
 ### Test only (image already built)
 
 ```bash
-nix run .#docker-image-test -- --no-build --target variant-17 Dockerfile-multigres
-nix run .#docker-image-test -- --no-build --target variant-orioledb-17 Dockerfile-multigres
+nix run .#docker-image-test -- --no-build multigres-17
+nix run .#docker-image-test -- --no-build multigres-orioledb-17
 ```
 
 ### What the test harness does for multigres
@@ -190,13 +183,13 @@ regenerate the expected files:
 
 ```bash
 # Run test — it will fail and preserve output at /tmp/tmp.<id>/
-nix run .#docker-image-test -- --no-build --target variant-17 Dockerfile-multigres
+nix run .#docker-image-test -- --no-build multigres-17
 
 # Copy all multigres-17 expected files
 cp /tmp/tmp.<id>/regression_output/results/z_multigres-17_*.out nix/tests/expected/
 
 # Same for orioledb variant
-nix run .#docker-image-test -- --no-build --target variant-orioledb-17 Dockerfile-multigres
+nix run .#docker-image-test -- --no-build multigres-orioledb-17
 cp /tmp/tmp.<id>/regression_output/results/z_multigres-orioledb-17_*.out nix/tests/expected/
 ```
 
@@ -215,8 +208,8 @@ To do it by hand, follow these steps.
 2. `nix run .#rehash -- flake.nix` (it runs `nix flake lock` and updates the `pgctld` `vendorHash`)
 3. `git add flake.nix flake.lock nix/packages/pgctld.nix`
 4. run the tests locally with
-   a. `nix run .#docker-image-test -- --target variant-17 Dockerfile-multigres`
-   b. `nix run .#docker-image-test -- --target variant-orioledb-17 Dockerfile-multigres`
+   a. `nix run .#docker-image-test -- multigres-17`
+   b. `nix run .#docker-image-test -- multigres-orioledb-17`
 5. release the images by incrementing these values in `ansible/postgres_release.yml` by 1
 
 # Full version strings for each major version

@@ -4,19 +4,23 @@ This document describes how to test PostgreSQL Docker images against the pg_regr
 
 ## Overview
 
-The `test-docker-image.sh` script builds a Docker image from one of the project's Dockerfiles and runs the existing `nix/tests/` test suite against it. This validates that Docker images work correctly before deployment.
+The `docker-image-test` app builds one of the Nix-built Docker images (`nix/packages/docker-image-nix*.nix`) and runs the existing `nix/tests/` test suite against it. This validates that Docker images work correctly before deployment.
 
 ## Quick Start
 
 ```bash
 # Test PostgreSQL 17 image
-./test-docker-image.sh Dockerfile-17
+nix run .#docker-image-test -- 17
 
 # Test PostgreSQL 15 image
-./test-docker-image.sh Dockerfile-15
+nix run .#docker-image-test -- 15
 
 # Test OrioleDB 17 image
-./test-docker-image.sh Dockerfile-orioledb-17
+nix run .#docker-image-test -- orioledb-17
+
+# Test the multigres images
+nix run .#docker-image-test -- multigres-17
+nix run .#docker-image-test -- multigres-orioledb-17
 ```
 
 ## Requirements
@@ -27,37 +31,38 @@ The `test-docker-image.sh` script builds a Docker image from one of the project'
 ## Usage
 
 ```
-Usage: ./test-docker-image.sh [OPTIONS] DOCKERFILE
+Usage: nix run .#docker-image-test -- [OPTIONS] IMAGE
 
-Test a PostgreSQL Docker image against the pg_regress test suite.
+Test a Nix-built PostgreSQL Docker image against the pg_regress test suite.
 
 Arguments:
-  DOCKERFILE    The Dockerfile to build and test (e.g., Dockerfile-17)
+  IMAGE         15, 17, orioledb-17, multigres-17 or multigres-orioledb-17
 
 Options:
   -h, --help    Show this help message
-  --no-build    Skip building the image (use existing)
+  --no-build    Skip building the image (use existing pg-docker-test:<IMAGE>)
   --keep        Keep the container running after tests (for debugging)
+  --image REF   Test an already loaded image; implies --no-build
 ```
 
 ### Examples
 
 ```bash
 # Build and test
-./test-docker-image.sh Dockerfile-17
+nix run .#docker-image-test -- 17
 
 # Test without rebuilding (faster iteration)
-./test-docker-image.sh --no-build Dockerfile-17
+nix run .#docker-image-test -- --no-build 17
 
 # Keep container running for debugging
-./test-docker-image.sh --keep Dockerfile-17
+nix run .#docker-image-test -- --keep 17
 # Then connect with:
 # psql -h localhost -p 5435 -U supabase_admin postgres
 ```
 
 ## How It Works
 
-1. **Build** - Builds Docker image from the specified Dockerfile
+1. **Build** - Builds the image with `nix build .#docker-image-nix-<IMAGE>` and loads it into Docker
 2. **Start** - Runs container with PostgreSQL exposed on a test port
 3. **Wait** - Waits for PostgreSQL to be ready (pg_isready)
 4. **HTTP Mock** - Starts the HTTP mock server inside the container for `http` extension tests
@@ -70,11 +75,13 @@ Options:
 
 ## Version Mapping
 
-| Dockerfile             | Version     | Test Port | Test Filter                    | Tests |
-| ---------------------- | ----------- | --------- | ------------------------------ | ----- |
-| Dockerfile-15          | 15          | 5436      | `z_15_*.sql` + common          | 53    |
-| Dockerfile-17          | 17          | 5435      | `z_17_*.sql` + common          | 49    |
-| Dockerfile-orioledb-17 | orioledb-17 | 5437      | `z_orioledb-17_*.sql` + common | 47    |
+| Image                 | Test Port | Test Filter                              |
+| --------------------- | --------- | ---------------------------------------- |
+| 15                    | 5436      | `z_15_*.sql` + common                    |
+| 17                    | 5435      | `z_17_*.sql` + common                    |
+| orioledb-17           | 5437      | `z_orioledb-17_*.sql` + common           |
+| multigres-17          | 5438      | `z_multigres-17_*.sql` + common          |
+| multigres-orioledb-17 | 5439      | `z_multigres-orioledb-17_*.sql` + common |
 
 ## Test Filtering
 
@@ -87,24 +94,7 @@ Tests in `nix/tests/sql/` are filtered by PostgreSQL version:
 
 ## CI Integration
 
-### GitHub Actions
-
-```yaml
-jobs:
-  test-docker:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        dockerfile:
-          - Dockerfile-15
-          - Dockerfile-17
-          - Dockerfile-orioledb-17
-    steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v24
-      - name: Test Docker image
-        run: ./test-docker-image.sh ${{ matrix.dockerfile }}
-```
+The tests run in `.github/workflows/docker-image-test.yml` for every image on arm64 and x86_64.
 
 ## Debugging Failed Tests
 
@@ -114,7 +104,7 @@ To investigate further:
 
 ```bash
 # Run with --keep to preserve container
-./test-docker-image.sh --keep Dockerfile-17
+nix run .#docker-image-test -- --keep 17
 
 # Connect to the running database
 psql -h localhost -p 5435 -U supabase_admin postgres

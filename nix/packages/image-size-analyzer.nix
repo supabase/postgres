@@ -32,7 +32,7 @@ runCommand "image-size-analyzer"
     OUTPUT_JSON=false
     NO_BUILD=false
     declare -a IMAGES=()
-    ALL_DOCKERFILES=("Dockerfile-15" "Dockerfile-17" "Dockerfile-orioledb-17")
+    ALL_IMAGES=("15" "17" "orioledb-17")
     TIMESTAMP=$(date +%s)
     TEMP_DIR="/tmp/image-size-analyzer-$TIMESTAMP"
 
@@ -44,16 +44,16 @@ runCommand "image-size-analyzer"
 
     Options:
       --json              Output results as JSON instead of TUI
-      --image DOCKERFILE  Analyze specific Dockerfile (can be used multiple times)
-                          Valid values: Dockerfile-15, Dockerfile-17, Dockerfile-orioledb-17
+      --image NAME        Analyze a specific Nix-built image (can be used multiple times)
+                          Valid values: 15, 17, orioledb-17
       --no-build          Skip building images, analyze existing ones
       --help              Show this help message
 
     Examples:
       image-size-analyzer                                    # Analyze all images
       image-size-analyzer --json                             # Output as JSON
-      image-size-analyzer --image Dockerfile-17              # Analyze only Dockerfile-17
-      image-size-analyzer --image Dockerfile-15 --image Dockerfile-17
+      image-size-analyzer --image 17                         # Analyze only the 17 image
+      image-size-analyzer --image 15 --image 17
       image-size-analyzer --no-build                         # Skip build step
     EOF
     }
@@ -97,21 +97,21 @@ runCommand "image-size-analyzer"
     # If no images specified, use all
     num_images=''${#IMAGES[@]}
     if [[ $num_images -eq 0 ]]; then
-      IMAGES=("''${ALL_DOCKERFILES[@]}")
+      IMAGES=("''${ALL_IMAGES[@]}")
     fi
 
     # Validate image names
     for img in "''${IMAGES[@]}"; do
       valid=false
-      for valid_img in "''${ALL_DOCKERFILES[@]}"; do
+      for valid_img in "''${ALL_IMAGES[@]}"; do
         if [[ "$img" == "$valid_img" ]]; then
           valid=true
           break
         fi
       done
       if [[ "$valid" == "false" ]]; then
-        echo "Error: Invalid Dockerfile: $img"
-        echo "Valid options: ''${ALL_DOCKERFILES[*]}"
+        echo "Error: Invalid image: $img"
+        echo "Valid options: ''${ALL_IMAGES[*]}"
         exit 1
       fi
     done
@@ -138,24 +138,23 @@ runCommand "image-size-analyzer"
       fi
     }
 
-    # Get tag name from Dockerfile name
+    # Get tag name from image name
     get_tag() {
-      local dockerfile=$1
-      local suffix=''${dockerfile#Dockerfile-}
-      echo "supabase-postgres:$suffix-analyze"
+      echo "supabase-postgres:$1-analyze"
     }
 
-    # Build a single image
+    # Build a single image with Nix and load it into Docker
     build_image() {
-      local dockerfile=$1
+      local name=$1
       local tag
-      tag=$(get_tag "$dockerfile")
+      tag=$(get_tag "$name")
 
-      echo "Building $dockerfile as $tag..."
-      if ! docker build -f "$dockerfile" -t "$tag" . ; then
-        echo "Error: Failed to build $dockerfile"
+      echo "Building docker-image-nix-$name as $tag..."
+      if ! "$(nix build ".#docker-image-nix-$name" --no-link --print-out-paths)" | docker load >/dev/null; then
+        echo "Error: Failed to build docker-image-nix-$name"
         return 1
       fi
+      docker tag "supabase-postgres-nix:$name" "$tag"
     }
 
     # Get total image size
@@ -265,9 +264,9 @@ runCommand "image-size-analyzer"
 
     # Analyze a single image
     analyze_image() {
-      local dockerfile=$1
+      local image=$1
       local tag
-      tag=$(get_tag "$dockerfile")
+      tag=$(get_tag "$image")
 
       local total_size
       total_size=$(get_total_size "$tag")
@@ -291,14 +290,14 @@ runCommand "image-size-analyzer"
 
       # Build JSON result for this image
       jq -n \
-        --arg dockerfile "$dockerfile" \
+        --arg image "$image" \
         --argjson total_size "$total_size" \
         --argjson layers "$layers" \
         --argjson directories "$directories" \
         --argjson nix_packages "$nix_packages" \
         --argjson system_packages "$system_packages" \
         '{
-          dockerfile: $dockerfile,
+          image: $image,
           total_size_bytes: $total_size,
           layers: $layers,
           directories: $directories,
@@ -311,15 +310,15 @@ runCommand "image-size-analyzer"
     print_tui() {
       local json=$1
 
-      local dockerfile
-      dockerfile=$(echo "$json" | jq -r '.dockerfile')
+      local image
+      image=$(echo "$json" | jq -r '.image')
 
       local total_size
       total_size=$(echo "$json" | jq -r '.total_size_bytes')
 
       echo ""
       echo "================================================================================"
-      echo "IMAGE: $dockerfile"
+      echo "IMAGE: $image"
       echo "================================================================================"
       echo "Total Size: $(format_bytes "$total_size")"
       echo ""
@@ -362,16 +361,16 @@ runCommand "image-size-analyzer"
     main() {
       # Build images if needed
       if [[ "$NO_BUILD" == "false" ]]; then
-        for dockerfile in "''${IMAGES[@]}"; do
-          build_image "$dockerfile" || exit 1
+        for image in "''${IMAGES[@]}"; do
+          build_image "$image" || exit 1
         done
       fi
 
       # Analyze each image
       declare -a results=()
-      for dockerfile in "''${IMAGES[@]}"; do
+      for image in "''${IMAGES[@]}"; do
         local tag
-        tag=$(get_tag "$dockerfile")
+        tag=$(get_tag "$image")
 
         # Check image exists
         if ! docker image inspect "$tag" &>/dev/null; then
@@ -379,9 +378,9 @@ runCommand "image-size-analyzer"
           exit 1
         fi
 
-        echo "Analyzing $dockerfile..." >&2
+        echo "Analyzing $image..." >&2
         local result
-        result=$(analyze_image "$dockerfile")
+        result=$(analyze_image "$image")
         results+=("$result")
       done
 

@@ -96,15 +96,8 @@ writeShellApplication {
             exit 1
         fi
 
-        DOCKERFILE="Dockerfile-$PG_VERSION"
         # CLI uses public.ecr.aws/supabase/postgres as base image
         IMAGE_NAME="public.ecr.aws/supabase/postgres:$PG_VERSION"
-
-        if [[ ! -f "$REPO_ROOT/$DOCKERFILE" ]]; then
-            log_error "Dockerfile not found: $REPO_ROOT/$DOCKERFILE"
-            log_error "Make sure you're running from the postgres repository root"
-            exit 1
-        fi
 
         if [[ ! -f "$REPO_ROOT/ansible/vars.yml" ]]; then
             log_error "ansible/vars.yml not found"
@@ -116,11 +109,12 @@ writeShellApplication {
 
         # Build Docker image
         if [[ "$SKIP_BUILD" != "true" ]]; then
-            log_info "Building Docker image from $DOCKERFILE..."
-            if ! docker build -f "$REPO_ROOT/$DOCKERFILE" -t "$IMAGE_NAME" "$REPO_ROOT"; then
+            log_info "Building Nix image docker-image-nix-$PG_VERSION..."
+            if ! "$(nix build "$REPO_ROOT#docker-image-nix-$PG_VERSION" --no-link --print-out-paths)" | docker load; then
                 log_error "Failed to build Docker image"
                 exit 1
             fi
+            docker tag "supabase-postgres-nix:$PG_VERSION" "$IMAGE_NAME"
         else
             log_info "Skipping build (--no-build)"
             if ! docker image inspect "$IMAGE_NAME" &>/dev/null; then

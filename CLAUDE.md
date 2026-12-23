@@ -15,18 +15,15 @@ A batteries-included PostgreSQL distribution: unmodified upstream PostgreSQL
 extensions (see the extension tables in `README.md`). It produces three
 release artifacts from one source tree:
 
-1. **Docker images** (`Dockerfile-15`, `Dockerfile-17`, `Dockerfile-supabase`,
-   `Dockerfile-multigres`) — used by local dev / the Supabase CLI.
+1. **Docker images** (`nix/packages/docker-image-nix*.nix`, built with Nix
+   `dockerTools`) — used by local dev / the Supabase CLI.
 2. **AWS AMIs** — the production Supabase-hosted Postgres image, built via
    Nix + Packer + Ansible.
 3. **Nix packages** — `nix build .#psql_15.bin` etc., the underlying build
    system both other artifacts consume.
 
-The project is mid-migration from a pure Dockerfile-based extension build
-(what `CONTRIBUTING.md` still documents) to a Nix-based one (what `README.md`
-and `nix/docs/` describe as current). When the two disagree, trust `nix/`
-and `nix/docs/` — `CONTRIBUTING.md`'s Dockerfile-stage workflow is legacy for
-extensions not yet ported.
+Everything is built with Nix: the Docker images, the AMIs and the packages come
+from the same flake outputs. When docs disagree, trust `nix/` and `nix/docs/`.
 
 ## Directory structure
 
@@ -36,7 +33,7 @@ extensions not yet ported.
 | `ansible/`                                     | Config management for the production AMI. `ansible/playbook.yml` = main playbook (Postgres/PostgREST/pgbouncer/Auth); `ansible/postgres_release.yml` = **source of truth for the packaged PG release version** (`postgres_release`, used for Docker/AMI tags); `ansible/vars.yml` = AMI component version tracking (PostgREST, pgbouncer, etc.); `ansible/files/postgresql_config/postgresql.conf.j2` = the actual GUC defaults shipped to customers |
 | `migrations/db/`                               | SQL migrations and `init-scripts/` (what every new project's schema starts with — default-enabled extensions, roles)                                                                                                                                                                                                                                                                                                                                 |
 | `migrations/tests/extensions/`                 | pgTAP tests, one per extension, run via `pg_prove` against a Nix-built Postgres as part of `nix flake check` (`nix/checks.nix`) — not against a Docker image                                                                                                                                                                                                                                                                                         |
-| `docker/`, `Dockerfile-*`                      | Container image definitions (`Dockerfile-supabase` is the version-parameterized base; `Dockerfile-multigres` layers `pgctld` + `pgbackrest` on top)                                                                                                                                                                                                                                                                                                  |
+| `docker/`, `nix/packages/docker-image-*.nix`   | Container image definitions (`docker-image-nix.nix` for 15/17/orioledb-17, `docker-image-nix-multigres.nix` adds `pgctld` + `pgbackrest`; `docker/pgctld` holds the multigres templates)                                                                                                                                                                                                                                                             |
 | `packer/`                                      | Packer/EBS-surrogate AMI build pipeline (`.pkr.hcl` templates plus `files/`, `scripts/`)                                                                                                                                                                                                                                                                                                                                                             |
 | `testinfra/`                                   | pytest suite (`test_ami_nix.py`) that runs against a live AMI/instance                                                                                                                                                                                                                                                                                                                                                                               |
 | `audit-specs/`                                 | CIS-benchmark-style compliance specs run against built images                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -59,9 +56,9 @@ nix flake check -L
 nix build .#checks.aarch64-darwin.psql_17 -L   # one target/platform only
 
 # Docker images
-docker build -f Dockerfile-15 -t supabase-postgres:15 .
-docker build -f Dockerfile-supabase --build-arg PG_VERSION=17 -t supabase-postgres:17 .
-docker build -f Dockerfile-multigres --build-arg SUPABASE_IMAGE=supabase-postgres:17 -t multigres:17 .
+"$(nix build .#docker-image-nix-15 --no-link --print-out-paths)" | docker load
+"$(nix build .#docker-image-nix-17 --no-link --print-out-paths)" | docker load
+"$(nix build .#docker-image-nix-multigres-17 --no-link --print-out-paths)" | docker load
 
 # Remote build/cache; the AMI build + testinfra run in CI only
 # (.github/workflows/testinfra-ami-build.yml). Testing an existing AMI locally
@@ -82,12 +79,9 @@ pre-commit hook when using `nix develop`/direnv; also enforced in CI, so
   Docker/AMI tags — the two numbers look similar but serve different layers
   (Nix build input vs. release artifact tag); update both when bumping a PG
   minor.
-- **Adding a new extension**: two documented paths depending on era —
-  `nix/docs/adding-new-package.md` (current, Nix-based: one file in `nix/ext/`)
-  vs. `CONTRIBUTING.md` (legacy, Dockerfile multi-stage build + `checkinstall`
-  into a `.deb`, then copied into the `extensions` stage). Check whether the
-  extension already has sibling packages under `nix/ext/` before following
-  the Dockerfile path.
+- **Adding a new extension**: one file in `nix/ext/`, see
+  `nix/docs/adding-new-package.md`. Check whether the extension already has
+  sibling packages under `nix/ext/` first.
 - **orioledb-17 is a separate PG fork**, not just another extension —
   security/behavior analysis needs to check whether a finding applies to
   vanilla 17, orioledb-17, or both.

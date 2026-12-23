@@ -52,20 +52,12 @@ jobs:
       - name: Install nix
         uses: $/.github/actions/install-nix
 
-      - name: Create Docker context
-        run: docker context create builders
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4.4.1
-        with:
-          endpoint: builders
-
-      - name: Build Docker image
+      - name: Build Nix-built image
         run: |
-          DOCKERFILE="Dockerfile-${{ matrix.pg_version }}"
-          echo "Building $DOCKERFILE..."
+          echo "Building docker-image-nix-${{ matrix.pg_version }}..."
+          "$(nix build ".#docker-image-nix-${{ matrix.pg_version }}" --no-link --print-out-paths)" | docker load
           # Tag with ECR prefix since CLI uses public.ecr.aws/supabase/postgres as base
-          docker build -f "$DOCKERFILE" -t "public.ecr.aws/supabase/postgres:${{ matrix.pg_version }}" .
+          docker tag "supabase-postgres-nix:${{ matrix.pg_version }}" "public.ecr.aws/supabase/postgres:${{ matrix.pg_version }}"
 
       - name: Run CLI smoke test
         run: |
