@@ -65,9 +65,6 @@
           ];
         };
 
-      # Registry for /etc/nix/registry.json on the images: "nixpkgs" resolves to
-      # the exact nixpkgs locked in flake.lock, so `nix run nixpkgs#foo` and
-      # `nix-shell -p foo` give debug tools that match the build.
       nix-registry =
         let
           lock = builtins.fromJSON (builtins.readFile ../../flake.lock);

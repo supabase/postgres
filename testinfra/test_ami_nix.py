@@ -2022,7 +2022,6 @@ def test_nix_debug_defaults(host):
     nix_path = run_ssh_command(ssh, "nix config show nix-path")
     assert "nixpkgs=flake:nixpkgs" in nix_path["stdout"], nix_path
 
-    # The pinned system registry from flake.lock overrides the global one.
     registry = run_ssh_command(ssh, "nix registry list")
     assert registry["succeeded"], registry
     assert any(
@@ -2030,7 +2029,6 @@ def test_nix_debug_defaults(host):
         for line in registry["stdout"].splitlines()
     ), f"nixpkgs is not pinned in the system registry:\n{registry['stdout']}"
 
-    # No channel is installed: flakes only.
     channels = run_ssh_command(ssh, "sudo test ! -s /root/.nix-channels")
     assert channels["succeeded"], "a nix channel is configured"
 

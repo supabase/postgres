@@ -497,9 +497,7 @@
             };
         in
         {
-          # initiate.sh runs on customer instances, outside this repo's image
-          # builds, so it keeps its own copy of the Nix installer pin.
-          # `rehash` updates it with version.env; this fails if they diverge.
+          # initiate.sh ships alone to customer instances, so it keeps its own pin copy.
           nix-installer-pins =
             pkgs.runCommand "nix-installer-pins"
               {
