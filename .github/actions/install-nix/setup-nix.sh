@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 
-# Version, installer checksum and shared nix.conf come from the checkout this
-# action lives in (not the workspace root: some jobs check out into subdirectories).
+# Relative to this script, not GITHUB_WORKSPACE: some jobs check out into subdirectories.
 installer_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/ansible/files/nix_installer
 # shellcheck source=/dev/null
 . "$installer_dir/version.env"

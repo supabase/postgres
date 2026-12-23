@@ -48,9 +48,6 @@ rehash_tzdata() {
 	done
 }
 
-# Refreshes the Nix installer checksum in ansible/files/nix_installer/version.env.
-# Renovate bumps NIX_VERSION there. initiate.sh keeps its own copy of the pin
-# because it runs on customer instances, so we update it here too.
 rehash_nix_installer() {
 	local dir=ansible/files/nix_installer
 	local initiate=ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh
