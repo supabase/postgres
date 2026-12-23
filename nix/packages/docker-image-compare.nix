@@ -73,6 +73,7 @@ writeShellApplication {
           /etc/postgresql-custom/supautils.conf /etc/postgresql-custom/wal-g.conf \
           /usr/lib/postgresql/bin/pgsodium_getkey.sh /usr/local/bin/docker-entrypoint.sh \
           /usr/local/bin/pgctld \
+          /etc/nsswitch.conf /usr/bin/postgres /usr/bin/psql /usr/bin/pgbackrest \
           /docker-entrypoint-initdb.d/init-scripts/00-schema.sql \
           /docker-entrypoint-initdb.d/migrations/00-extension.sql \
           /var/lib/postgresql/data /var/run/postgresql /usr/lib/groonga/plugins; do

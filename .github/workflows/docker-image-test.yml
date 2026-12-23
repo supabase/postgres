@@ -104,6 +104,12 @@ jobs:
           echo "=== Running tests for ${{ matrix.name }} ==="
           nix run .#docker-image-test -- --no-build Dockerfile-${{ matrix.name }}
 
+      - name: Run multigres Docker image tests
+        if: ${{ matrix.target != '' }}
+        run: |
+          echo "=== Running tests for ${{ matrix.name }} ==="
+          nix run .#docker-image-test -- --no-build --target ${{ matrix.target }} ${{ matrix.dockerfile }}
+
       - name: Build Nix-built image (dockerTools)
         run: |
           nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths > "$RUNNER_TEMP/nix-image-stream"
@@ -127,7 +133,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: sbom-${{ matrix.name }}
+          name: sbom-${{ matrix.name }}-${{ inputs.system || 'aarch64-linux' }}
           path: ${{ runner.temp }}/sbom-${{ matrix.name }}.cdx.json
 
       - name: Run Docker image tests against the Nix-built image
@@ -138,12 +144,6 @@ jobs:
             TARGET_ARG="--target ${{ matrix.target }}"
           fi
           nix run .#docker-image-test -- --image "supabase-postgres-nix:${{ matrix.name }}" $TARGET_ARG ${{ matrix.dockerfile }}
-
-      - name: Run multigres Docker image tests
-        if: ${{ matrix.target != '' }}
-        run: |
-          echo "=== Running tests for ${{ matrix.name }} ==="
-          nix run .#docker-image-test -- --no-build --target ${{ matrix.target }} ${{ matrix.dockerfile }}
 
       - name: Show container logs on failure
         if: failure()

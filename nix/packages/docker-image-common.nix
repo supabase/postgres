@@ -60,6 +60,12 @@ in
       postgres:x:${toString postgresGid}:
       wal-g:x:102:postgres
       EOF
+      # glibc defaults to DNS before /etc/hosts without this file
+      cat > $out/etc/nsswitch.conf <<'EOF'
+      passwd: files
+      group: files
+      hosts: files dns
+      EOF
     '';
 
   # copies the shared Postgres config files into $out; $pgconf is set for the caller
@@ -124,7 +130,7 @@ in
       set -eu
       mkdir -p nix/var/nix/profiles usr/lib/postgresql/bin usr/lib/postgresql/share/postgresql \
         usr/share/postgresql/extension usr/local/bin var/lib/postgresql/data run/postgresql \
-        usr/lib/groonga root tmp ${extraDirs}
+        usr/lib/groonga usr/bin root tmp ${extraDirs}
       # as on Alpine; libpq defaults to /run/postgresql
       ln -s ../run var/run
       chmod 1777 tmp
@@ -132,7 +138,7 @@ in
       mkdir -p usr/share/sbom
       cp ${sbom} usr/share/sbom/sbom.cdx.json
 
-      for f in ${profile}/bin/*; do ln -sf "$f" usr/lib/postgresql/bin/; done
+      for f in ${profile}/bin/*; do ln -sf "$f" usr/lib/postgresql/bin/ ; ln -sf "$f" usr/bin/; done
       ln -sf ${profile}/share/postgresql/* usr/lib/postgresql/share/postgresql/
       for e in ${profile}/share/postgresql/*; do
         [ "$(basename "$e")" = extension ] || ln -sf "$e" usr/share/postgresql/
