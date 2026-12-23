@@ -70,7 +70,7 @@ let
 in
 {
   imports = [
-    # Stub for the options sshd.nix declares; the real module breaks on `users` (FIXME: userborn, system-manager#266)
+    # The real sshd.nix breaks on `users`; FIXME: use userborn (system-manager#266)
     ./dummy-sshd.nix
   ]
   ++ map (path: nixosModulesPath + path) [
@@ -114,7 +114,7 @@ in
 
     environment.etc = {
       # system-manager cannot expand the nixpkgs *.conf globs, so provide whole directories
-      # The platform init script expects this file to exist, as before
+      # The platform init script expects this file
       "fail2ban/jail.d/postgresql.conf".text = ''
         [postgresql]
         enabled = true
@@ -134,7 +134,6 @@ in
       wantedBy = lib.mkForce [
         "system-manager.target"
       ];
-      # nftables.service comes from the host OS
       after = [ "nftables.service" ];
       wants = [ "nftables.service" ];
       # The socket appears shortly after start, hence the sleep

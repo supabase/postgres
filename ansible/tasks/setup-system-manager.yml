@@ -1,5 +1,4 @@
 ---
-# Image builds use the prebuilt nix_store_paths; the Docker tests build /flake on the fly.
 - name: Deploy system manager from the prebuilt store paths
   ansible.builtin.shell: |
     set -o errexit
@@ -13,7 +12,6 @@
     ls -la /etc/tuned/profiles/postgresql/ 2>&1 || true
     # Disable before pre-populate: doing it after removes the unit link system-manager made
     systemctl disable fail2ban.service
-    # Files and units only, no service is started during the image build
     {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
       --store-path {{ nix_store_paths['system-config'] }}
     systemctl daemon-reload
@@ -29,7 +27,6 @@
     done
     ls -la /etc/systemd/system/fail2ban.service /etc/systemd/system/fail2ban.service.d 2>&1 || true
     if [ ! -e /etc/systemd/system/fail2ban.service ]; then
-      # No system-manager unit: keep the previous drop-in for the apt one
       install -d -m 0700 -o root -g root /etc/systemd/system/fail2ban.service.d
       printf '%s\n' '[Unit]' 'After=nftables.service' 'Wants=nftables.service' '' '[Service]' \
         'ExecStartPost=/bin/bash -c "sleep 5 && chmod g+w /var/run/fail2ban/fail2ban.sock"' \

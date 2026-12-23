@@ -82,7 +82,6 @@
               postgres-env = self'.packages."postgres-env-${version}";
               site-env = self'.packages."site-env-${version}";
             }
-            # Linux only; applied in stage 2 by ansible/tasks/setup-system-manager.yml
             // lib.optionalAttrs pkgs.stdenv.isLinux {
               inherit (self'.packages) system-manager;
               system-config = self.systemConfigs.${system}.default;
