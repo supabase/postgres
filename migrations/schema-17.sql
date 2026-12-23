@@ -479,7 +479,7 @@ BEGIN
     )
     -- don't notify in case of CREATE TEMP table or other objects created on pg_temp
     -- also exclude any objects inside Supabase schemas
-    AND COALESCE(obj_schema, '') NOT IN ('pg_temp', 'auth', 'realtime', '_realtime', 'storage')
+    AND COALESCE(obj_schema, '') NOT IN ('pg_temp', 'auth', 'realtime', '_realtime', 'storage', 'supabase_migrations')
     THEN
       NOTIFY pgrst, 'reload schema';
     END IF;
@@ -521,7 +521,7 @@ BEGIN
     )
     AND obj.is_temporary IS false -- no pg_temp objects
     -- also exclude any objects inside Supabase schemas
-    AND COALESCE(obj_schema, '') NOT IN ('pg_temp', 'auth', 'realtime', '_realtime', 'storage')
+    AND COALESCE(obj_schema, '') NOT IN ('pg_temp', 'auth', 'realtime', '_realtime', 'storage', 'supabase_migrations')
     THEN
       NOTIFY pgrst, 'reload schema';
     END IF;
