@@ -26,7 +26,6 @@ let
   '';
 in
 {
-  # Port 6543 is opened by the UFW task in ansible/tasks/finalize-ami.yml.
   imports = map (path: nixosModulesPath + path) [
     "/services/databases/pgbouncer.nix"
   ];
@@ -42,7 +41,6 @@ in
 
     users.groups.postgres = { };
     users.groups.ssl-cert = { };
-    # Same groups as the old image: postgres socket and TLS key access.
     users.users.pgbouncer.extraGroups = [
       "postgres"
       "ssl-cert"

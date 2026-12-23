@@ -48,7 +48,6 @@ def test_postgres_configuration_files(host):
 
 def test_postgres_package_installed(host):
     """Test that PostgreSQL package is installed and available"""
-    # Check if postgres binaries are available
     postgres_binaries = [
         "postgres",
         "psql",

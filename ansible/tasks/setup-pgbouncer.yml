@@ -1,4 +1,3 @@
-# The service is deployed by system-manager, these tasks keep what the image build needs.
 - name: Create pgbouncer group
   ansible.builtin.group:
     name: pgbouncer

@@ -307,11 +307,9 @@ in
 
         preStart = ''
           if ! test -e ${cfg.dataDir}/PG_VERSION; then
-            # Initialise the database.
             initdb ${lib.escapeShellArgs cfg.initdbArgs}
           fi
 
-          # See postgresql-setup
           touch "${cfg.dataDir}/.first_startup"
 
           if [ ! -f /etc/postgresql-custom/pgsodium_root.key ]; then
@@ -342,7 +340,6 @@ in
 
           Restart = "always";
 
-          # Hardening
           CapabilityBoundingSet = [ "" ];
           DevicePolicy = "closed";
           PrivateTmp = true;
@@ -404,7 +401,6 @@ in
         path = [ cfg.package ];
         environment.PGPORT = builtins.toString cfg.settings.port;
 
-        # Wait for PostgreSQL to be ready to accept connections.
         script = ''
           check-connection() {
             psql -U ${cfg.superUser} -h localhost -d postgres -v ON_ERROR_STOP=1 <<-'  EOF'

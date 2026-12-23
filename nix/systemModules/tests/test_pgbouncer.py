@@ -24,8 +24,7 @@ def test_pgbouncer_includes_are_loaded(host):
 
 
 def test_pgbouncer_custom_files_are_writable_by_adminapi(host):
-    # adminapi rewrites these, so they must be real group-writable files
-    # and not read-only links into the nix store.
+    # adminapi rewrites these, so they must be real files, not store links.
     for name in ("generated-optimizations", "custom-overrides", "ssl-config"):
         f = host.file(f"/etc/pgbouncer-custom/{name}.ini")
         assert f.is_file
