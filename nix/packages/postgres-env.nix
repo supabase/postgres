@@ -65,7 +65,6 @@
           ];
         };
 
-      # /etc/nix/registry.json for the images: pins "nixpkgs" to the one in flake.lock.
       nix-registry =
         let
           lock = builtins.fromJSON (builtins.readFile ../../flake.lock);

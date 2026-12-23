@@ -23,7 +23,6 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
 	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	# nix-path below replaces the root channel for nix-shell.
 	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
@@ -35,7 +34,6 @@ function install_nix() {
 			connect-timeout = 10
 			stalled-download-timeout = 60
 			fallback = true
-			# Small root volume: the daemon collects unrooted garbage below 1 GiB free, up to 3 GiB.
 			min-free = 1073741824
 			max-free = 3221225472
 			auto-optimise-store = true
