@@ -43,7 +43,13 @@ writeShellApplication {
           --old-line-format='-%L' \
           --new-line-format='+%L' \
           --unchanged-group-format=$'... %dn unchanged\n' \
-          "$work/baseline.txt" "$MANIFEST_PATH" || true
+          "$work/baseline.txt" "$MANIFEST_PATH" |
+          awk '
+            /^-\.\/nix\/store\// { removed++; next }
+            /^\+\.\/nix\/store\// { added++; next }
+            { print }
+            END { if (added || removed) printf "nix store: +%d -%d paths\n", added, removed }
+          ' || true
       fi
     } | tee "$DIFF_PATH"
   '';

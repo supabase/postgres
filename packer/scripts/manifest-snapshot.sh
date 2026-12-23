@@ -35,7 +35,8 @@ mask() {
 		--exclude=./dev --exclude=./proc --exclude=./run --exclude=./sys --exclude=./tmp --exclude=./var/log --exclude=./data \
 		--exclude='./etc/ssh/ssh_host_*' --exclude=./etc/machine-id --exclude=./nix/store/.links \
 		--exclude='./boot/initrd.img-*' "$@" \
-		-cf - . 2>/dev/null
+		-cf - . 2>/dev/null |
+		sed -E '\#^\./nix/store/[0-9a-z]{32}-[^ /]+/#d'
 	for f in ./boot/initrd.img-*; do
 		[ -f "$f" ] || continue
 		h=$(lsinitramfs "$f" | sort | sha256sum | cut -d' ' -f1)
