@@ -28,12 +28,15 @@ else
 fi
 
 maybesudo mkdir -p "$nixconfdir"
+# few cores, little RAM: parallel rustc of pgrx-pg-sys got the dyndrv build OOM-killed
+maxjobs=5
+(($(nproc) <= 8)) && maxjobs=2
 cat >"$tmpdir/nix.conf" <<-EOF
 	always-allow-substitutes = true
 	extra-experimental-features = flakes nix-command ca-derivations dynamic-derivations recursive-nix
 	extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 	extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
-	max-jobs = 5
+	max-jobs = $maxjobs
 EOF
 
 if [[ -e /dev/kvm ]]; then
