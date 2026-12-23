@@ -1,7 +1,6 @@
 set completion-ignore-case on
 set show-all-if-ambiguous on
 set colored-stats on
-# Up and down arrows search the history for what is already typed.
 "\e[A": history-search-backward
 "\e[B": history-search-forward
 "\eOA": history-search-backward
