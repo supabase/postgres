@@ -48,7 +48,6 @@ rehash_tzdata() {
 	done
 }
 
-# Renovate bumps NIX_VERSION; this refreshes the checksum in version.env and initiate.sh.
 rehash_nix_installer() {
 	local dir=ansible/files/nix_installer
 	local initiate=ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh

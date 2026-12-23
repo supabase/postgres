@@ -23,7 +23,6 @@ RUN addgroup -S postgres && \
     addgroup -S wal-g && \
     adduser -S -s /bin/bash -G wal-g wal-g
 
-# Nix version, installer checksum and nix.conf: one place for all images
 COPY ansible/files/nix_installer /tmp/nix-installer
 RUN . /tmp/nix-installer/version.env && \
     curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o /tmp/nix-install && \

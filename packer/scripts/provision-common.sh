@@ -24,7 +24,6 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$nix_installer"
 	echo "${NIX_INSTALLER_SHA256}  ${nix_installer}" | sha256sum -c -
-	# nix-path in nix.conf replaces the root channel for nix-shell.
 	sh "$nix_installer" --yes --daemon --no-channel-add \
 		--nix-extra-conf-file "$conf_dir/nix.conf"
 	rm -f "$nix_installer"
