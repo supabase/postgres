@@ -58,7 +58,7 @@ let
         -e 's/db_user_namespace = off/#db_user_namespace = off/g' \
         -e 's/^#summarize_wal = off/summarize_wal = on/' \
         $pgconf
-      sed -i '${common.supautilsSed isOrioledb}' $out/etc/postgresql-custom/supautils.conf
+      sed -i '${common.supautilsSed}' $out/etc/postgresql-custom/supautils.conf
     ''}
     ${lib.optionalString isOrioledb ''
       echo "output_plugin_libraries = 'pgoutput, test_decoding, wal2json'" >> $pgconf

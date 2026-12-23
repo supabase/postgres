@@ -94,9 +94,7 @@ in
       ''}
     '';
 
-  supautilsSed =
-    isOrioledb:
-    "s/ timescaledb,//g; s/ plv8,//g${lib.optionalString isOrioledb "; s/ postgis,//g; s/ pgrouting,//g"}";
+  supautilsSed = "s/ timescaledb,//g; s/ plv8,//g";
 
   # $d is the init directory; glibc en_US.UTF-8 globbing would run 00-pre-init.sql late, musl sorts by byte
   initdbSnippet =
