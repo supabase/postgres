@@ -7,7 +7,6 @@
   // Keep it in step with the email in .github/workflows/renovate-rehash.yml.
   gitIgnoredAuthors: ["306028907+sb-postgres-bot[bot]@users.noreply.github.com"],
 
-  // Lock maintenance runs `nix flake update`, so every input moves, nixpkgs included.
   nix: { enabled: true },
   lockFileMaintenance: {
     enabled: true,
