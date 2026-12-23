@@ -33,9 +33,7 @@ function install_nix() {
 	nix --version
 }
 
-# Installs the nixpkgs registry generated from flake.lock (package nix-registry,
-# passed in NIX_STORE_PATHS) as /etc/nix/registry.json. Copied, not linked, so
-# garbage collection cannot remove it.
+# Copied, not linked, so garbage collection cannot remove the registry.
 function install_nix_registry {
 	local registry
 	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"]["nix-registry"])' "$NIX_STORE_PATHS")
