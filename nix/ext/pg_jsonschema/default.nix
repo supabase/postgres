@@ -37,7 +37,6 @@ let
     create_control_files
   '';
 
-  # pgrx >= 0.12 has the pgrx_embed binary that cargo-dyndrv relies on
   useDyndrv = pgrxVersion: stdenv.hostPlatform.isLinux && lib.versionAtLeast pgrxVersion "0.12.0";
   # cargo-dyndrv does not work with the pinned 1.80.0
   dyndrvRustVersion = "1.88.0";

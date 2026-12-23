@@ -73,7 +73,6 @@ let
     }
   );
 
-  # generated like `cargo pgrx schema` does
   embedMain =
     runCommand "${pname}-${version}-pgrx-embed-main.rs"
       {
