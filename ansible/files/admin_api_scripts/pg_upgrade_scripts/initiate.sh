@@ -665,29 +665,30 @@ EXTRA_NIX_CONF
 	fi
 
 	# get the upgrade-reporting-credentials.target from the TARGET
-	# and move it on the SOURCE (local) only if one is existing prior
-	# if not, delete it from the MOUNT_POINT
+	# and install it on the SOURCE (local): replace the existing key if any,
+	# otherwise simply create it.
 
 	if [ -f "$MOUNT_POINT/upgrade-reporting-credentials.target" ]; then
+		# the fresh ANON key will replace a potentially old and unvalid one
+		# preventing the logs to be shipped (curl post would then fail).
+		# Optional feature: never fail the upgrade because of it.
+		# keep a backup of the previous key, if there was one
+		had_previous_key=false
 		if [ -f /root/upgrade-reporting-credentials ]; then
-			# the fresh ANON key will replace a potentially old and unvalid one
-			# preventing the logs to be shipped (curl post would then fail).
-			# Optional feature: never fail the upgrade because of it.
-			if mv -f /root/upgrade-reporting-credentials /root/upgrade-reporting-credentials.bkp &&
-				mv "$MOUNT_POINT/upgrade-reporting-credentials.target" /root/upgrade-reporting-credentials; then
-				chown root:root /root/upgrade-reporting-credentials || true
-				chmod 600 /root/upgrade-reporting-credentials || true
-				# shellcheck disable=SC2034
-				REPORTING_ANON_KEY=$(cat /root/upgrade-reporting-credentials) || true
-			else
-				log "WARNING: could not install the new reporting credentials; keeping the previous ones"
-				# restore the old key if the first mv succeeded but the second failed
-				if [ ! -f /root/upgrade-reporting-credentials ] && [ -f /root/upgrade-reporting-credentials.bkp ]; then
-					mv /root/upgrade-reporting-credentials.bkp /root/upgrade-reporting-credentials || true
-				fi
-			fi
+			had_previous_key=true
+			cp -p /root/upgrade-reporting-credentials /root/upgrade-reporting-credentials.bkp || true
+		fi
+		if mv -f "$MOUNT_POINT/upgrade-reporting-credentials.target" /root/upgrade-reporting-credentials; then
+			chown root:root /root/upgrade-reporting-credentials || true
+			chmod 600 /root/upgrade-reporting-credentials || true
+			# shellcheck disable=SC2034
+			REPORTING_ANON_KEY=$(cat /root/upgrade-reporting-credentials) || true
 		else
-			rm -f "$MOUNT_POINT/upgrade-reporting-credentials.target" || true
+			log "WARNING: could not install the new reporting credentials; keeping the previous ones (if any)"
+			# restore the old key if it has been lost
+			if [ "$had_previous_key" = true ] && [ ! -f /root/upgrade-reporting-credentials ] && [ -f /root/upgrade-reporting-credentials.bkp ]; then
+				mv /root/upgrade-reporting-credentials.bkp /root/upgrade-reporting-credentials || true
+			fi
 		fi
 	fi
 

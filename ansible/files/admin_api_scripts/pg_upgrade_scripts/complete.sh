@@ -322,8 +322,17 @@ function complete_pg_upgrade {
 
 	log "3. Starting postgresql"
 	if [ -z "$IS_CI" ]; then
-		retry 3 service postgresql start
-		retry 8 pg_isready -h localhost -p 5432 -U supabase_admin
+		# On failure, capture why PostgreSQL did not start before the ERR trap
+		# ships the log and the instance is destroyed. `false` (not exit) so the
+		# ERR trap still runs.
+		retry 3 service postgresql start || {
+			log_postgres_start_diagnostics
+			false
+		}
+		retry 8 pg_isready -h localhost -p 5432 -U supabase_admin || {
+			log_postgres_start_diagnostics
+			false
+		}
 	else
 		CI_start_postgres --new-bin
 	fi

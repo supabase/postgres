@@ -118,11 +118,29 @@
       notify:
         - Regenerate grub configuration
 
-    # The kernel ignores unknown params, so zswap options are safe on kernels without zswap.
-    - name: Enable zswap
+    # zswap starts before the zstd module can be loaded, so zswap.compressor=zstd on the command line falls back to lzo.
+    # Keep zswap off at boot and let systemd-tmpfiles turn it on once it has set zstd.
+    - name: Keep zswap off until it is set up
       ansible.builtin.copy:
-        content: GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} zswap.enabled=1 zswap.compressor=zstd zswap.max_pool_percent=10"
+        content: GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} zswap.enabled=0"
         dest: /etc/default/grub.d/52-zswap.cfg
+        owner: root
+        group: root
+      notify:
+        - Regenerate grub configuration
+
+    - name: Set up zswap at boot
+      ansible.builtin.copy:
+        src: files/tmpfiles.d/zswap.conf
+        dest: /etc/tmpfiles.d/zswap.conf
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Turn off transparent huge pages
+      ansible.builtin.copy:
+        content: GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} transparent_hugepage=never"
+        dest: /etc/default/grub.d/53-disable-thp.cfg
         owner: root
         group: root
       notify:

@@ -92,7 +92,7 @@ function setup_grub {
 		GRUB_TIMEOUT=0
 		GRUB_TIMEOUT_STYLE="hidden"
 		GRUB_DISTRIBUTOR="Supabase postgresql"
-		GRUB_CMDLINE_LINUX_DEFAULT="nomodeset console=tty1 console=ttyS0 ipv6.disable=0 transparent_hugepage=never"
+		GRUB_CMDLINE_LINUX_DEFAULT="nomodeset console=tty1 console=ttyS0 ipv6.disable=0"
 	EOF
 
 	if [[ $ARCH == arm64 ]]; then
