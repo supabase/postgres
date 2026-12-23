@@ -16,7 +16,7 @@
   sourceRev,
   nixpkgsRev,
   version, # "15" | "17" | "orioledb-17"
-  debug ? false, # add common.debugContents and tag the image "<version>-debug"
+  debug ? false,
 }:
 let
   inherit (common) root;

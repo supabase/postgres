@@ -190,7 +190,6 @@
                   // extraArgs version
                 )
               );
-            # same image plus the debug tools layer, exposed as <name>-debug
             withDebug =
               images:
               images

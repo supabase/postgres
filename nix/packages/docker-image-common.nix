@@ -42,7 +42,6 @@ in
     curl
   ];
 
-  # extra layer of the -debug image variants; psql and the pg_* client tools are already in the profile
   debugContents = [
     strace
     gdb

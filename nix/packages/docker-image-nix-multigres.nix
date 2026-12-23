@@ -18,7 +18,7 @@
   sourceRev,
   nixpkgsRev,
   version, # "17" | "orioledb-17"
-  debug ? false, # add common.debugContents and tag the image "multigres-<version>-debug"
+  debug ? false,
 }:
 let
   inherit (common) root;

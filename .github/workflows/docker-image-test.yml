@@ -94,12 +94,11 @@ jobs:
           BASE="supabase-postgres-nix:${NAME}"
           DEBUG="supabase-postgres-nix:${NAME}-debug"
           docker run -d --name "debug-target-${NAME}" -e POSTGRES_PASSWORD=postgres "$BASE"
-          # debug container joins the target's pid and network namespaces, as with `kubectl debug --target`
           dbg() { docker run --rm -e PGPASSWORD=postgres --entrypoint "$1" --pid="container:debug-target-${NAME}" --network="container:debug-target-${NAME}" --cap-add=SYS_PTRACE "$DEBUG" "${@:2}"; }
           for tool in strace gdb perf lsof; do dbg "$tool" --version; done
           dbg ip -br addr
           dbg ps aux
-          # strace must attach to the target's PID 1 (timeout kills it after 3s: exit 124)
+          # timeout kills strace after 3s: exit 124 means it attached
           dbg sh -c 'timeout 3 strace -p 1 -o /dev/null; [ $? = 124 ]'
           case "$NAME" in
             multigres-*) dbg pg_isready --version ;;
