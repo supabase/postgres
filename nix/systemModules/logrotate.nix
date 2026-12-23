@@ -6,7 +6,6 @@
 let
   cfg = config.supabase.services.logrotate;
 
-  # same files ansible used to copy in finalize-ami.yml
   confDir = ../../ansible/files/logrotate_config;
   confFiles = [
     "logrotate-postgres.conf"
@@ -32,7 +31,7 @@ in
         mode = "0700";
       })
       // {
-        # no OnCalendar reset: adds to the distro schedule, as the ansible drop-in did
+        # no OnCalendar reset: adds to the distro schedule
         "systemd/system/logrotate.timer.d/override.conf" = {
           text = ''
             [Timer]
