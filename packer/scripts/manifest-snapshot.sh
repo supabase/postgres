@@ -19,8 +19,14 @@ cd /
 		--options='!all,type,mode,uid,gid,sha256digest,link' \
 		--exclude=./dev --exclude=./proc --exclude=./run --exclude=./sys --exclude=./tmp --exclude=./var/log --exclude=./data \
 		--exclude='./etc/ssh/ssh_host_*' --exclude=./etc/machine-id --exclude=./nix/store/.links \
-		--exclude=./etc/fstab --exclude=./boot/grub/grub.cfg \
-		-cf - . 2>/dev/null
+		--exclude=./etc/fstab --exclude=./boot/grub/grub.cfg --exclude='./boot/initrd.img-*' \
+		-cf - . 2>/dev/null |
+		sed -E '\#^\./(etc/hostname|etc/\.updated|home/ubuntu/\.ssh/authorized_keys) #s/ sha256digest=[0-9a-f]+//'
+	for f in ./boot/initrd.img-*; do
+		[ -f "$f" ] || continue
+		h=$(lsinitramfs "$f" | sort | sha256sum | cut -d' ' -f1)
+		echo "$f type=file listing-hash sha256digest=$h"
+	done
 	for f in ./etc/fstab ./boot/grub/grub.cfg; do
 		[ -f "$f" ] || continue
 		h=$(sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-F]{4}-[0-9A-F]{4}/UUID/g' "$f" | sha256sum | cut -d' ' -f1)
