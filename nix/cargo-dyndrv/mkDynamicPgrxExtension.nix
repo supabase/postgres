@@ -51,8 +51,13 @@ let
       extern
       ;
     cargoLock.lockFile = "${src}/Cargo.lock";
-    # --unit-graph is unstable
-    env.RUSTC_BOOTSTRAP = "1";
+    env = {
+      # --unit-graph is unstable
+      RUSTC_BOOTSTRAP = "1";
+      # fat LTO got the build OOM-killed on CI runners
+      CARGO_PROFILE_RELEASE_LTO = "off";
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
+    };
   };
   features = [
     "--no-default-features"
@@ -101,12 +106,6 @@ let
     common
     // {
       pname = "${pname}-pgrx-embed";
-      # only prints SQL; fat LTO got it OOM-killed on CI
-      env = common.env // {
-        CARGO_PROFILE_RELEASE_LTO = "off";
-        CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16";
-        CARGO_PROFILE_RELEASE_DEBUG = "0";
-      };
       postPatch = ''
         ${narrowCrateType "lib"}
         cp ${embedMain} src/bin/pgrx_embed.rs
