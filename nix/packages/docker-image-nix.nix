@@ -22,7 +22,6 @@ let
   isOrioledb = version == "orioledb-17";
   isPg15 = version == "15";
 
-  # upstream docker-library entrypoint, gosu -> su-exec as in the Dockerfiles
   entrypoint =
     let
       upstream = fetchurl {
