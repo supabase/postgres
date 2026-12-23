@@ -47,7 +47,7 @@ writeShellApplication {
     for pair in "a:$A" "b:$B"; do
       tag="''${pair%%:*}"; img="''${pair#*:}"
       cfg "$img" '.[0].Config | {User, Entrypoint, Cmd, ExposedPorts, StopSignal,
-        WorkingDir: (if .WorkingDir == "" then "/" else .WorkingDir end),
+        WorkingDir: (if (.WorkingDir // "") == "" then "/" else .WorkingDir end),
         Healthcheck: (.Healthcheck // null)}' > "$WORK/$tag.config"
       # shellcheck disable=SC2016
       cfg "$img" --arg re "$IGNORED_ENV" '[.[0].Config.Env[] | select(test($re) | not)] | sort' > "$WORK/$tag.env"
