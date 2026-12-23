@@ -136,6 +136,24 @@ jobs:
           name: sbom-${{ matrix.name }}-${{ inputs.system || 'aarch64-linux' }}
           path: ${{ runner.temp }}/sbom-${{ matrix.name }}.cdx.json
 
+      - name: Scan the Nix-built image closure with vulnix (report only)
+        continue-on-error: true
+        run: |
+          OUT="$(nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths)"
+          nix run --inputs-from . nixpkgs#vulnix -- -C --json "$OUT" > "$RUNNER_TEMP/vulnix-${{ matrix.name }}.json" || [ $? -eq 2 ]
+          jq -r '
+            [.[] | {pname, version, cves: (.affected_by | length), score: ([.cvssv3_basescore[]] | max // 0)} | select(.score >= 7)]
+            | sort_by(-.score)
+            | "vulnix: \(length) packages with a CVSS >= 7 finding (report only)", (.[:25][] | "- \(.pname) \(.version): \(.cves) CVEs, max CVSS \(.score)")
+          ' "$RUNNER_TEMP/vulnix-${{ matrix.name }}.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload vulnix report
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: vulnix-${{ matrix.name }}-${{ inputs.system || 'aarch64-linux' }}
+          path: ${{ runner.temp }}/vulnix-${{ matrix.name }}.json
+
       - name: Run Docker image tests against the Nix-built image
         run: |
           echo "=== Running tests for ${{ matrix.name }} (Nix-built image) ==="
