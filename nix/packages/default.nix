@@ -75,6 +75,9 @@
           inherit version;
           schemaDump = self'.packages."schema-dump-${version}";
         };
+      mkSbom = pkgs.callPackage ./docker-image-sbom.nix { };
+      sourceRev = self.rev or self.dirtyRev or "unknown";
+      nixpkgsRev = inputs.nixpkgs.rev or "unknown";
     in
     {
       packages = (
@@ -90,6 +93,7 @@
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
           };
+          docker-image-compare = pkgs.callPackage ./docker-image-compare.nix { };
           docs = pkgs.callPackage ./docs.nix { };
           pgbouncer = pkgs.callPackage ../pgbouncer.nix { };
           github-matrix = pkgs.callPackage ./github-matrix {
@@ -163,6 +167,51 @@
           inherit (supascan-pkgs) goss supascan supascan-specs;
           inherit (pg-startup-profiler-pkgs) pg-startup-profiler;
         }
+        // lib.optionalAttrs pkgs.stdenv.isLinux (
+          let
+            common = pkgs.callPackage ./docker-image-common.nix { };
+            mkImages =
+              prefix: file: versions: extraArgs:
+              lib.genAttrs (map (v: "${prefix}${v}") versions) (
+                name:
+                let
+                  version = lib.removePrefix prefix name;
+                in
+                pkgs.callPackage file (
+                  {
+                    inherit
+                      common
+                      version
+                      mkSbom
+                      sourceRev
+                      nixpkgsRev
+                      ;
+                    inherit (self'.packages) supabase-groonga;
+                  }
+                  // extraArgs version
+                )
+              );
+          in
+          mkImages "docker-image-nix-" ./docker-image-nix.nix
+            [
+              "15"
+              "17"
+              "orioledb-17"
+            ]
+            (version: {
+              psql = self'.packages."psql_${version}/bin";
+            })
+          //
+            mkImages "docker-image-nix-multigres-" ./docker-image-nix-multigres.nix
+              [
+                "17"
+                "orioledb-17"
+              ]
+              (version: {
+                psql = self'.packages."psql_${version}_slim/bin";
+                inherit (self'.packages) pg-backrest pg-activity pgctld;
+              })
+        )
         // lib.optionalAttrs pkgs.stdenv.isDarwin {
           setup-darwin-linux-builder = pkgs.callPackage ./setup-darwin-linux-builder.nix {
             inherit inputs self;

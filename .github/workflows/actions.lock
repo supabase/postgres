@@ -19,6 +19,7 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
     '.github/workflows/docker-image-test.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'aws-actions/configure-aws-credentials@v6.3.2'
         - 'docker/setup-buildx-action@v4.4.1'
     '.github/workflows/dockerhub-release-matrix.yml':
@@ -55,6 +56,9 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
+        - 'aws-actions/configure-aws-credentials@v6.3.2'
+    '.github/workflows/nix-docker-image-publish.yml':
+        - 'actions/checkout@v7.0.1'
         - 'aws-actions/configure-aws-credentials@v6.3.2'
     '.github/workflows/pg-minor-release-coming.yml':
         - 'slackapi/slack-github-action@v4.1.0'

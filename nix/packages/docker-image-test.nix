@@ -37,6 +37,7 @@ writeShellApplication {
     HTTP_MOCK_SERVER="$TESTS_DIR/http-mock-server.py"
     CONTAINER_NAME=""
     IMAGE_TAG=""
+    IMAGE_OVERRIDE=""
     POSTGRES_USER="supabase_admin"
     POSTGRES_DB="postgres"
     POSTGRES_PASSWORD="postgres"
@@ -69,6 +70,9 @@ writeShellApplication {
       -h, --help         Show this help message
       --no-build         Skip building the image (use existing)
       --keep             Keep the container running after tests (for debugging)
+      --image IMAGE      Test an already loaded image (e.g. the Nix-built one) instead of
+                         pg-docker-test:<version>; implies --no-build. DOCKERFILE still
+                         selects the version and port.
       --target TARGET    Build target (required for Dockerfile-multigres)
                          Values: variant-17, variant-orioledb-17
 
@@ -613,6 +617,7 @@ writeShellApplication {
                 --no-build) skip_build=true; shift ;;
                 --keep) KEEP_CONTAINER=true; shift ;;
                 --target) TARGET="$2"; shift; shift ;;
+                --image) IMAGE_OVERRIDE="$2"; skip_build=true; shift; shift ;;
                 -*) log_error "Unknown option: $1"; print_help; exit 1 ;;
                 *) dockerfile="$1"; shift ;;
             esac
@@ -631,7 +636,7 @@ writeShellApplication {
 
         read -r VERSION PORT <<< "$(get_version_info "$dockerfile")"
 
-        IMAGE_TAG="pg-docker-test:''${VERSION}"
+        IMAGE_TAG="''${IMAGE_OVERRIDE:-pg-docker-test:''${VERSION}}"
         CONTAINER_NAME="pg-test-''${VERSION}-$$"
         OUTPUT_DIR=$(mktemp -d)
 

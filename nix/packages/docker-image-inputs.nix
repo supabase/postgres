@@ -30,6 +30,12 @@ let
         (root + "/Dockerfile-orioledb-17")
         (root + "/Dockerfile-multigres")
 
+        (root + "/nix/packages/docker-image-common.nix")
+        (root + "/nix/packages/docker-image-nix.nix")
+        (root + "/nix/packages/docker-image-nix-multigres.nix")
+        (root + "/nix/packages/docker-image-sbom.nix")
+        (root + "/nix/packages/docker-image-compare.nix")
+
         # PostgreSQL configuration files (copied into images)
         (root + "/ansible/files/postgresql_config")
         (root + "/ansible/files/pgbouncer_config")

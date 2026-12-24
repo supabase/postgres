@@ -546,6 +546,7 @@
             '';
           inherit (self'.packages)
             cli-smoke-test
+            docker-image-compare
             docker-image-inputs
             docker-image-test
             goss

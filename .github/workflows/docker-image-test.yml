@@ -2,6 +2,12 @@ name: Docker Image Test
 
 on:
   workflow_call:
+    inputs:
+      system:
+        description: "Nix system the images are built and tested on"
+        required: false
+        default: aarch64-linux
+        type: string
     secrets:
       DEV_AWS_ROLE:
         required: true
@@ -44,7 +50,7 @@ jobs:
     name: 🐳${{ matrix.name }}
     needs: check-changes
     if: needs.check-changes.outputs.should_run == 'true'
-    runs-on: blacksmith-8vcpu-ubuntu-2404-arm
+    runs-on: blacksmith-8vcpu-ubuntu-2404${{ (inputs.system || 'aarch64-linux') == 'aarch64-linux' && '-arm' || '' }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -104,6 +110,41 @@ jobs:
           echo "=== Running tests for ${{ matrix.name }} ==="
           nix run .#docker-image-test -- --no-build --target ${{ matrix.target }} ${{ matrix.dockerfile }}
 
+      - name: Build Nix-built image (dockerTools)
+        run: |
+          nix build ".#docker-image-nix-${{ matrix.name }}" --no-link --print-out-paths > "$RUNNER_TEMP/nix-image-stream"
+          "$(cat "$RUNNER_TEMP/nix-image-stream")" | docker load
+
+      - name: Compare Dockerfile image with Nix-built image
+        run: |
+          set -o pipefail
+          nix run .#docker-image-compare -- --strict \
+            "pg-docker-test:${{ matrix.name }}" "supabase-postgres-nix:${{ matrix.name }}" \
+            | tee "$GITHUB_STEP_SUMMARY"
+
+      - name: Show Nix-built image labels and extract SBOM
+        run: |
+          IMAGE="supabase-postgres-nix:${{ matrix.name }}"
+          docker inspect --format '{{json .Config.Labels}}' "$IMAGE" | jq . | tee -a "$GITHUB_STEP_SUMMARY"
+          docker run --rm --entrypoint cat "$IMAGE" /usr/share/sbom/sbom.cdx.json > "$RUNNER_TEMP/sbom-${{ matrix.name }}.cdx.json"
+          echo "SBOM components: $(jq '.components | length' "$RUNNER_TEMP/sbom-${{ matrix.name }}.cdx.json")" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SBOM
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: sbom-${{ matrix.name }}-${{ inputs.system || 'aarch64-linux' }}
+          path: ${{ runner.temp }}/sbom-${{ matrix.name }}.cdx.json
+
+      - name: Run Docker image tests against the Nix-built image
+        run: |
+          echo "=== Running tests for ${{ matrix.name }} (Nix-built image) ==="
+          TARGET_ARG=""
+          if [ -n "${{ matrix.target }}" ]; then
+            TARGET_ARG="--target ${{ matrix.target }}"
+          fi
+          nix run .#docker-image-test -- --image "supabase-postgres-nix:${{ matrix.name }}" $TARGET_ARG ${{ matrix.dockerfile }}
+
       - name: Show container logs on failure
         if: failure()
         run: |
@@ -119,3 +160,4 @@ jobs:
           docker ps -a --filter "name=pg-test-${{ matrix.name }}" -q | xargs -r docker rm -f || true
           docker rmi "pg-docker-test:${{ matrix.name }}" || true
           docker rmi "supabase-postgres:${{ matrix.name }}-analyze" || true
+          docker rmi "supabase-postgres-nix:${{ matrix.name }}" || true
