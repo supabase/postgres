@@ -261,7 +261,7 @@ jobs:
   manifest-diff-comment:
     # always(): post whatever legs succeeded even if some matrix legs failed
     if: always() && github.event_name == 'pull_request'
-    needs: build
+    needs: ami
     runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       pull-requests: write
