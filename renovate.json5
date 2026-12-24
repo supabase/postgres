@@ -8,6 +8,7 @@
   gitIgnoredAuthors: ["306028907+sb-postgres-bot[bot]@users.noreply.github.com"],
 
   nix: { enabled: true },
+  // minimumReleaseAge does not apply here: `nix flake update` takes each input's newest commit on the day it runs.
   lockFileMaintenance: {
     enabled: true,
     labels: ["dependencies", "automated"],
@@ -97,12 +98,8 @@
     {
       description: "Annotated dependencies in .nix files: allow regular updates. Source hashes are refreshed by the `renovate-rehash` workflow",
       enabled: true,
+      matchManagers: ["custom.regex"],
       matchFileNames: ["**/*.nix"],
-    },
-    {
-      description: "nixpkgs-oldstable is pinned to a commit on purpose. flake.lock maintenance leaves it alone",
-      enabled: false,
-      matchDepNames: ["nixpkgs-oldstable"],
     },
     {
       description: [
