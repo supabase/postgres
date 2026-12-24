@@ -23,11 +23,14 @@ function install_nix() {
 	nix_installer=$(mktemp)
 	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
 	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	sh "$nix_installer" --yes --daemon --nix-extra-conf-file <(
+	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
 		cat <<-EOF
 			extra-experimental-features = nix-command flakes
 			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
+
+			flake-registry = /etc/nix/registry.json
+			nix-path = nixpkgs=flake:nixpkgs
 		EOF
 	)
 	rm -f "$nix_installer"
@@ -35,6 +38,18 @@ function install_nix() {
 	# shellcheck disable=SC1091
 	. /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 	nix --version
+}
+
+# Copied, not linked, so garbage collection cannot remove the registry.
+function install_nix_registry {
+	local registry
+	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"].get("nix-registry", ""))' "$NIX_STORE_PATHS")
+	if [[ -z $registry ]]; then
+		echo "WARNING: no nix-registry in NIX_STORE_PATHS, not installing /etc/nix/registry.json" >&2
+		return 0
+	fi
+	nix-store --realise "$registry"
+	install -m 0644 "$registry" /etc/nix/registry.json
 }
 
 function run_playbook {
