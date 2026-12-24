@@ -157,7 +157,8 @@ jobs:
         if: matrix.arch == 'arm64'
         run: |
           docker pull "${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}"
-          docker run --rm -v "$PWD/packer/scripts/manifest-snapshot.sh:/manifest-snapshot.sh:ro" \
+          snapshot="$(nix build .#manifest-snapshot --no-link --print-out-paths)/manifest-snapshot.sh"
+          docker run --rm -v "$snapshot:/manifest-snapshot.sh:ro" \
             "${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}" sh /manifest-snapshot.sh > /tmp/manifest.txt
 
       - name: Cache Docker image manifest

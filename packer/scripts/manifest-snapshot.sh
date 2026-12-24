@@ -17,6 +17,7 @@ cd /
 MASKED="./etc/fstab ./boot/grub/grub.cfg ./etc/hostname ./etc/.updated ./etc/netplan/50-cloud-init.yaml ./etc/sudoers.d/90-cloud-init-users ./etc/supabase-release ./etc/shadow ./etc/shadow- ./home/ubuntu/.ssh/authorized_keys"
 set --
 for f in $MASKED; do set -- "$@" --exclude="$f"; done
+# shellcheck disable=SC2016
 MASK_SCRIPT='
 # ext4 UUID (8-4-4-4-12 hex), or vfat volume ID (XXXX-XXXX): fstab, grub.cfg, the Packer key name
 s/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-F]{4}-[0-9A-F]{4}/UUID/g

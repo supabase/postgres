@@ -88,7 +88,8 @@ jobs:
 
       - name: Snapshot Docker image manifest
         run: |
-          docker run --rm -v "$PWD/packer/scripts/manifest-snapshot.sh:/manifest-snapshot.sh:ro" \
+          snapshot="$(nix build .#manifest-snapshot --no-link --print-out-paths)/manifest-snapshot.sh"
+          docker run --rm -v "$snapshot:/manifest-snapshot.sh:ro" \
             "pg-docker-test:${{ matrix.name }}" sh /manifest-snapshot.sh > /tmp/manifest.txt
 
       - name: Diff Docker image manifest
