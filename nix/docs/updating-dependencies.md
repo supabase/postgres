@@ -4,15 +4,15 @@ This document explains how to update various dependencies used in the nix config
 
 ## Updating Packer
 
-Packer is used for creating machine images and is defined in `nix/packages/packer.nix`.
+Packer is used for creating machine images. The flake uses nixpkgs' `pkgs.packer` everywhere
+(`packages.packer`, the dev shell and treefmt), so it moves with the `nixpkgs` input.
+`nix/nixpkgs.nix` carries a temporary override that patches its go-m1cpu dependency.
 
 ### Steps to update Packer version:
 
-1. Bump `version` in `nix/packages/packer.nix`.
-2. Set `hash = lib.fakeHash;`, or an empty string.
-3. Run `nix build .#packer`, then copy the hash from the error into `hash`.
-4. Do the same for `vendorHash`.
-5. Run `nix flake check -L`.
+1. Run `nix flake update nixpkgs`.
+2. If the override assertion in `nix/nixpkgs.nix` trips, remove the packer override and `nix/patches/packer-go-m1cpu-0.2.2.patch`.
+3. Run `nix build .#packer`, then `nix flake check -L`.
 
 ### Notes:
 
