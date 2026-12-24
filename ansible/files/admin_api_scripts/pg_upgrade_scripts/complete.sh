@@ -239,7 +239,7 @@ EOF
 }
 
 # Runs the pg_net grants migration on the upgraded project:
-# migrations/db/migrations/20261106000000_pg_net_grants_as_postgres.sql, copied next to this
+# migrations/db/migrations/20261223000000_pg_net_grants_owner.sql, copied next to this
 # script by ansible as pg_net_grants.sql.
 #
 # Why here: only new and restored projects replay migrations. A running project gets new
