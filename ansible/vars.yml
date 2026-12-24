@@ -118,7 +118,7 @@ supabase_admin_agent_release: 1.20.1
 supabase_admin_agent_artifacts:
   amd64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-agent/v{{ supabase_admin_agent_release }}/supabase-admin-agent-{{ supabase_admin_agent_release }}-linux-amd64.tar.gz
-    checksum: sha256:23401f0984b6c29ab39fdb629fea4bf2d2ed23e875ef3c330855ed7c44a89c9f
+    checksum: sha256:302c945fa63f77086e392c1d214f02ddcf8b59d4075c12006a77de4a889c8d96
   arm64:
     url: https://supabase-public-artifacts-bucket.s3.amazonaws.com/supabase-admin-agent/v{{ supabase_admin_agent_release }}/supabase-admin-agent-{{ supabase_admin_agent_release }}-linux-arm64.tar.gz
     checksum: sha256:3954b9fc8e03986334fcb3cb56b528faae797873e70c3243363c8f7f965b0796
