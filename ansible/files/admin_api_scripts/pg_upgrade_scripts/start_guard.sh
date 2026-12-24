@@ -197,4 +197,11 @@ assert_source_stayed_down() {
 		log "ERROR: a postmaster ran in $PGDATAOLD during pg_upgrade; the copied data files may be inconsistent"
 		return 1
 	fi
+	# Once taken, the lock stays until cleanup. After pg_upgrade exits it is stale,
+	# so a postmaster started directly can take it over, and a clean stop then
+	# removes it: a missing file means a postmaster ran.
+	if [ -f "$PG_UPGRADE_PID_LOCK_MARKER" ] && [ ! -f "$PGDATAOLD/postmaster.pid" ]; then
+		log "ERROR: the pg_upgrade lock $PGDATAOLD/postmaster.pid disappeared; a postmaster ran in $PGDATAOLD and the copied data files may be inconsistent"
+		return 1
+	fi
 }

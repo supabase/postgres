@@ -252,6 +252,20 @@ test_watcher_no_pg_upgrade() {
 	assert test ! -e "$PGDATAOLD/postmaster.pid"
 }
 
+# after pg_upgrade exits the lock is stale: a postmaster started directly takes
+# it over, and its clean stop removes it
+test_lock_vanished() {
+	setup
+	touch "$PGDATANEW/postmaster.pid"
+	start_pid_lock_watcher
+	wait_for_watcher
+	assert cmp -s "$PG_UPGRADE_PID_LOCK_MARKER" "$PGDATAOLD/postmaster.pid"
+	rm "$PGDATAOLD/postmaster.pid"
+	if assert_source_stayed_down; then
+		exit 1
+	fi
+}
+
 # a watcher still polling is not a failure
 test_watcher_still_polling() {
 	setup
@@ -411,7 +425,7 @@ test_exit_cleanup() {
 }
 
 export -f log retry assert block_postgres_start unblock_postgres_start assert_source_stayed_down cleanup on_exit
-for test_name in test_dropin test_no_block_reset test_block_reload_failure test_unblock_reload_retry test_owned_pid test_foreign_pid test_watcher_existing_pid test_watcher_no_pg_upgrade test_watcher_still_polling test_unblock_removes_lock_tmp test_watcher_abandoned test_active_source test_start_guard test_dropin_expiry test_exit_cleanup; do
+for test_name in test_dropin test_no_block_reset test_block_reload_failure test_unblock_reload_retry test_owned_pid test_foreign_pid test_watcher_existing_pid test_watcher_no_pg_upgrade test_lock_vanished test_watcher_still_polling test_unblock_removes_lock_tmp test_watcher_abandoned test_active_source test_start_guard test_dropin_expiry test_exit_cleanup; do
 	case_output="$TEST_ROOT/$test_name.log"
 	trap 'exit_code=$?; cat "$case_output"; exit "$exit_code"' ERR
 	(
