@@ -295,7 +295,7 @@ From `ansible/files/postgresql_config/postgresql.conf.j2`:
 
 ### Available extensions (in `nix/ext/`, opt-in via `CREATE EXTENSION`)
 
-Run `ls nix/ext/` for the current list. Includes (non-exhaustive): pgvector, pgroonga, pgrouting, postgis, pgtap, pgjwt, hypopg, index_advisor, pg_hashids, pg_jsonschema, pg_partman, pg_repack, pg_safeupdate, pg_stat_monitor, pgmq, pljava, plv8, pg_backtrace.
+Run `ls nix/ext/` for the current list. Includes (non-exhaustive): pgvector, pgroonga, pgrouting, postgis, pgtap, pgjwt, hypopg, index_advisor, pg_hashids, pg_jsonschema, pg_partman, pg_repack, pg_safeupdate, pg_stat_monitor, pgmq, plv8.
 
 ### Customer-facing roles (non-superuser)
 
