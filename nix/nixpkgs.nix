@@ -100,6 +100,16 @@
                   # The test suite changed between versions and some new tests fail in the sandbox
                   doCheck = false;
                 });
+              # packer 1.14.x pins go-m1cpu v0.1.5, which segfaults in its cgo init on Apple M5 (macOS 27),
+              # so `packer fmt` (the treefmt hook) crashes. Fixed upstream in packer >= 1.16 (hashicorp/packer#13696).
+              # Drop this override once the pinned nixpkgs ships packer >= 1.16 (the assertion trips).
+              packer =
+                assert final.lib.assertMsg (final.lib.versionOlder prev.packer.version "1.16.0")
+                  "nixpkgs packer ${prev.packer.version} already has go-m1cpu >= 0.2; remove the packer override";
+                prev.packer.overrideAttrs (old: {
+                  patches = (old.patches or [ ]) ++ [ ./patches/packer-go-m1cpu-0.2.2.patch ];
+                  vendorHash = "sha256-TN0gu+++fMyEepTurG3CmJhCZwjUF4leVt6bnylRwWI=";
+                });
               # pre-commit's test suite pulls in dotnet-sdk, which depends on tzdata.
               # dotnet-sdk fails to build with
               # > The specified version string '7.1.2.71102' does not conform to the recommended format - major.minor.build.revision

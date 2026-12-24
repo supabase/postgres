@@ -1,0 +1,29 @@
+diff --git a/go.mod b/go.mod
+index 66c20cc..393fe5c 100644
+--- a/go.mod
++++ b/go.mod
+@@ -168,7 +168,7 @@ require (
+ 	github.com/rivo/uniseg v0.2.0 // indirect
+ 	github.com/ryanuber/go-glob v1.0.0 // indirect
+ 	github.com/sergi/go-diff v1.3.2-0.20230802210424-5b0b94c5c0d3 // indirect
+-	github.com/shoenig/go-m1cpu v0.1.5 // indirect
++	github.com/shoenig/go-m1cpu v0.2.2 // indirect
+ 	github.com/shopspring/decimal v1.2.0 // indirect
+ 	github.com/skeema/knownhosts v1.3.1 // indirect
+ 	github.com/skratchdot/open-golang v0.0.0-20200116055534-eef842397966 // indirect
+diff --git a/go.sum b/go.sum
+index 7f0605d..6f90afa 100644
+--- a/go.sum
++++ b/go.sum
+@@ -499,8 +499,11 @@ github.com/shirou/gopsutil/v3 v3.23.4 h1:hZwmDxZs7Ewt75DV81r4pFMqbq+di2cbt9FsQBq
+ github.com/shirou/gopsutil/v3 v3.23.4/go.mod h1:ZcGxyfzAMRevhUR2+cfhXDH6gQdFYE/t8j1nsU4mPI8=
+ github.com/shoenig/go-m1cpu v0.1.5 h1:LF57Z/Fpb/WdGLjt2HZilNnmZOxg/q2bSKTQhgbrLrQ=
+ github.com/shoenig/go-m1cpu v0.1.5/go.mod h1:Wwvst4LR89UxjeFtLRMrpgRiyY4xPsejnVZym39dbAQ=
++github.com/shoenig/go-m1cpu v0.2.2 h1:4nc55oVv7nygGnfI9bhLCLzUEs4794y0Bkqx4q2zy7Y=
++github.com/shoenig/go-m1cpu v0.2.2/go.mod h1:KkDOw6m3ZJQAPHbrzkZki4hnx+pDRR1Lo+ldA56wD5w=
+ github.com/shoenig/test v0.6.3 h1:GVXWJFk9PiOjN0KoJ7VrJGH6uLPnqxR7/fe3HUPfE0c=
+ github.com/shoenig/test v0.6.3/go.mod h1:byHiCGXqrVaflBLAMq/srcZIHynQPQgeyvkvXnjqq0k=
++github.com/shoenig/test v1.7.0 h1:eWcHtTXa6QLnBvm0jgEabMRN/uJ4DMV3M8xUGgRkZmk=
+ github.com/shopspring/decimal v1.2.0 h1:abSATXmQEYyShuxI4/vyW3tV1MrKAJzCZ/0zLUXYbsQ=
+ github.com/shopspring/decimal v1.2.0/go.mod h1:DKyhrW/HYNuLGql+MJL6WCR6knT2jwCFRcu2hWCYk4o=
+ github.com/sirupsen/logrus v1.2.0/go.mod h1:LxeOpSwHxABJmUn/MG1IvRgCAasNZTLOkJPxbbu5VWo=
