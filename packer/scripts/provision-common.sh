@@ -31,14 +31,6 @@ function install_nix() {
 
 			flake-registry = /etc/nix/registry.json
 			nix-path = nixpkgs=flake:nixpkgs
-			connect-timeout = 10
-			stalled-download-timeout = 60
-			fallback = true
-			min-free = 1073741824
-			max-free = 3221225472
-			auto-optimise-store = true
-			sandbox = true
-			log-lines = 50
 		EOF
 	)
 	rm -f "$nix_installer"
