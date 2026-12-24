@@ -1,0 +1,9 @@
+{
+  ...
+}:
+{
+  imports = [ ./tests ];
+  flake = {
+    systemModules = { };
+  };
+}
