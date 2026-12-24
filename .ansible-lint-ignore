@@ -38,10 +38,6 @@ ansible/tasks/internal/pg_egress_collect.yml fqcn[action-core]
 ansible/tasks/internal/pg_egress_collect.yml name[casing]
 ansible/tasks/internal/pg_egress_collect.yml risky-file-permissions
 ansible/tasks/internal/pg_egress_collect.yml yaml[empty-lines]
-ansible/tasks/internal/postgres-exporter.yml fqcn[action-core]
-ansible/tasks/internal/postgres-exporter.yml fqcn[action]
-ansible/tasks/internal/postgres-exporter.yml name[casing]
-ansible/tasks/internal/postgres-exporter.yml risky-file-permissions
 ansible/tasks/internal/postgresql-prestart.yml fqcn[action-core]
 ansible/tasks/internal/postgresql-prestart.yml name[casing]
 ansible/tasks/internal/setup-ansible-pull.yml fqcn[action-core]
