@@ -138,9 +138,13 @@ buildEnv {
 
     # The versioned extension libraries (timescaledb-VERSION.so) are already in place
 
-    # checks - we should have loader files and versioned extension files
+    # A glob count always matches the loader files, so test each built version by name
     (set -x
-       test "$(ls -A $out/lib/${pname}*${postgresql.dlSuffix} | wc -l)" -gt 0
+       for v in ${lib.concatStringsSep " " versionsBuilt}; do
+         test -f "$out/lib/${pname}-$v${postgresql.dlSuffix}"
+         test -f "$out/lib/${pname}-loader-$v${postgresql.dlSuffix}"
+       done
+       test -L "$out/lib/${pname}${postgresql.dlSuffix}"
     )
     makeWrapper ${lib.getExe switch-ext-version} $out/bin/switch_timescaledb_version \
       --prefix EXT_WRAPPER : "$out" --prefix EXT_NAME : "${pname}" --prefix EXTRA_STEPS : ${lib.getExe switch-timescaledb-loader}
