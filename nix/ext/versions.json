@@ -260,6 +260,10 @@
       "postgresql": ["15"],
       "hash": "sha256-emwoTowT7WKFX0RQDqJXjIblrzqaUIUkzqSqBCHVKQ8="
     },
+    "1.7.2": {
+      "postgresql": ["15"],
+      "hash": "sha256-Hb/+1/t5GtxC952LOFSS72W2JM+wrIDq6QPzbp9YCN0="
+    },
     "17.0": {
       "postgresql": ["17"],
       "hash": "sha256-3ksq09wiudQPuBQI3dhEQi8IkXKLVIsPFgBnwLiicro="
@@ -301,7 +305,6 @@
       "hash": "sha256-QC77AnPGpPQGEWi6JtJdiNsB2su5+aV2pKg5ImR2B0k="
     }
   },
-
   "pgsodium": {
     "3.0.4": {
       "postgresql": ["15", "17"],

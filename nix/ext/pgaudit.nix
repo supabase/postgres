@@ -16,7 +16,7 @@ let
 
   # pgaudit has one release line per PostgreSQL major, so each major gets its own variable.
   # renovate: datasource=github-tags depName=pgaudit-pg15 packageName=pgaudit/pgaudit
-  upstreamLatestVersionPg15 = "1.7.1";
+  upstreamLatestVersionPg15 = "1.7.2";
   # renovate: datasource=github-tags depName=pgaudit-pg17 packageName=pgaudit/pgaudit
   upstreamLatestVersionPg17 = "17.1";
 
