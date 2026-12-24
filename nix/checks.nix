@@ -911,6 +911,20 @@
                 echo "=== All portability checks passed! ==="
                 touch $out
               '';
+          pg_upgrade_nix_conf =
+            let
+              src = lib.fileset.toSource {
+                root = ../.;
+                fileset = lib.fileset.unions [
+                  ../tests/pg_upgrade/test-nix-conf.sh
+                  ../ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh
+                ];
+              };
+            in
+            pkgs.runCommand "pg-upgrade-nix-conf-test" { } ''
+              bash ${src}/tests/pg_upgrade/test-nix-conf.sh ${src}/ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh
+              touch $out
+            '';
           inherit (self'.packages)
             cli-smoke-test
             docker-image-inputs
