@@ -36,7 +36,11 @@ function install_nix() {
 # Copied, not linked, so garbage collection cannot remove the registry.
 function install_nix_registry {
 	local registry
-	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"]["nix-registry"])' "$NIX_STORE_PATHS")
+	registry=$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["nix_store_paths"].get("nix-registry", ""))' "$NIX_STORE_PATHS")
+	if [[ -z $registry ]]; then
+		echo "WARNING: no nix-registry in NIX_STORE_PATHS, not installing /etc/nix/registry.json" >&2
+		return 0
+	fi
 	nix-store --realise "$registry"
 	install -m 0644 "$registry" /etc/nix/registry.json
 }
