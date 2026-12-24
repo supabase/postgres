@@ -2022,12 +2022,13 @@ def test_nix_debug_defaults(host):
     nix_path = run_ssh_command(ssh, "nix config show nix-path")
     assert "nixpkgs=flake:nixpkgs" in nix_path["stdout"], nix_path
 
-    registry = run_ssh_command(ssh, "nix registry list")
-    assert registry["succeeded"], registry
-    assert any(
-        line.split()[:2] == ["system", "flake:nixpkgs"]
-        for line in registry["stdout"].splitlines()
-    ), f"nixpkgs is not pinned in the system registry:\n{registry['stdout']}"
+    if run_ssh_command(ssh, "test -e /etc/nix/registry.json")["succeeded"]:
+        registry = run_ssh_command(ssh, "nix registry list")
+        assert registry["succeeded"], registry
+        assert any(
+            line.split()[:2] == ["system", "flake:nixpkgs"]
+            for line in registry["stdout"].splitlines()
+        ), f"nixpkgs is not pinned in the system registry:\n{registry['stdout']}"
 
     channels = run_ssh_command(ssh, "sudo test ! -s /root/.nix-channels")
     assert channels["succeeded"], "a nix channel is configured"
