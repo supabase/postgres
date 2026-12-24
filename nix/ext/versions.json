@@ -47,6 +47,12 @@
       "hash": "sha256-Au1mqatoFKVq9EzJrpu1FVq5a1kBb510sfC980mDlsU=",
       "pgrx": "0.12.6",
       "rust": "1.80.0"
+    },
+    "0.3.4": {
+      "postgresql": ["15", "17"],
+      "hash": "sha256-tM8XEHvnmN5KlwXOOdPJHUZBj5+tKJge7hxdqqgWlE8=",
+      "pgrx": "0.16.1",
+      "rust": "1.88.0"
     }
   },
   "pg_cron": {
@@ -301,7 +307,6 @@
       "hash": "sha256-QC77AnPGpPQGEWi6JtJdiNsB2su5+aV2pKg5ImR2B0k="
     }
   },
-
   "pgsodium": {
     "3.0.4": {
       "postgresql": ["15", "17"],
