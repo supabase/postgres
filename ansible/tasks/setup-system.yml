@@ -49,14 +49,14 @@
           - bwm-ng
           - fail2ban
           - htop
-          - linux-libc-dev
           - ncdu
           - net-tools
           - nftables
           - ngrep
           - sysstat
+          - tree
           - tzdata
-          - vim
+          - vim-tiny
     # SEE https://github.com/georchestra/ansible/issues/55#issuecomment-588313638
     # Without this, a similar error is faced
 

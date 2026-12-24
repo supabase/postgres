@@ -2,6 +2,10 @@
 # Only checks that critical packages are installed - no version checks
 # Version drift is expected between builds
 package:
+  linux-image-aws:
+    installed: true
+  linux-headers-aws:
+    installed: false
   # Core system
   bash:
     installed: true
