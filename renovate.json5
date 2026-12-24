@@ -50,8 +50,8 @@
       matchFileNames: ["ansible/vars.yml"],
     },
     {
-      allowedVersions: "/^2\\.8\\./",
-      description: "Kong download URLs are pinned to the gateway-28 (2.8.x) repo",
+      allowedVersions: "/^3\\.9\\./",
+      description: "Kong OSS 3.9.x. The URLs in ansible/vars.yml are pinned to the gateway-39 repo, and 3.9 is the last OSS series. Move the series and the URLs together by hand.",
       matchDepNames: ["kong"],
       matchFileNames: ["ansible/vars.yml"],
     },
