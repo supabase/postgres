@@ -65,8 +65,10 @@ group:
     exists: true
   systemd-resolve:
     exists: true
+    gid: 992
   systemd-timesync:
     exists: true
+    gid: 997
   systemd-journal:
     exists: true
   polkitd:

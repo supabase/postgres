@@ -2,11 +2,16 @@
   lib,
   cloud-utils,
   coreutils,
+  curl,
+  e2fsprogs,
+  gawk,
   gitMinimal,
-  packer,
-  qemu,
+  gptfdisk,
+  jq,
+  qemu-utils,
+  systemd,
+  util-linux,
   writeShellApplication,
-  yq,
 }:
 let
   root = ../../..;
@@ -17,8 +22,6 @@ let
       (root + "/audit-specs")
       (root + "/migrations/db")
       (root + "/packer")
-      ./meta-data
-      ./user-data-cloudimg
     ];
   };
 in
@@ -26,12 +29,17 @@ writeShellApplication {
   name = "build-qemu-image";
 
   runtimeInputs = [
-    cloud-utils
+    cloud-utils # growpart
     coreutils
+    curl
+    e2fsprogs
+    gawk
     gitMinimal
-    packer
-    qemu
-    yq
+    gptfdisk
+    jq
+    qemu-utils
+    systemd
+    util-linux
   ];
 
   text = lib.replaceStrings [ "@qemuSources@" ] [ (toString qemuSources) ] (

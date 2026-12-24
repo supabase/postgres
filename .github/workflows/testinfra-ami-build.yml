@@ -93,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.gen-matrix.outputs.matrix) }}
-    runs-on: blacksmith-2vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
+    runs-on: blacksmith-16vcpu-ubuntu-2404${{ matrix.arch == 'arm64' && '-arm' || '' }}
     timeout-minutes: 150
 
     steps:
@@ -137,6 +137,12 @@ jobs:
           echo "::add-mask::$url"
           echo "SUPA_TRIPWIRE_URL=$url" >>"$GITHUB_ENV"
 
+      - name: Install systemd-container
+        # systemd-nspawn registers each container with systemd-machined, which comes in this package.
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes systemd-container
+
       - name: Build AMI
         id: build-ami
         env:
@@ -153,6 +159,14 @@ jobs:
             --packages-git-sha "$packages_git_sha" \
             --postgres-major-version "$postgres_major_version" \
             ;
+
+      - name: Publish AMI
+        id: publish-ami
+        env:
+          AWS_MAX_ATTEMPTS: 10
+          AWS_RETRY_MODE: adaptive
+          WORK_DIR: ${{ steps.build-ami.outputs.work_dir }}
+        run: nix run .#publish-ami -- "$WORK_DIR"
 
       - name: Save AMI disk usage
         env:
@@ -176,21 +190,31 @@ jobs:
           retention-days: 1
 
       - name: Run tests
-        timeout-minutes: 15
+        timeout-minutes: 30
         env:
-          AMI_ID: ${{ steps.build-ami.outputs.stage2_ami_id }}
+          AMI_ID: ${{ steps.publish-ami.outputs.stage2_ami_id }}
           EXECUTION_ID: ${{ steps.build-ami.outputs.execution_id }}
+          MANIFEST_PATH: ${{ runner.temp }}/ami-manifest.txt
         run: |
           # TODO: use uv for pkg mgmt
           pip3 install boto3 'boto3-stubs[essential]' ec2instanceconnectcli pytest 'pytest-testinfra[paramiko]' requests
           pytest -vv -s testinfra/test_ami_nix.py
+
+      - name: Upload AMI manifest
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ami-manifest-${{ matrix.postgres_version }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ami-manifest.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       # the post-build-hook from install-nix pushes the stamp, so later runs with the same inputs skip this AMI
       # --no-pure-eval lets the stamp read STAMP_FILE; it refuses to build without the tested AMI's ID
       - name: Record passing tests in the binary cache
         if: steps.resolve-git-sha.outputs.sha == github.sha
         env:
-          AMI_ID: ${{ steps.build-ami.outputs.stage2_ami_id }}
+          AMI_ID: ${{ steps.publish-ami.outputs.stage2_ami_id }}
           POSTGRES_VERSION: ${{ matrix.postgres_version }}
           SYSTEM: ${{ matrix.system }}
         run: |
@@ -210,7 +234,7 @@ jobs:
         if: always()
         env:
           OK_TO_DESTROY: "true"
-        run: ci/cleanup-ami-build-resources.sh --delete-amis "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
+        run: ci/cleanup-ami-build-resources.sh "${{ matrix.postgres_version }}-${{ matrix.arch }}-${{ github.run_id }}"
 
   report-disk-usage:
     name: ☁️Disk Usage

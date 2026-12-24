@@ -90,9 +90,13 @@ user:
   systemd-resolve:
     exists: true
     shell: /usr/sbin/nologin
+    uid: 992
+    gid: 992
   systemd-timesync:
     exists: true
     shell: /usr/sbin/nologin
+    uid: 997
+    gid: 997
   polkitd:
     exists: true
     shell: /usr/sbin/nologin

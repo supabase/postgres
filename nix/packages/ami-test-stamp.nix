@@ -2,6 +2,7 @@
   lib,
   mkStamped,
   build-ami,
+  publish-ami,
   nix-store-paths,
   postgresMajorVersion,
 }:
@@ -19,7 +20,7 @@ in
 mkStamped {
   name = "ami-test-stamp-${postgresMajorVersion}";
   inputs = {
-    inherit build-ami nix-store-paths;
+    inherit build-ami publish-ami nix-store-paths;
     tests = testSources;
   };
   artifact = "AMI ID";

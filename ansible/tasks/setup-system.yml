@@ -1,5 +1,6 @@
+# The AMI and the qemu image get the same ubuntu user, with the IDs from vars/aws.yml or vars/qemu.yml.
 - name: Create ubuntu user
-  when: not stage2 and not qemu
+  when: not stage2
   block:
     - name: Create ubuntu primary group
       ansible.builtin.group:
@@ -7,7 +8,9 @@
         gid: "{{ gids.ubuntu }}"
         state: present
 
+    # The qemu image starts from Ubuntu's cloud image, which already has these groups.
     - name: Create ubuntu user supplementary groups # noqa: explicit-identity-id
+      when: not qemu
       ansible.builtin.group:
         name: "{{ item.name }}"
         gid: "{{ item.gid }}"
@@ -38,6 +41,59 @@
         password_lock: true
         shell: /bin/bash
         state: present
+
+- name: Restrict /etc/sudoers.d
+  when: not stage2
+  ansible.builtin.file:
+    path: /etc/sudoers.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+# The Packer builds got this file from cloud-init, which ran while they built the image on a booted instance.
+# The container build never runs cloud-init, so write the same rule here.
+# Instances need it: their user-data sets ubuntu's SSH key but not its sudo rule.
+- name: Let ubuntu use sudo without a password
+  when: not stage2
+  ansible.builtin.copy:
+    content: |
+      ubuntu ALL=(ALL) NOPASSWD:ALL
+    dest: /etc/sudoers.d/90-cloud-init-users
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+- name: Create fstab
+  when: not stage2 and not qemu
+  vars:
+    fstab_mounts: "{{ ansible_facts['mounts'] | selectattr('mount', 'in', ['/', '/boot/efi', '/data']) | list }}"
+  block:
+    - name: Check the root and data filesystems were found
+      ansible.builtin.assert:
+        that:
+          - fstab_mounts | map(attribute='mount') | intersect(['/', '/data']) | length == 2
+        fail_msg: "Expected / and /data in ansible_facts['mounts'], found {{ fstab_mounts | map(attribute='mount') | list }}"
+
+    # debootstrap leaves an "UNCONFIGURED FSTAB" comment, so put the column header the surrogate script wrote in its place.
+    - name: Add the fstab header
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        regexp: "^# (UNCONFIGURED FSTAB FOR BASE SYSTEM|DEVICE UUID)"
+        line: "# DEVICE UUID MOUNTPOINT TYPE OPTIONS DUMP FSCK"
+        insertbefore: BOF
+
+    - name: Add filesystems to fstab
+      ansible.posix.mount:
+        src: "UUID={{ item.uuid }}"
+        path: "{{ item.mount }}"
+        fstype: "{{ item.fstype }}"
+        opts: "{{ 'umask=0077' if item.fstype == 'vfat' else 'defaults,discard' }}"
+        dump: "0"
+        passno: "{{ '2' if item.mount == '/data' else '1' }}"
+        state: present
+      loop: "{{ fstab_mounts }}"
 
 - name: Execute stage1 tasks
   when: not stage2
@@ -91,6 +147,12 @@
         - sysstat
       loop_control:
         loop_var: "sysstat_item"
+
+    - name: Enable sysstat on the AMI
+      when: not qemu
+      ansible.builtin.systemd_service:
+        name: sysstat
+        enabled: true
 
     - name: Adjust APT update intervals
       ansible.builtin.copy:

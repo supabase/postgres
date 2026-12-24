@@ -235,13 +235,12 @@
   ansible.builtin.apt:
     name: apparmor-utils
 
-- name: parse apparmor sbpostgres profile
+# The image is built in a container, which can't load profiles into the kernel.
+# The profile is loaded when the built image boots, so here we only check the syntax.
+- name: check apparmor sbpostgres profile syntax
   ansible.builtin.command:
-    cmd: "/usr/sbin/apparmor_parser -r /etc/apparmor.d/sbpostgres"
-
-- name: reload apparmor with sbpostgres profile
-  ansible.builtin.command:
-    cmd: "/usr/sbin/aa-enforce sbpostgres"
+    cmd: "/usr/sbin/apparmor_parser --skip-kernel-load --skip-cache /etc/apparmor.d/sbpostgres"
+  changed_when: false
 
 - name: copy PG and optimizations systemd units
   when: stage2
