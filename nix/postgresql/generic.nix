@@ -36,30 +36,20 @@ let
       # This is important to obtain a version of `libpq` that does not depend on systemd.
       systemdSupport ?
         lib.meta.availableOn stdenv.hostPlatform systemdLibs && !stdenv.hostPlatform.isStatic,
-      enableSystemd ? null,
       gssSupport ? with stdenv.hostPlatform; !isWindows && !isStatic,
 
-      # for postgresql.pkgs
+      # for withPackages (re-instantiates this package) and buildEnv
       self,
-      newScope,
       buildEnv,
 
       # source specification
       version,
       hash,
       revision ? null,
-      muslPatches ? { },
-
-      # for tests
-      testers,
 
       # PL/Python
       pythonSupport ? false,
       python3,
-
-      # detection of crypt fails when using llvm stdenv, so we add it manually
-      # for <13 (where it got removed: https://github.com/postgres/postgres/commit/c45643d618e35ec2fe91438df15abd4f3c0d85ca)
-      libxcrypt,
 
       isOrioleDB ? (builtins.match "[0-9][0-9]_.*" version) != null,
     }@args:
@@ -68,12 +58,6 @@ let
       olderThan = lib.versionOlder version;
       lz4Enabled = atLeast "14";
       zstdEnabled = atLeast "15";
-
-      systemdSupport' =
-        if enableSystemd == null then
-          systemdSupport
-        else
-          (lib.warn "postgresql: argument enableSystemd is deprecated, please use systemdSupport instead." enableSystemd);
 
       pname = "postgresql";
     in
@@ -114,10 +98,9 @@ let
         (libxml2.override { python3 = python3; })
         icu75
       ]
-      ++ lib.optionals (olderThan "13") [ libxcrypt ]
       ++ lib.optionals lz4Enabled [ lz4 ]
       ++ lib.optionals zstdEnabled [ zstd ]
-      ++ lib.optionals systemdSupport' [ systemdLibs ]
+      ++ lib.optionals systemdSupport [ systemdLibs ]
       ++ lib.optionals pythonSupport [ python3 ]
       ++ lib.optionals gssSupport [ libkrb5 ]
       ++ lib.optionals stdenv.isLinux [ linux-pam ]
@@ -156,7 +139,7 @@ let
         "--sysconfdir=/etc"
         "--libdir=$(lib)/lib"
         "--enable-debug"
-        (lib.optionalString systemdSupport' "--with-systemd")
+        (lib.optionalString systemdSupport "--with-systemd")
         (if stdenv.isDarwin then "--with-uuid=e2fs" else "--with-ossp-uuid")
       ]
       ++ [ "--with-system-tzdata=${tzdata}/share/zoneinfo" ]
@@ -183,10 +166,6 @@ let
           locale = "${if stdenv.isDarwin then darwin.adv_cmds else lib.getBin stdenv.cc.libc}/bin/locale";
         })
       ]
-      ++ lib.optionals stdenv.hostPlatform.isMusl (
-        # Using fetchurl instead of fetchpatch on purpose: https://github.com/NixOS/nixpkgs/issues/240141
-        map fetchurl (lib.attrValues muslPatches)
-      )
       ++ lib.optionals stdenv.isLinux [
         ./patches/socketdir-in-run-13+.patch
       ];
@@ -247,31 +226,9 @@ let
             else
               null;
 
-          pkgs =
-            let
-              scope = {
-                postgresql = this;
-                stdenv = stdenv;
-              };
-              newSelf = self // scope;
-              newSuper = {
-                callPackage = newScope (scope // this.pkgs);
-              };
-            in
-            import ./ext newSelf newSuper;
-
           withPackages = postgresqlWithPackages {
             inherit makeWrapper buildEnv;
             postgresql = this;
-          } this.pkgs;
-
-          tests = {
-            postgresql-wal-receiver = import ../../../../nixos/tests/postgresql-wal-receiver.nix {
-              inherit (stdenv.hostPlatform) system;
-              pkgs = self;
-              package = this;
-            };
-            pkg-config = testers.testMetaPkgConfig finalAttrs.finalPackage;
           };
         };
 
@@ -298,10 +255,10 @@ let
       makeWrapper,
       buildEnv,
     }:
-    pkgs: f:
+    f:
     buildEnv {
       name = "postgresql-and-plugins-${postgresql.version}";
-      paths = f pkgs ++ [
+      paths = f { } ++ [
         postgresql
         postgresql.lib
         #TODO RM postgresql.man   # in case user installs this into environment
