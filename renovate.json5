@@ -100,6 +100,11 @@
       matchFileNames: ["**/*.nix"],
     },
     {
+      description: "nixpkgs-oldstable is pinned to a commit on purpose. flake.lock maintenance leaves it alone",
+      enabled: false,
+      matchDepNames: ["nixpkgs-oldstable"],
+    },
+    {
       description: [
         "Dependencies marked depType=no-wait in their '# renovate:' comment skip the release age wait.",
         "We use it for our own projects, which we take with no wait.",
