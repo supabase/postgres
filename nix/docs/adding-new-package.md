@@ -180,6 +180,22 @@ For such an extension:
 
 See [Renovate Updates](./update-extension.md#renovate-updates) for how the Renovate PRs work.
 
+### Removing a version
+
+Think twice before deleting an entry from `versions.json`.
+Postgres records the installed version of each extension per database in `pg_extension.extversion`.
+A database keeps that version until someone runs `ALTER EXTENSION ... UPDATE`, so projects can be on an older version for a long time.
+
+If the version is gone from the build, the files for it are gone too: its SQL scripts, its upgrade scripts and, for extensions with a C module, its versioned library.
+Such a database can then no longer load or update the extension.
+For example, `timescaledb` loads `$libdir/timescaledb-<extversion>` through its loader, so a missing `timescaledb-<version>.so` fails when a database on that version loads it.
+
+Before you remove a version:
+
+- Check that no project is still on it, not only the newest versions you test with.
+- Check that the upgrade path from every remaining version to the latest still works.
+- Keep the entry when unsure. An old version only costs build time and image size.
+
 ## Post Nix derivation release steps
 
 1. You can add and run tests as described in https://github.com/supabase/postgres/blob/develop/nix/docs/adding-tests.md
