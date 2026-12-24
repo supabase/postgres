@@ -468,9 +468,14 @@ users:
             + abi_markers("/proc/$p/exe")
             + "'",
             "sudo find /nix/store /usr /opt /var/lib -maxdepth 4 -name 'supautils*.so*' 2>/dev/null"
-            ' | while read -r f; do echo "$f"; readlink -f "$f"; sudo sha256sum "$f"; sudo '
+            ' | while read -r f; do echo "$f"; ls -ld "$f" "$(dirname "$f")"; readlink -f "$f"; sudo sha256sum "$f"; sudo '
             + abi_markers('"$f"')
             + "; done",
+            "ls -la /usr/lib/postgresql /usr/lib/postgresql/lib | head -80",
+            "stat -c '%n %F %U %y' /usr/lib/postgresql/lib /usr/lib/postgresql/lib/supautils.so",
+            "dpkg -S /usr/lib/postgresql/lib/supautils.so",
+            "findmnt -t overlay,bind",
+            "grep -n supautils /etc/postgresql/postgresql.conf /etc/postgresql-custom/*.conf | head -20",
             "sudo journalctl -b -u postgresql -n 100 --no-pager",
             "sudo sh -c 'tail -n 50 /var/log/postgresql/*.log'",
         ]
