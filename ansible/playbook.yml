@@ -38,7 +38,7 @@
       when: stage2 and is_psql_oriole
       import_tasks: tasks/setup-coredump-processing.yml
 
-    - name: Install PgBouncer
+    - name: Create PgBouncer user and group
       import_tasks: tasks/setup-pgbouncer.yml
       tags:
         - install-pgbouncer
