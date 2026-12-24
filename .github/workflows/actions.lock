@@ -4,7 +4,6 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/ami-release-nix.yml':
-        - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'aws-actions/configure-aws-credentials@v6.3.2'
         - 'slackapi/slack-github-action@v4.1.0'

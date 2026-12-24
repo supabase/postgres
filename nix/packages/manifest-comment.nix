@@ -27,7 +27,7 @@ writeShellApplication {
     echo "<!-- $MARKER -->"
     echo "## $TITLE"
     echo
-    echo "Baseline is the last published build, not \`develop\`. Unreleased changes on \`develop\` also show here."
+    echo "Baseline is the merge queue build of \`develop\` shown in each section header."
     echo
 
     for dir in "''${dirs[@]}"; do

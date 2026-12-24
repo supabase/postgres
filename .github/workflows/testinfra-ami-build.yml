@@ -175,12 +175,26 @@ jobs:
           overwrite: true
           retention-days: 1
 
+      - name: Stamp AMI manifest with the commit
+        if: github.event_name == 'merge_group'
+        run: |
+          printf '%s\n' "# version: ${GITHUB_SHA::9}" | cat - /tmp/manifest.txt > /tmp/manifest.new
+          mv /tmp/manifest.new /tmp/manifest.txt
+
+      - name: Upload AMI manifest baseline
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ami-baseline-${{ matrix.postgres_version }}-${{ matrix.arch }}
+          path: /tmp/manifest.txt
+          retention-days: 30
+
       - name: Diff AMI manifest
         if: github.event_name == 'pull_request'
         uses: $/.github/actions/diff-manifest
         with:
-          key_prefix: ami-manifest-${{ matrix.postgres_version }}-${{ matrix.arch }}
-          publish_hint: Publish one by running ami-release-nix.yml (push to develop).
+          base_artifact: ami-baseline-${{ matrix.postgres_version }}-${{ matrix.arch }}
+          publish_hint: No merge queue build found for the last 20 develop commits.
           artifact_name: ami-manifest-diff-${{ matrix.postgres_version }}-${{ matrix.arch }}
 
       - name: Run tests
