@@ -11,6 +11,9 @@
     flake-utils.url = "github:numtide/flake-utils";
     git-hooks.inputs.nixpkgs.follows = "nixpkgs";
     git-hooks.url = "github:cachix/git-hooks.nix";
+    # FIXME: use supabase/auth once https://github.com/supabase/auth/pull/2166 merges
+    gotrue.inputs.nixpkgs.follows = "nixpkgs";
+    gotrue.url = "github:yvan-sraka/auth";
     nix-darwin.inputs.nixpkgs.follows = "nixpkgs";
     nix-darwin.url = "github:nix-darwin/nix-darwin";
     nix-editor.inputs.nixpkgs.follows = "nixpkgs";
@@ -37,6 +40,8 @@
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
+    system-manager.inputs.nixpkgs.follows = "nixpkgs";
+    system-manager.url = "github:numtide/system-manager/release-26.05";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
   };
@@ -60,6 +65,8 @@
         nix/hosts.nix
         nix/nixpkgs.nix
         nix/packages
+        nix/systemModules
+        nix/systemConfigs.nix
         nix/tools
       ];
     });
