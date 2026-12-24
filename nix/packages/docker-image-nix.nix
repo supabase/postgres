@@ -16,6 +16,7 @@
   sourceRev,
   nixpkgsRev,
   version, # "15" | "17" | "orioledb-17"
+  debug ? false,
 }:
 let
   inherit (common) root;
@@ -71,16 +72,17 @@ let
     (common.mkPasswd { inherit postgresUid postgresGid; })
     su-exec
   ]
-  ++ common.baseContents;
+  ++ common.baseContents
+  ++ lib.optionals debug common.debugContents;
 
   sbom = mkSbom {
-    name = "supabase-postgres-nix-${version}";
+    name = "supabase-postgres-nix-${version}${lib.optionalString debug "-debug"}";
     roots = imageContents ++ [ profile ];
   };
 in
 dockerTools.streamLayeredImage {
   name = "supabase-postgres-nix";
-  tag = version;
+  tag = if debug then "${version}-debug" else version;
   maxLayers = 100;
 
   contents = imageContents;

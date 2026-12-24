@@ -96,6 +96,47 @@ Tests in `nix/tests/sql/` are filtered by PostgreSQL version:
 
 The tests run in `.github/workflows/docker-image-test.yml` for every image on arm64 and x86_64.
 
+## Debug Image Variants
+
+Every image also has a `-debug` variant: the same image plus an extra layer of
+debugging tools (`strace`, `gdb`, `perf`, `ps`/`top` from procps, `less`, `lsof`
+and `ip`). `psql` and the other Postgres client tools are already in the base
+image. The base images do not ship these tools, so use the debug variant only
+when you need them.
+
+```bash
+nix build .#docker-image-nix-17-debug --no-link --print-out-paths   # also: -15-, -orioledb-17-, -multigres-17-, -multigres-orioledb-17-
+"$(nix build .#docker-image-nix-17-debug --no-link --print-out-paths)" | docker load
+# tags: supabase-postgres-nix:17-debug, supabase-postgres-nix:multigres-17-debug, ...
+```
+
+Attach it to a running container by sharing its PID and network namespaces. The
+target's filesystem is visible under `/proc/<pid>/root`. `ptrace` needs
+`SYS_PTRACE`:
+
+```bash
+docker run --rm -it --entrypoint bash \
+  --pid=container:<target> --network=container:<target> --cap-add=SYS_PTRACE \
+  supabase-postgres-nix:17-debug
+# inside: ps aux; strace -f -p <postgres pid>; gdb -p <pid>; psql -h localhost -U supabase_admin postgres
+
+# Kubernetes: ephemeral debug container next to the target
+kubectl debug -it <pod> --target=<container> --image=<registry>/supabase-postgres-nix:17-debug \
+  --profile=sysadmin -- bash
+```
+
+Notes:
+
+- The image is not published yet; load it from a local build or from CI.
+- `perf` needs `--privileged` (or `CAP_PERFMON`) and kernel support; the Postgres
+  binaries have no debug symbols, so `gdb` backtraces show function names only.
+- `nix` itself is not included: the image has no Nix daemon, so it would only add
+  size. Use `nix shell nixpkgs#<tool>` on a host, or add the package to
+  `debugContents` in `nix/packages/docker-image-common.nix`.
+- CI builds each `-debug` variant on arm64 and x86_64 and runs a smoke test
+  (`docker-image-test.yml`): tools run, `ps` sees the target, `strace` attaches to PID 1 and,
+  for the standard images, `psql` connects through the shared network namespace.
+
 ## Debugging Failed Tests
 
 When tests fail, the script outputs `regression.diffs` showing the differences between expected and actual output.

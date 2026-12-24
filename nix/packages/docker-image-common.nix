@@ -12,6 +12,13 @@
   gnused,
   curl,
   tzdata,
+  strace,
+  gdb,
+  perf,
+  procps,
+  less,
+  lsof,
+  iproute2,
 }:
 let
   root = ../..;
@@ -33,6 +40,16 @@ in
     gnugrep
     gnused
     curl
+  ];
+
+  debugContents = [
+    strace
+    gdb
+    perf
+    procps
+    less
+    lsof
+    iproute2
   ];
 
   mkProfile =
