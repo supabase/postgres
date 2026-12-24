@@ -174,6 +174,7 @@
           pkgs.callPackage ../postgresql/default.nix {
             inherit self';
             inherit (self.supabase) supportedPostgresVersions;
+            inherit (inputs) orioledb-postgres-src;
           }
         )
       );
