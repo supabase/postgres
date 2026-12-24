@@ -12,15 +12,15 @@ A tool to analyze Docker image sizes for Supabase Postgres images, providing bre
 ### Basic Commands
 
 ```bash
-# Analyze all images (Dockerfile-15, Dockerfile-17, Dockerfile-orioledb-17)
+# Analyze all images (15, 17, orioledb-17)
 # This will build all images first, then analyze them
 nix run .#image-size-analyzer
 
 # Analyze a specific image
-nix run .#image-size-analyzer -- --image Dockerfile-17
+nix run .#image-size-analyzer -- --image 17
 
 # Analyze multiple specific images
-nix run .#image-size-analyzer -- --image Dockerfile-15 --image Dockerfile-17
+nix run .#image-size-analyzer -- --image 15 --image 17
 
 # Skip building (analyze existing images)
 # Images must already exist with the -analyze tag suffix
@@ -30,7 +30,7 @@ nix run .#image-size-analyzer -- --no-build
 nix run .#image-size-analyzer -- --json
 
 # Combine flags
-nix run .#image-size-analyzer -- --image Dockerfile-17 --json --no-build
+nix run .#image-size-analyzer -- --image 17 --json --no-build
 ```
 
 ### Understanding the Output
@@ -38,7 +38,7 @@ nix run .#image-size-analyzer -- --image Dockerfile-17 --json --no-build
 The TUI output shows four sections per image:
 
 1. **Total Size** - Overall image size
-2. **Layers** - Top 10 Docker layers by size, showing which Dockerfile instructions add the most
+2. **Layers** - Top 10 Docker layers by size, showing which image layers add the most
 3. **Directories** - Top 10 directories by size inside the image
 4. **Nix Packages** - Top 15 Nix store packages by size (e.g., postgresql, postgis, extensions)
 5. **APT Packages** - Top 15 Debian packages by size
@@ -49,13 +49,13 @@ The TUI output shows four sections per image:
 # 1. Make changes to reduce image size (e.g., remove an extension)
 
 # 2. Build and analyze the specific image you changed
-nix run .#image-size-analyzer -- --image Dockerfile-17
+nix run .#image-size-analyzer -- --image 17
 
 # 3. Compare with JSON output for precise numbers
-nix run .#image-size-analyzer -- --image Dockerfile-17 --json > before.json
+nix run .#image-size-analyzer -- --image 17 --json > before.json
 
 # 4. Make more changes, then compare
-nix run .#image-size-analyzer -- --image Dockerfile-17 --json > after.json
+nix run .#image-size-analyzer -- --image 17 --json > after.json
 diff before.json after.json
 ```
 
@@ -88,15 +88,15 @@ Add a job that fails if images exceed a size threshold:
           THRESHOLD=2684354560
 
           # Check each image
-          for dockerfile in Dockerfile-15 Dockerfile-17 Dockerfile-orioledb-17; do
-            size=$(jq -r ".images[] | select(.dockerfile == \"$dockerfile\") | .total_size_bytes" sizes.json)
+          for image in 15 17 orioledb-17; do
+            size=$(jq -r ".images[] | select(.image == \"$image\") | .total_size_bytes" sizes.json)
             if [ "$size" -gt "$THRESHOLD" ]; then
-              echo "ERROR: $dockerfile exceeds size threshold"
+              echo "ERROR: $image exceeds size threshold"
               echo "  Size: $((size / 1048576)) MB"
               echo "  Threshold: $((THRESHOLD / 1048576)) MB"
               exit 1
             fi
-            echo "OK: $dockerfile = $((size / 1048576)) MB"
+            echo "OK: $image = $((size / 1048576)) MB"
           done
 ```
 
@@ -121,12 +121,12 @@ Compare against a baseline to catch size regressions:
 
       - name: Analyze PR branch
         run: |
-          nix run .#image-size-analyzer -- --image Dockerfile-17 --json > pr-sizes.json
+          nix run .#image-size-analyzer -- --image 17 --json > pr-sizes.json
 
       - name: Analyze base branch
         run: |
           git checkout ${{ github.base_ref }}
-          nix run .#image-size-analyzer -- --image Dockerfile-17 --json > base-sizes.json
+          nix run .#image-size-analyzer -- --image 17 --json > base-sizes.json
           git checkout -
 
       - name: Compare sizes
@@ -158,7 +158,7 @@ Compare against a baseline to catch size regressions:
 {
   "images": [
     {
-      "dockerfile": "Dockerfile-17",
+      "image": "17",
       "total_size_bytes": 1954000000,
       "layers": [
         {
@@ -198,7 +198,7 @@ Compare against a baseline to catch size regressions:
 
 2. **Focus on Nix packages** - Most of the image size comes from `/nix/store/`. The Nix packages breakdown helps identify which extensions or dependencies are largest.
 
-3. **Check layers for optimization opportunities** - If a layer is unexpectedly large, investigate the corresponding Dockerfile instruction.
+3. **Check layers for optimization opportunities** - If a layer is unexpectedly large, investigate the corresponding image layer or package.
 
 4. **Use JSON for automation** - The JSON output is stable and can be parsed with `jq` for scripting and CI integration.
 

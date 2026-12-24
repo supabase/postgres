@@ -37,53 +37,52 @@ Supabase Postgres follows these core principles:
 
 Here's a comprehensive overview of the project's directory structure:
 
-| File/Directory                    | Purpose                                                                                           |
-| --------------------------------- | ------------------------------------------------------------------------------------------------- |
-| **nix/**                          | Core build system directory containing all Nix expressions for building PostgreSQL and extensions |
-| nix/postgresql/                   | PostgreSQL version configurations, patches, and base package definitions                          |
-| nix/ext/                          | Individual extension package definitions and build configurations                                 |
-| nix/ext/wrappers/                 | Wrapper scripts and utilities for extensions                                                      |
-| nix/ext/tests/                    | Extension-specific integration test suites implemented using nixos-test                           |
-| nix/overlays/                     | Nix overlays for customizing and overriding package definitions                                   |
-| nix/tools/                        | Build tools, utilities, and helper scripts                                                        |
-| nix/docker/                       | Docker image build definitions using Nix                                                          |
-| nix/tests/                        | postgres specific test suites for validating builds, including pg_regress tests                   |
-| nix/tests/smoke/                  | Quick smoke tests for basic functionality                                                         |
-| nix/tests/migrations/             | Migration and upgrade test scenarios                                                              |
-| nix/tests/expected/               | Expected `pg_regress` test outputs for validation                                                 |
-| nix/tests/sql/                    | SQL test scripts that are run in `pg_regress` tests                                               |
-| nix/docs/                         | Build system documentation                                                                        |
-| **ansible/**                      | Infrastructure as Code for server configuration and deployment of production hosted AWS AMI image |
-| ansible/playbook.yml              | Main Ansible playbook for PostgreSQL/PostgREST/pgbouncer/Auth server setup                        |
-| ansible/tasks/                    | Modular Ansible tasks for specific configuration steps                                            |
-| ansible/files/                    | Static files, scripts, and templates used by Ansible                                              |
-| ansible/postgres_release.yml      | Packaged Postgres release version per major (Docker/AMI tags)                                     |
-| ansible/vars.yml                  | AMI version tracking, legacy package version tracking                                             |
-| **migrations/**                   | Database migration management and upgrade tools                                                   |
-| migrations/db/                    | Database schema migrations                                                                        |
-| migrations/db/migrations/         | Individual migration files                                                                        |
-| migrations/db/init-scripts/       | Database initialization scripts                                                                   |
-| migrations/tests/                 | Migration testing infrastructure                                                                  |
-| migrations/tests/database/        | Database-specific migration tests                                                                 |
-| migrations/tests/storage/         | Storage-related migration tests                                                                   |
-| migrations/tests/extensions/      | Extension migration tests                                                                         |
-| Dockerfile-15                     | Docker image definition for PostgreSQL 15                                                         |
-| Dockerfile-17                     | Docker image definition for PostgreSQL 17                                                         |
-| **tests/**                        | Integration and system tests                                                                      |
-| testinfra/                        | Infrastructure tests using pytest framework                                                       |
-| tests/                            | General integration test suites                                                                   |
-| **docs/**                         | Additional documentation, images, and resources                                                   |
-| **packer/**                       | Packer templates and AWS EBS surrogate scripts for AMI creation                                   |
-| packer/{amd64,arm64}.vars.pkr.hcl | Architecture-specific Packer variables (e.g. instance type)                                       |
-| **http/**                         | HTTP-related configurations and files                                                             |
-| **rfcs/**                         | Request for Comments - design documents and proposals                                             |
-| **db/**                           | Database-related utilities and configurations                                                     |
-| **.github/**                      | GitHub-specific configurations (Actions, templates, etc.)                                         |
-| **Root Config Files**             |                                                                                                   |
-| .gitignore                        | Git ignore patterns                                                                               |
-| .envrc.recommended                | Recommended environment variables for development                                                 |
-| CONTRIBUTING.md                   | Contribution guidelines                                                                           |
-| README.md                         | Main project documentation                                                                        |
+| File/Directory                      | Purpose                                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **nix/**                            | Core build system directory containing all Nix expressions for building PostgreSQL and extensions |
+| nix/postgresql/                     | PostgreSQL version configurations, patches, and base package definitions                          |
+| nix/ext/                            | Individual extension package definitions and build configurations                                 |
+| nix/ext/wrappers/                   | Wrapper scripts and utilities for extensions                                                      |
+| nix/ext/tests/                      | Extension-specific integration test suites implemented using nixos-test                           |
+| nix/overlays/                       | Nix overlays for customizing and overriding package definitions                                   |
+| nix/tools/                          | Build tools, utilities, and helper scripts                                                        |
+| nix/docker/                         | Docker image build definitions using Nix                                                          |
+| nix/tests/                          | postgres specific test suites for validating builds, including pg_regress tests                   |
+| nix/tests/smoke/                    | Quick smoke tests for basic functionality                                                         |
+| nix/tests/migrations/               | Migration and upgrade test scenarios                                                              |
+| nix/tests/expected/                 | Expected `pg_regress` test outputs for validation                                                 |
+| nix/tests/sql/                      | SQL test scripts that are run in `pg_regress` tests                                               |
+| nix/docs/                           | Build system documentation                                                                        |
+| **ansible/**                        | Infrastructure as Code for server configuration and deployment of production hosted AWS AMI image |
+| ansible/playbook.yml                | Main Ansible playbook for PostgreSQL/PostgREST/pgbouncer/Auth server setup                        |
+| ansible/tasks/                      | Modular Ansible tasks for specific configuration steps                                            |
+| ansible/files/                      | Static files, scripts, and templates used by Ansible                                              |
+| ansible/postgres_release.yml        | Packaged Postgres release version per major (Docker/AMI tags)                                     |
+| ansible/vars.yml                    | AMI version tracking, legacy package version tracking                                             |
+| **migrations/**                     | Database migration management and upgrade tools                                                   |
+| migrations/db/                      | Database schema migrations                                                                        |
+| migrations/db/migrations/           | Individual migration files                                                                        |
+| migrations/db/init-scripts/         | Database initialization scripts                                                                   |
+| migrations/tests/                   | Migration testing infrastructure                                                                  |
+| migrations/tests/database/          | Database-specific migration tests                                                                 |
+| migrations/tests/storage/           | Storage-related migration tests                                                                   |
+| migrations/tests/extensions/        | Extension migration tests                                                                         |
+| nix/packages/docker-image-nix\*.nix | Docker image definitions (built with Nix `dockerTools`)                                           |
+| **tests/**                          | Integration and system tests                                                                      |
+| testinfra/                          | Infrastructure tests using pytest framework                                                       |
+| tests/                              | General integration test suites                                                                   |
+| **docs/**                           | Additional documentation, images, and resources                                                   |
+| **packer/**                         | Packer templates and AWS EBS surrogate scripts for AMI creation                                   |
+| packer/{amd64,arm64}.vars.pkr.hcl   | Architecture-specific Packer variables (e.g. instance type)                                       |
+| **http/**                           | HTTP-related configurations and files                                                             |
+| **rfcs/**                           | Request for Comments - design documents and proposals                                             |
+| **db/**                             | Database-related utilities and configurations                                                     |
+| **.github/**                        | GitHub-specific configurations (Actions, templates, etc.)                                         |
+| **Root Config Files**               |                                                                                                   |
+| .gitignore                          | Git ignore patterns                                                                               |
+| .envrc.recommended                  | Recommended environment variables for development                                                 |
+| CONTRIBUTING.md                     | Contribution guidelines                                                                           |
+| README.md                           | Main project documentation                                                                        |
 
 ## Key Concepts
 
@@ -150,11 +149,11 @@ nix build .#checks.aarch64-darwin.psql_17 -L
 ### Creating Docker Images
 
 ```bash
-# Build Docker image for PostgreSQL 15
-docker build -f Dockerfile-15 -t supabase-postgres:15 .
+# Build and load the Docker image for PostgreSQL 15
+"$(nix build .#docker-image-nix-15 --no-link --print-out-paths)" | docker load
 
-# Build Docker image for PostgreSQL 17
-docker build -f Dockerfile-17 -t supabase-postgres:17 .
+# Build and load the Docker image for PostgreSQL 17
+"$(nix build .#docker-image-nix-17 --no-link --print-out-paths)" | docker load
 ```
 
 ## Next Steps

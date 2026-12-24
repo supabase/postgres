@@ -62,7 +62,7 @@ Nothing in this repository applies new migrations to a database that is already 
 | Where                                                      | When                                                                                                              |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | AMI and qemu builds (`ansible/tasks/setup-migrations.yml`) | Stage 2 of the image build. The image keeps the result.                                                           |
-| Docker images (`Dockerfile-*`)                             | The first time a container starts with an empty data directory.                                                   |
+| Docker images (`docker-image-nix*.nix`)                    | The first time a container starts with an empty data directory.                                                   |
 | `nix/packages/schema-dump`                                 | It runs the migrations to dump the schema, then runs them a second time to check that they are safe to run again. |
 
 ### Other files in this directory

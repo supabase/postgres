@@ -1,4 +1,4 @@
-# Nix-built equivalent of Dockerfile-{15,17,orioledb-17}; load with
+# Standard images (15, 17, orioledb-17); load with
 # `$(nix build .#docker-image-nix-17 --no-link --print-out-paths) | docker load`
 {
   lib,

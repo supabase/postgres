@@ -1,4 +1,4 @@
-# Nix-built equivalent of the Dockerfile-multigres variants (pgctld, pgBackRest, slim Postgres)
+# Multigres images (pgctld, pgBackRest, slim Postgres)
 {
   lib,
   runCommand,
