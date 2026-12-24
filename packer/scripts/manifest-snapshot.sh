@@ -66,4 +66,4 @@ getent group | sort
 echo '--- nft ---'
 nft list ruleset 2>/dev/null || true
 echo '--- sysctl ---'
-sysctl -a 2>/dev/null | sort
+sysctl -a 2>/dev/null | grep -Ev '^(fs\.(aio-nr|dentry-state|file-nr|inode-nr|inode-state)|kernel\.(ns_last_pid|pty\.nr|random\.(boot_id|entropy_avail|uuid))|net\.netfilter\.nf_conntrack_count) ' | sort
