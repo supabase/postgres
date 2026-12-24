@@ -44,7 +44,7 @@
         psql_17 = self'.packages."psql_17/bin";
         psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
         inherit (self'.packages) supabase-groonga;
-        inherit (self.supabase) defaults;
+        inherit (self.supabase.postgres) defaults;
       };
       # one port each so the schema checks can also run side by side outside the linux sandbox
       schemaPorts = {
@@ -55,7 +55,7 @@
       makeSchemaDump =
         version:
         pkgs.callPackage ./schema-dump {
-          inherit (self.supabase) defaults;
+          inherit (self.supabase.postgres) defaults;
           inherit version;
           port = schemaPorts.${version};
           postgresql = self'.packages."psql_${version}/bin";
@@ -104,6 +104,7 @@
           local-infra-bootstrap = pkgs.callPackage ./local-infra-bootstrap.nix { };
           mecab-naist-jdic = pkgs.callPackage ./mecab-naist-jdic.nix { };
           migrate-tool = pkgs.callPackage ./migrate-tool.nix { psql_15 = self'.packages."psql_15/bin"; };
+          pgsodium_getkey_readonly = pkgs.callPackage ./pgsodium_getkey_readonly.nix { };
           overlayfs-on-package = pkgs.callPackage ./overlayfs-on-package.nix { };
           packer = pkgs.callPackage ./packer.nix { inherit inputs; };
           pg-activity = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.pg_activity;
@@ -125,7 +126,7 @@
             psql_15 = self'.packages."psql_15/bin";
             psql_17 = self'.packages."psql_17/bin";
             psql_orioledb-17 = self'.packages."psql_orioledb-17/bin";
-            inherit (self.supabase) defaults;
+            inherit (self.supabase.postgres) defaults;
           };
           start-replica = pkgs.callPackage ./start-replica.nix {
             psql_15 = self'.packages."psql_15/bin";
