@@ -62,6 +62,14 @@
     owner: adminapi
     state: directory
 
+- name: adminapi - tmpfiles.d rules for supabase-admin-agent log and run dirs
+  copy:
+    content: |
+      d /var/log/supabase-admin-agent 0750 adminapi adminapi -
+      d /run/supabase-admin-agent 0750 adminapi adminapi -
+    dest: /etc/tmpfiles.d/supabase-admin-agent.conf
+    mode: "0644"
+
 - name: adminapi - pg_upgrade scripts dir
   file:
     path: /etc/adminapi/pg_upgrade_scripts
