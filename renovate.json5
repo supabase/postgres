@@ -7,6 +7,14 @@
   // Keep it in step with the email in .github/workflows/renovate-rehash.yml.
   gitIgnoredAuthors: ["306028907+sb-postgres-bot[bot]@users.noreply.github.com"],
 
+  nix: { enabled: true },
+  // minimumReleaseAge does not apply here: `nix flake update` takes each input's newest commit on the day it runs.
+  lockFileMaintenance: {
+    enabled: true,
+    labels: ["dependencies", "automated"],
+    schedule: ["before 4am on the first day of the month"],
+  },
+
   // Wait 7 days after a release before we open a PR for it.
   // This gives upstream time to pull a bad release before we pick it up.
   // Security fixes skip the wait. See vulnerabilityAlerts.
@@ -90,6 +98,7 @@
     {
       description: "Annotated dependencies in .nix files: allow regular updates. Source hashes are refreshed by the `renovate-rehash` workflow",
       enabled: true,
+      matchManagers: ["custom.regex"],
       matchFileNames: ["**/*.nix"],
     },
     {
