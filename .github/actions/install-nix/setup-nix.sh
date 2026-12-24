@@ -46,6 +46,14 @@ elif [[ $(uname -s) == Linux ]]; then
 	echo 'extra-system-features = kvm' >>"$tmpdir/nix.conf"
 fi
 
+if [[ $(uname -s) == Linux ]]; then
+	# check-system-manager's container needs uid-range and cgroups
+	cat >>"$tmpdir/nix.conf" <<-EOF
+		extra-experimental-features = auto-allocate-uids cgroups
+		auto-allocate-uids = true
+	EOF
+fi
+
 if [[ ${PUSH_TO_CACHE:?} == true ]]; then
 	set -x
 	maybesudo NIXCONFDIR="$nixconfdir" NIXBINDIR="$path" ./setup-push.sh >>"$tmpdir/nix.conf"

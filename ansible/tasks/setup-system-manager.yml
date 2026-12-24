@@ -1,0 +1,40 @@
+---
+- name: Fetch system-manager config from nix binary cache
+  become: true
+  ansible.builtin.shell:
+    cmd: >-
+      . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh &&
+      nix build --no-link {{ nix_store_paths['system-manager-config'] }}
+  changed_when: false
+
+- name: Activate system-manager config
+  become: true
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+      {{ nix_store_paths['system-manager-config'] }}/bin/activate 2>&1 | tee /var/log/system-manager-activate.log
+  changed_when: true
+
+# activation logs link conflicts as errors but exits 0
+- name: Verify system-manager deployed its files
+  become: true
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o errexit
+      if grep -q ' ERROR ' /var/log/system-manager-activate.log; then
+        grep ' ERROR ' /var/log/system-manager-activate.log
+        exit 1
+      fi
+      for f in \
+        /etc/logrotate.d/logrotate-postgres.conf \
+        /etc/logrotate.d/logrotate-postgres-auth.conf \
+        /etc/logrotate.d/logrotate-postgres-csv.conf \
+        /etc/logrotate.d/logrotate-walg.conf \
+        /etc/logrotate.d/logrotate-pgbackrest.conf \
+        /etc/systemd/system/logrotate.timer.d/override.conf; do
+        test -f "$f" || { echo "missing: $f"; exit 1; }
+      done
+  changed_when: false

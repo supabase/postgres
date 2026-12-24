@@ -1,9 +1,11 @@
+{ self, ... }:
 {
   perSystem =
     {
       lib,
       pkgs,
       self',
+      system,
       ...
     }:
     let
@@ -68,17 +70,22 @@
       makeNixStorePaths =
         version:
         pkgs.writeText "nix-store-paths-${version}.json" (
-          builtins.toJSON {
-            inherit (self'.packages)
-              supascan
-              pgbouncer
-              pg-backrest
-              wal-g-2
-              wal-g-3
-              ;
-            postgres-env = self'.packages."postgres-env-${version}";
-            site-env = self'.packages."site-env-${version}";
-          }
+          builtins.toJSON (
+            {
+              inherit (self'.packages)
+                supascan
+                pgbouncer
+                pg-backrest
+                wal-g-2
+                wal-g-3
+                ;
+              postgres-env = self'.packages."postgres-env-${version}";
+              site-env = self'.packages."site-env-${version}";
+            }
+            // lib.optionalAttrs pkgs.stdenv.isLinux {
+              system-manager-config = self.systemConfigs.${system}.default;
+            }
+          )
         );
     in
     {
