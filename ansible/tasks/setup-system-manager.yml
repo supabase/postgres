@@ -1,0 +1,61 @@
+---
+- name: Deploy system manager from the prebuilt store paths
+  ansible.builtin.shell: |
+    set -o errexit
+    . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+    cd /tmp
+    nix-store --realise \
+      {{ nix_store_paths['system-manager'] }} \
+      {{ nix_store_paths['system-config'] }}
+    echo "vm.swappiness before system-manager: $(sysctl -n vm.swappiness)"
+    echo "tuned profile: $(tuned-adm active 2>&1 || true)"
+    ls -la /etc/tuned/profiles/postgresql/ 2>&1 || true
+    # Disable before pre-populate: doing it after removes the unit link system-manager made
+    systemctl disable fail2ban.service
+    {{ nix_store_paths['system-manager'] }}/bin/system-manager pre-populate \
+      --store-path {{ nix_store_paths['system-config'] }}
+    systemctl daemon-reload
+    # The audit baseline expects regular files, not store symlinks
+    for f in /etc/fail2ban/jail.local /etc/fail2ban/jail.d/postgresql.conf; do
+      ls -la "$f"
+      if [ -L "$f" ]; then
+        src="$(readlink -f "$f")"
+        install -m 0644 -o root -g root "$src" "$f.tmp"
+        mv -f "$f.tmp" "$f"
+      fi
+      ls -la "$f"
+    done
+    ls -la /etc/systemd/system/fail2ban.service /etc/systemd/system/fail2ban.service.d 2>&1 || true
+    if [ ! -e /etc/systemd/system/fail2ban.service ]; then
+      install -d -m 0700 -o root -g root /etc/systemd/system/fail2ban.service.d
+      printf '%s\n' '[Unit]' 'After=nftables.service' 'Wants=nftables.service' '' '[Service]' \
+        'ExecStartPost=/bin/bash -c "sleep 5 && chmod g+w /var/run/fail2ban/fail2ban.sock"' \
+        > /etc/systemd/system/fail2ban.service.d/overrides.conf
+      systemctl daemon-reload
+    fi
+    systemctl cat fail2ban.service
+    # The image keeps fail2ban disabled: drop only the .wants link
+    find /etc/systemd/system -path '*.wants/fail2ban.service' -print -delete
+    systemctl daemon-reload
+    systemctl is-enabled fail2ban.service || true
+    echo "vm.swappiness after system-manager: $(sysctl -n vm.swappiness)"
+  args:
+    executable: /bin/bash
+  become: true
+  changed_when: true
+  register: system_manager_prebuilt
+  when: nix_store_paths is defined and 'system-config' in nix_store_paths
+
+- name: Show the system manager deployment output
+  ansible.builtin.debug:
+    var: system_manager_prebuilt.stdout_lines
+  when: system_manager_prebuilt is not skipped
+
+- name: Deploy system manager from the flake
+  ansible.builtin.shell: |
+    . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+    cd /tmp
+    nix run /flake#system-manager -- switch --flake /flake
+  become: true
+  changed_when: true
+  when: nix_store_paths is not defined or 'system-config' not in nix_store_paths

@@ -1,0 +1,26 @@
+---
+- name: Check if nix is installed
+  ansible.builtin.stat:
+    path: /nix/var/nix/profiles/default/bin/nix
+  register: nix_binary
+
+- name: Download the nix installer
+  ansible.builtin.get_url:
+    url: https://install.determinate.systems/nix
+    dest: /tmp/nix-installer.sh
+    mode: "0700"
+  when: not nix_binary.stat.exists
+
+- name: Install nix
+  ansible.builtin.command:
+    argv:
+      - sh
+      - /tmp/nix-installer.sh
+      - install
+      - --no-confirm
+      - --extra-conf
+      - substituters = https://cache.nixos.org https://nix-postgres-artifacts.s3.amazonaws.com
+      - --extra-conf
+      - trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=% cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=
+    creates: /nix/var/nix/profiles/default/bin/nix
+  become: true

@@ -37,6 +37,9 @@
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
     rust-overlay.url = "github:oxalica/rust-overlay";
+    system-manager.inputs.nixpkgs.follows = "nixpkgs";
+    # FIXME: drop the branch once numtide/system-manager#266 is merged
+    system-manager.url = "github:numtide/system-manager/users";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     treefmt-nix.url = "github:numtide/treefmt-nix";
   };
@@ -60,6 +63,8 @@
         nix/hosts.nix
         nix/nixpkgs.nix
         nix/packages
+        nix/systemModules
+        nix/systemConfigs.nix
         nix/tools
       ];
     });
