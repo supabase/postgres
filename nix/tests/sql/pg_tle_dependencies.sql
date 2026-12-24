@@ -1,5 +1,9 @@
 set client_min_messages = warning;
 
+set role postgres;
+create extension pg_tle;
+reset role;
+
 -- The following test verifies that creating a pg_available_extensions in
 -- pg_temp doesn't trick global before-create.sql into treating the non-TLE
 -- extensions in supautils.privileged_extensions as TLE extensions and allowing
@@ -96,3 +100,6 @@ select pgtle.uninstall_extension('tle_privesc_test_dependent');
 select pgtle.uninstall_extension('pljava');
 
 drop role tle_privesc_test_role;
+drop extension pg_tle;
+-- Dropping the extension leaves its schema behind, so drop that too.
+drop schema pgtle;

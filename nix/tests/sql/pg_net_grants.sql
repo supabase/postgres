@@ -4,7 +4,11 @@
 -- pg_net grants are made by postgres, not supabase_admin, so a customer can revoke anon,
 -- authenticated and service_role themselves. extensions.apply_pg_net_grants() does that. It runs
 -- from the migration and from the event trigger on CREATE and ALTER EXTENSION pg_net.
--- pg_net here was installed by prime.sql through the event trigger, the path a fresh project takes.
+-- pg_net is installed below as postgres, through the event trigger, the path a fresh project takes.
+
+set role postgres;
+create extension pg_net;
+reset role;
 
 -- who holds what on the net schema and the http functions, and who granted it
 create temp view net_acl as
@@ -172,3 +176,5 @@ from (
       and p.proname = 'worker_restart'
 ) x
 order by grantee collate "C";
+
+drop extension pg_net;

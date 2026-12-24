@@ -3,12 +3,15 @@
 -- Deliberately NOT wrapped in a transaction: the pg_cron launcher and job
 -- workers only see committed data, so the job must be committed to fire.
 
-select plan(7);
-
 set session authorization postgres;
 
+-- Created as `postgres` too. This file does not use a transaction, so it drops pgtap again at the end.
+create extension pgtap with schema extensions;
+
+select plan(7);
+
 -- Created as `postgres`, as a customer would (supautils privileged extension).
-create extension if not exists pg_cron;
+create extension pg_cron;
 
 create table public.smoke_pg_cron_marker (id bigserial primary key, ran_by text default current_user);
 
@@ -75,8 +78,11 @@ select is(
   'the job is gone after unschedule'
 );
 
--- No further cleanup: unscheduling (asserted above) stops the job, and the
--- harness discards the database after the run.
-reset session authorization;
-
 select * from finish();
+
+-- Unscheduling (asserted above) already stopped the job.
+-- Drop what this file committed, so the next test starts from a clean project.
+drop table public.smoke_pg_cron_marker;
+drop extension pg_cron;
+drop extension pgtap;
+reset session authorization;

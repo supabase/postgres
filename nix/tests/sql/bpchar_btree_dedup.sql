@@ -17,6 +17,9 @@
 --
 -- Upstream commits: de0d4f0b1 (PG 15.20), 74f26a193 (PG 17.12).
 
+-- pageinspect is superuser-only, so supabase_admin creates it.
+create extension pageinspect with schema extensions;
+
 BEGIN;
 
 CREATE TABLE bpchar_dedup (b bpchar, c char(10), t text) USING heap;
@@ -31,3 +34,4 @@ UNION ALL SELECT 'c', allequalimage FROM bt_metap('bpchar_dedup_c')
 UNION ALL SELECT 't', allequalimage FROM bt_metap('bpchar_dedup_t');
 
 ROLLBACK;
+drop extension pageinspect;

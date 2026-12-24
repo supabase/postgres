@@ -5,7 +5,9 @@
 create schema v;
 
 -- 1. Extension loads successfully
-create extension if not exists pg_repack;
+set role postgres;
+create extension pg_repack;
+reset role;
 
 -- 2. Version function works
 select repack.version();
@@ -26,3 +28,4 @@ order by p.proname;
 
 -- cleanup
 drop schema v cascade;
+drop extension pg_repack;

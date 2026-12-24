@@ -1,3 +1,6 @@
+set role postgres;
+create extension postgis with schema extensions;
+reset role;
 create schema v;
 -- create a table to store geographic points
 create table v.places (
@@ -57,3 +60,4 @@ where
 
 drop schema v cascade;
 NOTICE:  drop cascades to table v.places
+drop extension postgis;

@@ -61,12 +61,13 @@ Options:
 2. **Start** - Runs container with PostgreSQL exposed on a test port
 3. **Wait** - Waits for PostgreSQL to be ready (pg_isready)
 4. **HTTP Mock** - Starts the HTTP mock server inside the container for `http` extension tests
-5. **Setup** - Runs `prime.sql` to enable all extensions, creates `test_config` table
+5. **Setup** - Creates the `test_config` table
 6. **Patch** - Copies test files to temp dir, patches expected outputs for Docker-specific differences
-7. **Test** - Runs pg_regress with version-filtered test files
-8. **Compare** - Checks output against patched expected files
-9. **Report** - Shows pass/fail, prints diffs on failure
-10. **Cleanup** - Removes container (unless `--keep`)
+7. **Test** - Runs pg_regress with version-filtered test files, on a new project's state. Each test creates the extensions it uses. The tests that need every extension (`*_ext_interface` and `security`) wait for the next step.
+8. **Prime** - Loads `prime.sql` as `postgres` and `prime-superuser.sql` as `supabase_admin` to enable all extensions, then runs pg_regress on the `*_ext_interface` and `security` tests. The multigres variant loads `prime-multigres.sql` as `supabase_admin` instead.
+9. **Compare** - Checks output against patched expected files
+10. **Report** - Shows pass/fail, prints diffs on failure
+11. **Cleanup** - Removes container (unless `--keep`)
 
 ## Version Mapping
 

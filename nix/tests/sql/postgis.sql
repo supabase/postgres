@@ -1,3 +1,7 @@
+set role postgres;
+create extension postgis with schema extensions;
+reset role;
+
 create schema v;
 
 -- create a table to store geographic points
@@ -50,3 +54,4 @@ where
   and name != 'place_a';
 
 drop schema v cascade;
+drop extension postgis;

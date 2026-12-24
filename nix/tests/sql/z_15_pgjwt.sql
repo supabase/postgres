@@ -1,5 +1,6 @@
--- Install pgjwt in extensions schema
-CREATE EXTENSION IF NOT EXISTS pgjwt WITH SCHEMA extensions;
+set role postgres;
+create extension pgjwt with schema extensions;
+reset role;
 
 -- Set search path to include extensions schema
 SET search_path TO extensions, public;
@@ -17,3 +18,4 @@ select
     secret    := 'secret',
     algorithm := 'HS256'
   );
+drop extension pgjwt;

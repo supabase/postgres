@@ -1,3 +1,6 @@
+set role postgres;
+create extension plpgsql_check with schema extensions;
+reset role;
 create schema v;
 create table v.t1(
   a int,
@@ -33,3 +36,4 @@ drop schema v cascade;
 NOTICE:  drop cascades to 2 other objects
 DETAIL:  drop cascades to table v.t1
 drop cascades to function v.f1()
+drop extension plpgsql_check;
