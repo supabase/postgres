@@ -4,7 +4,7 @@ import logging
 import os
 import shlex
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 import boto3
 import paramiko
@@ -455,9 +455,45 @@ users:
                 return False
         return True
 
+    def dump_library_diagnostics(ssh):
+        def abi_markers(path):
+            return f'grep -a -o -E "OrioleDB PostgreSQL|PostgreSQL" {path} | sort | uniq -c'
+
+        commands = [
+            "grep -E '^(dynamic_library_path|session_preload_libraries|shared_preload_libraries)' /etc/postgresql/postgresql.conf /etc/postgresql-custom/*.conf",
+            "sudo -u postgres /usr/bin/pg_config --pkglibdir",
+            "ps -o pid,user,args -C postgres | head -5",
+            "sudo sh -c 'p=$(pgrep -o -x postgres); readlink -f /proc/$p/exe; "
+            + abi_markers("/proc/$p/exe")
+            + "'",
+            "sudo find /nix/store /usr /opt /var/lib -maxdepth 4 -name 'supautils*.so*' 2>/dev/null"
+            ' | while read -r f; do echo "$f"; ls -ld "$f" "$(dirname "$f")"; readlink -f "$f"; sudo sha256sum "$f"; sudo '
+            + abi_markers('"$f"')
+            + "; done",
+            "ls -la /usr/lib/postgresql /usr/lib/postgresql/lib | head -80",
+            "stat -c '%n %F %U %y' /usr/lib/postgresql/lib /usr/lib/postgresql/lib/supautils.so",
+            "dpkg -S /usr/lib/postgresql/lib/supautils.so",
+            "findmnt -t overlay,bind",
+            "grep -n supautils /etc/postgresql/postgresql.conf /etc/postgresql-custom/*.conf | head -20",
+            "sudo journalctl -b -u postgresql -n 100 --no-pager",
+            "sudo sh -c 'tail -n 50 /var/log/postgresql/*.log'",
+        ]
+        for command in commands:
+            try:
+                result = run_ssh_command(ssh, command, timeout=60)
+                logger.error(f"$ {command}\n{result['stdout']}{result['stderr']}")
+            except Exception as e:
+                logger.error(f"$ {command}\nfailed: {e}")
+
+    diagnostics_after_seconds = 300
+    started = monotonic()
+    diagnostics_dumped = False
     while True:
         if is_healthy(ssh):
             break
+        if not diagnostics_dumped and monotonic() - started > diagnostics_after_seconds:
+            dump_library_diagnostics(ssh)
+            diagnostics_dumped = True
         sleep(1)
 
     # Return both the SSH connection and instance IP for use in tests
