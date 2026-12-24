@@ -7,6 +7,12 @@
         inherit system;
         config.allowUnfree = true;
         overlays = [
+          inputs.cargo-dyndrv.overlays.default
+          (_final: prev: {
+            cargo-dyndrv = prev.cargo-dyndrv.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [ ./cargo-dyndrv/pgrx-fixes.patch ];
+            });
+          })
           # Permanentish overlay
           # This one is for things that go into the overlay that we intend to keep along
           (final: _prev: {

@@ -1,0 +1,75 @@
+diff --git a/cargo-dyndrv/src/main.rs b/cargo-dyndrv/src/main.rs
+index fc42615..7746a16 100644
+--- a/cargo-dyndrv/src/main.rs
++++ b/cargo-dyndrv/src/main.rs
+@@ -128,7 +128,7 @@ fn extern_declaration(
+     dep: &Unit,
+ ) -> eyre::Result<String> {
+     let dep_crate_type = &dep.target.crate_types[0];
+-    let needs_rlib = crate_type == "bin" || crate_type == "proc-macro";
++    let needs_rlib = crate_type == "bin" || crate_type == "cdylib" || crate_type == "proc-macro";
+     let extension = if dep_crate_type == "lib" || dep_crate_type == "rlib" {
+         if needs_rlib { ".rlib" } else { ".rmeta" }
+     } else if dep_crate_type == "dylib" || dep_crate_type == "proc-macro" {
+@@ -384,7 +384,8 @@ async fn main() -> eyre::Result<()> {
+ 
+             for feature in &unit.features {
+                 let feature_name = feature.to_uppercase().replace("-", "_");
+-                env.insert(format!("CARGO_FEATURE_{}", feature_name).into(), "".into());
++                // Cargo sets this to "1"; build scripts such as pgrx-bindgen compare against it.
++                env.insert(format!("CARGO_FEATURE_{}", feature_name).into(), "1".into());
+             }
+ 
+             env.insert("OPT_LEVEL".into(), unit.profile.opt_level.clone().into());
+@@ -456,6 +457,11 @@ async fn main() -> eyre::Result<()> {
+             add_long(&mut args, "crate-name", &unit.target.name.replace("-", "_"));
+             add_long(&mut args, "edition", &unit.target.edition);
+             add_long(&mut args, "crate-type", crate_type);
++            // Cargo caps lints for non-workspace crates; without this old registry crates with
++            // `#![deny(...)]` fail on newer rustc.
++            if !unit.pkg_id.starts_with("path+") {
++                add_long(&mut args, "cap-lints", &"allow");
++            }
+ 
+             if unit.mode == CompileMode::Check {
+                 add_long(&mut args, "emit", &"metadata");
+@@ -490,7 +496,7 @@ async fn main() -> eyre::Result<()> {
+             // Symbol names, on the other hand, are linked into the same binary,
+             // so metadata is required to prevent linking conflicts.
+             add_codegen(&mut args, "metadata", &format_args!("{:016x}", dep_hash));
+-            let base_name = if crate_type == "lib" || crate_type == "proc-macro" {
++            let base_name = if crate_type == "lib" || crate_type == "rlib" || crate_type == "proc-macro" {
+                 // cargo uses rustc outputs to learn rmeta locations.
+                 // we don't have that luxury, but the default path is documented.
+                 Some(format!("lib{}", unit.target.name))
+diff --git a/target-env/src/main.rs b/target-env/src/main.rs
+index 9789742..b59af2a 100644
+--- a/target-env/src/main.rs
++++ b/target-env/src/main.rs
+@@ -15,17 +15,21 @@ fn main() {
+ 
+     let mut out_file = File::create(out_path).expect("unable to create out file");
+ 
++    // `--print=host-tuple` needs rustc >= 1.84; `-vV` works on every rustc.
+     let host_tuple_output = Command::new(&rustc_path)
+-        .arg("--print=host-tuple")
++        .arg("-vV")
+         .output()
+-        .expect("running rustc --print=host-tuple");
++        .expect("running rustc -vV");
+ 
+     if !host_tuple_output.status.success() {
+-        panic!("rustc --print=host-tuple reported failure");
++        panic!("rustc -vV reported failure");
+     }
+ 
+-    let host_tuple = str::from_utf8(&host_tuple_output.stdout)
+-        .expect("host tuple was not valid utf-8")
++    let verbose = str::from_utf8(&host_tuple_output.stdout).expect("rustc -vV was not valid utf-8");
++    let host_tuple = verbose
++        .lines()
++        .find_map(|l| l.strip_prefix("host: "))
++        .expect("no host line in rustc -vV")
+         .trim();
+ 
+     writeln!(out_file, "HOST={}", host_tuple).unwrap();

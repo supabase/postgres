@@ -23,12 +23,13 @@ RUN addgroup -S postgres && \
 
 # Create nix config
 RUN cat <<EOF > /tmp/extra-nix.conf
-extra-experimental-features = nix-command flakes
+extra-experimental-features = nix-command flakes ca-derivations dynamic-derivations recursive-nix
+extra-system-features = builder-rpc-v0
 extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
 extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
 EOF
-ARG NIX_VERSION=2.35.3
-ARG NIX_INSTALLER_HASH=69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9
+ARG NIX_VERSION=2.36.1
+ARG NIX_INSTALLER_HASH=70747cfedea7aa9306e0aed7344736d95602c7c85578a2d4b5f23e9a3f1bcd36
 RUN curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o /tmp/nix-install && \
     echo "$NIX_INSTALLER_HASH  /tmp/nix-install" | sha256sum -c - && \
     sh /tmp/nix-install --daemon --no-channel-add --yes --nix-extra-conf-file /tmp/extra-nix.conf && \

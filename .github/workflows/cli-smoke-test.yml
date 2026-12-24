@@ -16,7 +16,7 @@ permissions:
 jobs:
   check-changes:
     name: Check Docker Image Changes
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     outputs:
       should_run: ${{ steps.check.outputs.should_run }}
       input_hash: ${{ steps.check.outputs.input_hash }}
