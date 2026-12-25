@@ -17,6 +17,7 @@ on:
         required: true
 
 permissions:
+  actions: read
   contents: write
   id-token: write
 
@@ -175,26 +176,12 @@ jobs:
           overwrite: true
           retention-days: 1
 
-      - name: Stamp AMI manifest with the commit
-        if: github.event_name == 'merge_group'
-        run: |
-          printf '%s\n' "# version: ${GITHUB_SHA::9}" | cat - /tmp/manifest.txt > /tmp/manifest.new
-          mv /tmp/manifest.new /tmp/manifest.txt
-
-      - name: Upload AMI manifest baseline
-        if: github.event_name == 'merge_group'
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ami-baseline-${{ matrix.postgres_version }}-${{ matrix.arch }}
-          path: /tmp/manifest.txt
-          retention-days: 30
-
       - name: Diff AMI manifest
         if: github.event_name == 'pull_request'
         uses: $/.github/actions/diff-manifest
         with:
           base_artifact: ami-baseline-${{ matrix.postgres_version }}-${{ matrix.arch }}
-          publish_hint: No merge queue build found for the last 20 develop commits.
+          publish_hint: No merge queue build has uploaded a baseline yet.
           artifact_name: ami-manifest-diff-${{ matrix.postgres_version }}-${{ matrix.arch }}
 
       - name: Run tests
@@ -206,6 +193,14 @@ jobs:
           # TODO: use uv for pkg mgmt
           pip3 install boto3 'boto3-stubs[essential]' ec2instanceconnectcli pytest 'pytest-testinfra[paramiko]' requests
           pytest -vv -s testinfra/test_ami_nix.py
+
+      - name: Upload AMI manifest baseline
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ami-baseline-${{ matrix.postgres_version }}-${{ matrix.arch }}
+          path: /tmp/manifest.txt
+          retention-days: 90
 
       # the post-build-hook from install-nix pushes the stamp, so later runs with the same inputs skip this AMI
       # --no-pure-eval lets the stamp read STAMP_FILE; it refuses to build without the tested AMI's ID

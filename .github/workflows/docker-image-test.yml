@@ -16,6 +16,7 @@ on:
         type: string
 
 permissions:
+  actions: read
   id-token: write
   contents: read
 
@@ -96,8 +97,8 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: $/.github/actions/diff-manifest
         with:
-          key_prefix: docker-manifest-${{ matrix.name }}
-          publish_hint: Publish one by running dockerhub-release-matrix.yml (push to develop).
+          base_artifact: docker-baseline-${{ matrix.name }}
+          publish_hint: No merge queue build has uploaded a baseline yet.
           artifact_name: docker-manifest-diff-${{ matrix.name }}
 
       - name: Run image size analysis
@@ -117,6 +118,14 @@ jobs:
         run: |
           echo "=== Running tests for ${{ matrix.name }} ==="
           nix run .#docker-image-test -- --no-build --target ${{ matrix.target }} ${{ matrix.dockerfile }}
+
+      - name: Upload Docker manifest baseline
+        if: github.event_name == 'merge_group'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: docker-baseline-${{ matrix.name }}
+          path: /tmp/manifest.txt
+          retention-days: 90
 
       - name: Show container logs on failure
         if: failure()

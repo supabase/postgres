@@ -1,15 +1,12 @@
 name: Diff manifest
-description: Fetches the baseline manifest, from the cache or from a recent develop merge queue run, and diffs it against this build's manifest
+description: Downloads the newest manifest uploaded by a develop merge queue run and diffs it against this build's manifest
 
 inputs:
-  key_prefix:
-    description: "Cache key prefix matching the one used by cache-manifest (e.g. docker-manifest-17). Leave empty to use base_artifact."
-    default: ""
   base_artifact:
-    description: "Name of the manifest artifact uploaded by merge queue runs. The newest of the last 20 develop commits that has one is the baseline."
-    default: ""
+    description: "Name of the manifest artifact that merge queue runs upload"
+    required: true
   publish_hint:
-    description: "Shown when no baseline is cached yet, naming what publishes one"
+    description: "Shown when no baseline exists yet"
     required: true
   artifact_name:
     description: "Name of the uploaded diff artifact"
@@ -21,28 +18,20 @@ runs:
     - run: mv /tmp/manifest.txt /tmp/current-manifest.txt
       shell: bash
 
-    - if: inputs.key_prefix != ''
-      uses: actions/cache/restore@v6.1.0
-      with:
-        path: /tmp/manifest.txt
-        key: ${{ inputs.key_prefix }}-
-        restore-keys: ${{ inputs.key_prefix }}-
-
-    - if: inputs.base_artifact != ''
-      shell: bash
+    - shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
         ARTIFACT: ${{ inputs.base_artifact }}
       run: |
-        for sha in $(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$BASE_SHA&per_page=20" --jq '.[].sha'); do
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nix-build.yml --event merge_group --commit "$sha" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-          [[ -n $run_id ]] || continue
-          if gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir /tmp/base; then
-            mv /tmp/base/manifest.txt /tmp/manifest.txt
-            break
-          fi
-        done
+        if ! found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$ARTIFACT&per_page=30" \
+          --jq 'first(.artifacts[] | select(.expired == false and (.workflow_run.head_branch | startswith("gh-readonly-queue/develop/")))) | "\(.workflow_run.id) \(.workflow_run.head_sha)"'); then
+          echo "::warning::baseline lookup failed for $ARTIFACT"
+          exit 0
+        fi
+        [[ -n $found ]] || exit 0
+        read -r run_id sha <<<"$found"
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir /tmp/base
+        { echo "# version: ${sha::9}"; cat /tmp/base/manifest.txt; } >/tmp/manifest.txt
 
     - shell: bash
       env:
