@@ -152,7 +152,6 @@ jobs:
           cache-from: type=gha,scope=${{ github.ref_name }}-latest-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ github.ref_name }}-latest-${{ matrix.arch }}
           file: ${{ matrix.postgres.dockerfile }}
-
   merge_manifest:
     needs: [prepare, build, build_release_image]
     strategy:
