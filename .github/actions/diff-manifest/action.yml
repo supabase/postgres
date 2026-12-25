@@ -1,0 +1,45 @@
+name: Diff manifest
+description: Downloads the newest manifest uploaded by a develop merge queue run and diffs it against this build's manifest
+
+inputs:
+  base_artifact:
+    description: "Name of the manifest artifact that merge queue runs upload"
+    required: true
+  publish_hint:
+    description: "Shown when no baseline exists yet"
+    required: true
+  artifact_name:
+    description: "Name of the uploaded diff artifact"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - run: mv /tmp/manifest.txt /tmp/current-manifest.txt
+      shell: bash
+
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ARTIFACT: ${{ inputs.base_artifact }}
+      run: |
+        if ! found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$ARTIFACT&per_page=30" \
+          --jq 'first(.artifacts[] | select(.expired == false and (.workflow_run.head_branch | startswith("gh-readonly-queue/develop/")))) | "\(.workflow_run.id) \(.workflow_run.head_sha)"'); then
+          echo "::warning::baseline lookup failed for $ARTIFACT"
+          exit 0
+        fi
+        [[ -n $found ]] || exit 0
+        read -r run_id sha <<<"$found"
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir /tmp/base
+        { echo "# version: ${sha::9}"; cat /tmp/base/manifest.txt; } >/tmp/manifest.txt
+
+    - shell: bash
+      env:
+        PUBLISH_HINT: ${{ inputs.publish_hint }}
+      run: nix run .#manifest-diff -- /tmp/manifest.txt /tmp/current-manifest.txt "$PUBLISH_HINT" /tmp/manifest-diff.txt
+
+    - uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: /tmp/manifest-diff.txt
+        retention-days: 7

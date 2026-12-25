@@ -46,6 +46,7 @@ function install_initial_packages {
 		ec2-hibinit-agent
 		ec2-instance-connect
 		hibagent
+		libarchive-tools
 		ncurses-term
 		ssh-import-id
 		sudo
