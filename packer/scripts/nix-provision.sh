@@ -18,6 +18,7 @@ setup_apt
 update_and_upgrade_apt
 install_ansible
 install_nix
+install_nix_registry
 run_playbook /tmp/ansible-playbook/ansible/playbook.yml /tmp true false localhost local --extra-vars "$NIX_STORE_PATHS"
 cleanup_packages
 clean_nix
