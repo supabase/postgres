@@ -31,6 +31,7 @@ let
         (root + "/Dockerfile-multigres")
 
         # PostgreSQL configuration files (copied into images)
+        (root + "/ansible/files/nix_installer")
         (root + "/ansible/files/postgresql_config")
         (root + "/ansible/files/pgbouncer_config")
         (root + "/ansible/files/stat_extension.sql")

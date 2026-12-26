@@ -17,22 +17,15 @@ function install_ansible {
 }
 
 function install_nix() {
-	local nix_version=2.35.3
-	local nix_installer_sha256=69d0fe8fba8fe88f94c98b09964691ac9950abc7ecbf2ba861dc0533cfd901e9
-	local nix_installer
+	local conf_dir=${NIX_INSTALLER_DIR:-ansible/files/nix_installer}
+	local NIX_VERSION NIX_INSTALLER_SHA256 nix_installer
+	# shellcheck source=/dev/null
+	. "$conf_dir/version.env"
 	nix_installer=$(mktemp)
-	curl -fsSL "https://releases.nixos.org/nix/nix-${nix_version}/install" -o "$nix_installer"
-	echo "${nix_installer_sha256}  ${nix_installer}" | sha256sum -c -
-	sh "$nix_installer" --yes --daemon --no-channel-add --nix-extra-conf-file <(
-		cat <<-EOF
-			extra-experimental-features = nix-command flakes
-			extra-substituters = https://nix-postgres-artifacts.s3.dualstack.us-east-1.amazonaws.com
-			extra-trusted-public-keys = nix-postgres-artifacts:dGZlQOvKcNEjvT7QEAJbcV6b6uk7VF/hWMjhYleiaLI=
-
-			flake-registry = /etc/nix/registry.json
-			nix-path = nixpkgs=flake:nixpkgs
-		EOF
-	)
+	curl -fsSL "https://releases.nixos.org/nix/nix-${NIX_VERSION}/install" -o "$nix_installer"
+	echo "${NIX_INSTALLER_SHA256}  ${nix_installer}" | sha256sum -c -
+	sh "$nix_installer" --yes --daemon --no-channel-add \
+		--nix-extra-conf-file "$conf_dir/nix.conf"
 	rm -f "$nix_installer"
 
 	# shellcheck disable=SC1091

@@ -497,6 +497,20 @@
             };
         in
         {
+          # initiate.sh ships alone to customer instances, so it keeps its own pin copy.
+          nix-installer-pins =
+            pkgs.runCommand "nix-installer-pins"
+              {
+                versionEnv = ../ansible/files/nix_installer/version.env;
+                initiate = ../ansible/files/admin_api_scripts/pg_upgrade_scripts/initiate.sh;
+              }
+              ''
+                . $versionEnv
+                grep -Fxq "NIX_VERSION=\"$NIX_VERSION\"" $initiate
+                grep -Fxq "NIX_OFFICIAL_INSTALLER_SHA256=\"$NIX_INSTALLER_SHA256\"" $initiate
+                touch $out
+              '';
+
           psql_15 = pkgs.runCommand "run-check-harness-psql-15" { } (
             lib.getExe (makeCheckHarness self'.packages."psql_15/bin" { })
           );
