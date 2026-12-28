@@ -64,32 +64,8 @@ jobs:
           }
 
           $"matrix_config=($matrix_config | to json -r)" | save --append $env.GITHUB_OUTPUT'
-  build:
-    needs: prepare
-    strategy:
-      matrix: ${{ fromJson(needs.prepare.outputs.matrix_config) }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    outputs:
-      build_args: ${{ steps.args.outputs.result }}
-    steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v7.0.1
-      - uses: $/.github/actions/install-nix
-      - name: Set PostgreSQL version environment variable
-        run: echo "POSTGRES_MAJOR_VERSION=${{ matrix.version }}" >> $GITHUB_ENV
-
-      - id: args
-        run: |
-          nix run --inputs-from . nixpkgs#nushell -- -c '
-            open ansible/vars.yml 
-            | items { |key value| {name: $key, item: $value} } 
-            | where { |it| ($it.item | describe) == "string" } 
-            | each { |it| $"($it.name)=($it.item)" } 
-            | str join "\n" 
-            | save --append $env.GITHUB_OUTPUT
-          '
   build_release_image:
-    needs: [prepare, build]
+    needs: prepare
     strategy:
       matrix:
         postgres: ${{ fromJson(needs.prepare.outputs.matrix_config).include }}
@@ -111,41 +87,23 @@ jobs:
       - name: Get image tag
         id: image
         run: |
-          if [[ "${{ matrix.arch }}" == "arm64" ]]; then
-            pg_version=$(nix run --inputs-from . nixpkgs#nushell -- -c '
-              let version = "${{ matrix.postgres.version }}"
-              let is_multigres = ($version | str starts-with "multigres-")
-              let base_version = if $is_multigres { $version | str replace "multigres-" "" } else { $version }
-              let release_key = if ($base_version | str contains "orioledb") {
-                $"postgresorioledb-17"
-              } else {
-                $"postgres($base_version)"
-              }
-              let base_tag = (open ansible/postgres_release.yml | get postgres_release | get $release_key | str trim)
-              if $is_multigres { $"($base_tag)-multigres" } else { $base_tag }
-            ')
-            echo "pg_version=supabase/postgres:$pg_version" >> $GITHUB_OUTPUT
-          else
-            pg_version=$(nix run --inputs-from . nixpkgs#nushell -- -c '
-              let version = "${{ matrix.postgres.version }}"
-              let is_multigres = ($version | str starts-with "multigres-")
-              let base_version = if $is_multigres { $version | str replace "multigres-" "" } else { $version }
-              let release_key = if ($base_version | str contains "orioledb") {
-                $"postgresorioledb-17"
-              } else {
-                $"postgres($base_version)"
-              }
-              let base_tag = (open ansible/postgres_release.yml | get postgres_release | get $release_key | str trim)
-              if $is_multigres { $"($base_tag)-multigres" } else { $base_tag }
-            ')
-            echo "pg_version=supabase/postgres:$pg_version" >> $GITHUB_OUTPUT
-          fi
+          pg_version=$(nix run --inputs-from . nixpkgs#nushell -- -c '
+            let version = "${{ matrix.postgres.version }}"
+            let is_multigres = ($version | str starts-with "multigres-")
+            let base_version = if $is_multigres { $version | str replace "multigres-" "" } else { $version }
+            let release_key = if ($base_version | str contains "orioledb") {
+              $"postgresorioledb-17"
+            } else {
+              $"postgres($base_version)"
+            }
+            let base_tag = (open ansible/postgres_release.yml | get postgres_release | get $release_key | str trim)
+            if $is_multigres { $"($base_tag)-multigres" } else { $base_tag }
+          ')
+          echo "pg_version=supabase/postgres:$pg_version" >> $GITHUB_OUTPUT
       - id: build
         uses: docker/build-push-action@v7.4.0
         with:
           push: true
-          build-args: |
-            ${{ needs.build.outputs.build_args }}
           target: ${{ matrix.postgres.target }}
           tags: ${{ steps.image.outputs.pg_version }}_${{ matrix.arch }}
           platforms: linux/${{ matrix.arch }}
@@ -153,11 +111,11 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ github.ref_name }}-latest-${{ matrix.arch }}
           file: ${{ matrix.postgres.dockerfile }}
   merge_manifest:
-    needs: [prepare, build, build_release_image]
+    needs: [prepare, build_release_image]
     strategy:
       matrix:
         include: ${{ fromJson(needs.prepare.outputs.matrix_config).include }}
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
@@ -204,7 +162,7 @@ jobs:
           ${{ steps.get_version.outputs.pg_version }}_arm64
   combine_results:
     needs: [prepare, merge_manifest]
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7.0.1
@@ -214,22 +172,6 @@ jobs:
         run: |
           echo "Raw matrix_config output:"
           echo "${{ needs.prepare.outputs.matrix_config }}"
-      - name: Get Versions from Matrix Config
-        id: get_versions
-        run: |
-          nix run --inputs-from . nixpkgs#nushell -- -c '
-            # Parse the matrix configuration directly
-            let matrix_config = (${{ toJson(needs.prepare.outputs.matrix_config) }} | from json)
-
-            # Get versions directly from include array
-            let versions = ($matrix_config.include | get version)
-
-            echo "Versions: $versions"
-
-            # Convert the versions to a comma-separated string
-            let versions_str = ($versions | str join ",")
-            $"versions=$versions_str" | save --append $env.GITHUB_ENV
-          '
       - name: Download Results Artifacts
         uses: actions/download-artifact@v8.0.2
         with:
