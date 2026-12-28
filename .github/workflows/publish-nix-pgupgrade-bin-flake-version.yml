@@ -73,12 +73,13 @@ jobs:
           VERSION=$(git show "$rev:$file" | nix run --inputs-from . nixpkgs#yq-go -- -er '.postgres_release.postgres${{ matrix.postgres_version }}')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "major_version=$(echo $VERSION | cut -d'.' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --verify "$rev^{commit}")" >> "$GITHUB_OUTPUT"
 
       - name: Create a tarball containing the latest nix flake version
         working-directory: /tmp/
         run: |
           mkdir -p "${{ steps.process_release_version.outputs.major_version }}"
-          echo "$GITHUB_SHA" > "${{ steps.process_release_version.outputs.major_version }}/nix_flake_version"
+          echo "${{ steps.process_release_version.outputs.sha }}" > "${{ steps.process_release_version.outputs.major_version }}/nix_flake_version"
           tar -czvf pg_upgrade_bin.tar.gz "${{ steps.process_release_version.outputs.major_version }}"
 
       - name: configure aws credentials - staging
@@ -115,7 +116,7 @@ jobs:
   publish-prod:
     runs-on: blacksmith-2vcpu-ubuntu-2404
     if: github.ref_name == 'develop' || startsWith(github.ref_name, 'release/')
-    needs: prepare
+    needs: [prepare, publish-staging]
     strategy:
       matrix:
         postgres_version: ${{ fromJson(needs.prepare.outputs.postgres_versions) }}
@@ -149,12 +150,13 @@ jobs:
           VERSION=$(git show "$rev:$file" | nix run --inputs-from . nixpkgs#yq-go -- -er '.postgres_release.postgres${{ matrix.postgres_version }}')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "major_version=$(echo $VERSION | cut -d'.' -f1)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --verify "$rev^{commit}")" >> "$GITHUB_OUTPUT"
 
       - name: Create a tarball containing the latest nix flake version
         working-directory: /tmp/
         run: |
           mkdir -p "${{ steps.process_release_version.outputs.major_version }}"
-          echo "$GITHUB_SHA" > "${{ steps.process_release_version.outputs.major_version }}/nix_flake_version"
+          echo "${{ steps.process_release_version.outputs.sha }}" > "${{ steps.process_release_version.outputs.major_version }}/nix_flake_version"
           tar -czvf pg_upgrade_bin.tar.gz "${{ steps.process_release_version.outputs.major_version }}"
 
       - name: configure aws credentials - prod
