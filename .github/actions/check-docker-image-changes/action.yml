@@ -2,10 +2,6 @@ name: Check Docker Image Changes
 description: Determines if Docker image inputs have changed between current and base branch
 
 inputs:
-  base_ref:
-    description: "Base branch ref for comparison (typically github.base_ref)"
-    required: false
-    default: ""
   event_name:
     description: "GitHub event name (typically github.event_name)"
     required: true
@@ -18,7 +14,7 @@ outputs:
     description: "Current Docker image inputs hash"
     value: ${{ steps.check.outputs.input_hash }}
   base_hash:
-    description: "Base branch Docker image inputs hash (empty if not a PR)"
+    description: "Base branch Docker image inputs hash (empty if not a PR or merge queue entry)"
     value: ${{ steps.check.outputs.base_hash }}
 
 runs:
@@ -28,26 +24,25 @@ runs:
       id: current
       shell: bash
       run: |
-        HASH=$(nix run .#docker-image-inputs -- hash)
+        # Evaluate only. `nix run` would download every Postgres package first.
+        HASH=$(nix eval --raw .#docker-image-inputs)
         echo "hash=$HASH" >> "$GITHUB_OUTPUT"
         echo "Current Docker image inputs hash: $HASH"
 
     - name: Get base branch Docker image inputs hash
       id: base
-      if: inputs.event_name == 'pull_request'
+      if: inputs.event_name == 'pull_request' || inputs.event_name == 'merge_group'
       shell: bash
+      env:
+        MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       run: |
-        # Fetch base branch
-        git fetch origin ${{ inputs.base_ref }} --depth=1
+        # Merge queue: the commit this entry is queued on top of.
+        # PR: the first parent of the merge commit that was checked out.
+        BASE_SHA=${MERGE_GROUP_BASE_SHA:-$(git cat-file commit HEAD | awk '/^parent /{print $2; exit}')}
 
-        # Checkout base branch files temporarily
-        git checkout FETCH_HEAD -- . 2>/dev/null || true
-
-        # Get hash from base branch
-        BASE_HASH=$(nix run .#docker-image-inputs -- hash 2>/dev/null || echo "")
-
-        # Restore current branch
-        git checkout HEAD -- .
+        # Evaluate the base from its own copy. Checking it out over this branch
+        # would leave files the branch added in place and hide the change.
+        BASE_HASH=$(nix eval --raw "github:$GITHUB_REPOSITORY/$BASE_SHA#docker-image-inputs" || echo "")
 
         echo "hash=$BASE_HASH" >> "$GITHUB_OUTPUT"
         echo "Base branch Docker image inputs hash: $BASE_HASH"

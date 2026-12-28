@@ -13,12 +13,18 @@
   psql_orioledb-17_slim,
   # Groonga is also installed in images
   supabase-groonga,
+  # Also installed in the multigres image
+  pg-backrest,
+  pg-activity,
+  pgctld,
+  # Test runner
+  docker-image-test,
 }:
 
 let
   root = ../..;
 
-  # Bundle all source files that are copied into Docker images
+  # Bundle all source files that are copied into Docker images or used to test them
   dockerSources = stdenv.mkDerivation {
     name = "docker-image-sources";
     src = lib.fileset.toSource {
@@ -36,12 +42,18 @@ let
         (root + "/ansible/files/stat_extension.sql")
         (root + "/ansible/files/postgresql_extension_custom_scripts")
         (root + "/ansible/files/walg_helper_scripts")
+        (root + "/ansible/files/pgsodium_getkey_urandom.sh.j2")
 
         # pgctld config templates + wrapper script (copied into the multigres image)
         (root + "/docker/pgctld")
 
         # Database migrations (copied into images)
         (root + "/migrations/db")
+
+        # Test inputs read from the checkout, and the workflow that runs them
+        (root + "/nix/tests")
+        (root + "/audit-specs/baselines/docker")
+        (root + "/.github/workflows/docker-image-test.yml")
       ];
     };
 
@@ -69,6 +81,14 @@ let
 
     # Groonga (installed in all images)
     supabase-groonga=${supabase-groonga}
+
+    # Other packages installed in the multigres image
+    pg-backrest=${pg-backrest}
+    pg-activity=${pg-activity}
+    pgctld=${pgctld}
+
+    # Test runner
+    docker-image-test=${docker-image-test}
   '';
 
   # Combined derivation that depends on both sources and packages
@@ -168,8 +188,9 @@ writeShellApplication {
     description = "Get the content hash of all Docker image inputs";
     longDescription = ''
       This package tracks all inputs that affect Docker image builds:
-      - Source files: Dockerfiles, configs, migrations
-      - Nix packages: psql_*, psql_*_slim, supabase-groonga
+      - Source files: Dockerfiles, configs, migrations, tests, test workflow
+      - Nix packages: psql_*, psql_*_slim, supabase-groonga, pg-backrest,
+        pg-activity, pgctld, docker-image-test
 
       The hash changes when ANY of these change, including transitive
       dependencies of the Nix packages.

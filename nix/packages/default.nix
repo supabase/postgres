@@ -89,6 +89,12 @@
             psql_17_slim = self'.packages."psql_17_slim/bin";
             psql_orioledb-17_slim = self'.packages."psql_orioledb-17_slim/bin";
             supabase-groonga = self'.packages.supabase-groonga;
+            inherit (self'.packages)
+              pg-backrest
+              pg-activity
+              pgctld
+              docker-image-test
+              ;
           };
           docs = pkgs.callPackage ./docs.nix { };
           pgbouncer = pkgs.callPackage ../pgbouncer.nix { };

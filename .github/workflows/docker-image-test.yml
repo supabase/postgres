@@ -38,7 +38,6 @@ jobs:
         uses: $/.github/actions/check-docker-image-changes
         with:
           event_name: ${{ github.event_name }}
-          base_ref: ${{ github.base_ref }}
 
   docker-image-test:
     name: 🐳${{ matrix.name }}
