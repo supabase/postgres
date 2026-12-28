@@ -9,8 +9,6 @@ on:
       - .github/workflows/publish-nix-pgupgrade-scripts.yml
       - ansible/files/admin_api_scripts/pg_upgrade_scripts/**
       - migrations/db/migrations/20261106000000_pg_net_grants_as_postgres.sql
-      - ansible/postgres_release.yml
-      - ansible/vars.yml
   workflow_dispatch:
     inputs:
       postgresVersion:
@@ -116,7 +114,7 @@ jobs:
               *Ref:* ${{ github.ref }}
               *Commit:* <${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}|${{ github.sha }}>
   publish-prod:
-    needs: prepare
+    needs: [prepare, publish-staging]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     if: github.ref_name == 'develop' || startsWith(github.ref_name, 'release/')
 
