@@ -33,7 +33,6 @@ jobs:
         uses: $/.github/actions/check-docker-image-changes
         with:
           event_name: ${{ github.event_name }}
-          base_ref: ${{ github.base_ref }}
 
   cli-smoke-test:
     name: CLI Smoke Test (PG ${{ matrix.pg_version }})
