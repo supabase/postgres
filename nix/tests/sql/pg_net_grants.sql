@@ -172,3 +172,15 @@ from (
       and p.proname = 'worker_restart'
 ) x
 order by grantee collate "C";
+
+-- 11. the migration drops and creates the routine and the trigger function, so both are owned by
+--     supabase_admin, never by a postgres which made a function with that name first. The event
+--     trigger which calls the trigger function is still there
+select p.proname, p.proowner::regrole as owner
+from pg_proc p
+where p.pronamespace = 'extensions'::regnamespace
+  and p.proname in ('apply_pg_net_grants', 'grant_pg_net_access')
+order by p.proname;
+select evtname, evtevent, evtfoid::regproc as function
+from pg_event_trigger
+where evtname = 'issue_pg_net_access';
