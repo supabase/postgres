@@ -3,9 +3,11 @@
 -- must not fire for objects PostgREST never exposes:
 --   * triggers created on / dropped from temporary tables
 --   * objects created, altered or dropped in the Supabase-managed schemas
---     auth, realtime, _realtime and storage
+--     auth, realtime, _realtime, storage and supabase_migrations
+--   * the Supabase-managed schemas themselves being created, altered or dropped
 --
--- Migration: 20260923021047_update_pgrst_watch_triggers.sql
+-- Migrations: 20260923021047_update_pgrst_watch_triggers.sql
+--             20261223000000_exclude_supabase_migrations_from_pgrst_watch.sql
 --
 -- NOTIFY is only delivered on commit, so every statement runs in autocommit
 -- mode. A dblink side connection LISTENs on pgrst; pg_temp.pgrst_reloads()
@@ -31,8 +33,10 @@ begin
 end $$;
 
 -- Setup, notifications drained below. auth, realtime and storage come from
--- the migrations; _realtime is created by the Realtime service, not here.
+-- the migrations; _realtime is created by the Realtime service and
+-- supabase_migrations by the Supabase CLI / platform, not here.
 create schema _realtime;
+create schema supabase_migrations;
 create schema pgrst_watch;
 create function pgrst_watch.trg_fn() returns trigger
 language plpgsql as $$ begin return new; end $$;
@@ -85,6 +89,9 @@ select pg_temp.pgrst_reloads() as create_table__realtime;
 
 create table storage.pgrst_watch_t (id int);
 select pg_temp.pgrst_reloads() as create_table_storage;
+
+create table supabase_migrations.pgrst_watch_t (id int);
+select pg_temp.pgrst_reloads() as create_table_supabase_migrations;
 
 alter table auth.pgrst_watch_t add column name text;
 select pg_temp.pgrst_reloads() as alter_table_auth;
@@ -139,6 +146,9 @@ select pg_temp.pgrst_reloads() as drop_table__realtime;
 drop table storage.pgrst_watch_t;
 select pg_temp.pgrst_reloads() as drop_table_storage;
 
+drop table supabase_migrations.pgrst_watch_t;
+select pg_temp.pgrst_reloads() as drop_table_supabase_migrations;
+
 -- dropping a view also drops its "_RETURN" rule
 drop view realtime.pgrst_watch_v;
 select pg_temp.pgrst_reloads() as drop_view_realtime;
@@ -171,6 +181,45 @@ select pg_temp.pgrst_reloads() as drop_table;
 drop schema pgrst_watch cascade;
 select pg_temp.pgrst_reloads() as drop_schema;
 
+--------------------------------------------------------------------------------
+-- Schemas themselves
+--------------------------------------------------------------------------------
+-- CREATE / ALTER / COMMENT / DROP SCHEMA have no schema_name (it is NULL), so
+-- the schema's own name is checked against the excluded schemas.
+
+-- Positive controls: a regular schema still triggers a reload.
+create schema pgrst_watch_s;
+select pg_temp.pgrst_reloads() as create_schema;
+
+alter schema pgrst_watch_s rename to pgrst_watch_s2;
+select pg_temp.pgrst_reloads() as alter_schema;
+
+comment on schema pgrst_watch_s2 is 'pgrst watch test';
+select pg_temp.pgrst_reloads() as comment_schema;
+
+drop schema pgrst_watch_s2;
+select pg_temp.pgrst_reloads() as drop_schema_regular;
+
+-- Supabase schemas: no reload. Dropped and recreated to restore the state.
+drop schema supabase_migrations;
+select pg_temp.pgrst_reloads() as drop_schema_supabase_migrations;
+
+create schema supabase_migrations;
+select pg_temp.pgrst_reloads() as create_schema_supabase_migrations;
+
+alter schema supabase_migrations owner to current_user;
+select pg_temp.pgrst_reloads() as alter_schema_supabase_migrations;
+
+comment on schema supabase_migrations is 'pgrst watch test';
+select pg_temp.pgrst_reloads() as comment_schema_supabase_migrations;
+
+drop schema _realtime;
+select pg_temp.pgrst_reloads() as drop_schema__realtime;
+
+create schema _realtime;
+select pg_temp.pgrst_reloads() as create_schema__realtime;
+
 -- Cleanup
 drop schema _realtime;
+drop schema supabase_migrations;
 select public.dblink_disconnect('pgrst_listener');
