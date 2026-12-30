@@ -472,9 +472,10 @@ BEGIN
   FOR cmd IN SELECT * FROM pg_event_trigger_ddl_commands()
   LOOP
     -- triggers and rules have no schema of their own (schema_name is NULL),
-    -- so use the schema of the table they belong to
+    -- so use the schema of the table they belong to; the same goes for
+    -- schemas, which are identified by their own name
     obj_schema := CASE
-      WHEN cmd.object_type IN ('trigger', 'rule')
+      WHEN cmd.object_type IN ('trigger', 'rule', 'schema')
         THEN (pg_identify_object_as_address(cmd.classid, cmd.objid, cmd.objsubid)).object_names[1]
       ELSE cmd.schema_name
     END;
@@ -516,9 +517,10 @@ BEGIN
   FOR obj IN SELECT * FROM pg_event_trigger_dropped_objects()
   LOOP
     -- triggers and rules have no schema of their own (schema_name is NULL),
-    -- so use the schema of the table they belonged to
+    -- so use the schema of the table they belonged to; the same goes for
+    -- schemas, which are identified by their own name
     obj_schema := CASE
-      WHEN obj.object_type IN ('trigger', 'rule') THEN obj.address_names[1]
+      WHEN obj.object_type IN ('trigger', 'rule', 'schema') THEN obj.address_names[1]
       ELSE obj.schema_name
     END;
 
