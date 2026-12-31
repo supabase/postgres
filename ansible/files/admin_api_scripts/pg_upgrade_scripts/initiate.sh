@@ -371,13 +371,15 @@ EOF
 	for EXTENSION in "${EXTENSIONS_TO_DISABLE[@]}"; do
 		EXTENSION_ENABLED=$(run_sql -A -t -c "SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname = '${EXTENSION}');")
 		if [ "$EXTENSION_ENABLED" = "t" ]; then
-			log "Disabling extension ${EXTENSION}"
+			# Remember the schema the extension lives in, to recreate it there
+			EXTENSION_SCHEMA=$(run_sql -A -t -c "SELECT quote_ident(n.nspname) FROM pg_extension e JOIN pg_namespace n ON e.extnamespace = n.oid WHERE e.extname = '${EXTENSION}';")
+			log "Disabling extension ${EXTENSION} (schema: ${EXTENSION_SCHEMA})"
 			run_sql -c "DROP EXTENSION IF EXISTS ${EXTENSION} CASCADE;"
 			cat <<EOF >>$POST_UPGRADE_EXTENSION_SCRIPT
 DO \$\$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = '${EXTENSION}') THEN
-        CREATE EXTENSION IF NOT EXISTS ${EXTENSION} CASCADE;
+        CREATE EXTENSION IF NOT EXISTS ${EXTENSION} WITH SCHEMA ${EXTENSION_SCHEMA} CASCADE;
     END IF;
 END;
 \$\$;
