@@ -672,8 +672,8 @@ timezone = 'UTC'
 					#   India
 					# You can create your own file in
 					# share/timezonesets/.
-extra_float_digits = 0			# min -15, max 3; any value >0 actually
-					# selects precise output mode
+extra_float_digits = 1			# use PostgreSQL's default round-trip-safe
+					# output for floating-point values
 #client_encoding = sql_ascii		# actually, defaults to database
 					# encoding
 
